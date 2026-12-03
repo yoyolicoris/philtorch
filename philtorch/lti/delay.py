@@ -13,8 +13,6 @@ from ..utils import _check_shared
 from .conversions import _sos2ss
 from .ssm import _ssm_B, _ssm_C_D
 
-_OUTPUT_CHUNK = 4096
-
 
 def _as_int(value: Any, message: str) -> int:
     """Convert a Python, NumPy or one-element integer tensor scalar to ``int``."""
@@ -422,39 +420,31 @@ def delay_state_space(
     # The final queues are the last `history` samples of the stream.
     tail = (samples + prefix - history) // block_size
 
-    # Process spans of whole blocks of about _OUTPUT_CHUNK samples: a 2-D Bx,
-    # which enters the first line only, is padded to (B, span, M), and the
-    # delay outputs are mapped to y, a span at a time. Per block is slow for
-    # short blocks, and all at once materialises (B, N, M) tensors.
-    span = -(-_OUTPUT_CHUNK // block_size) * block_size
     outputs = []
-    for span_start in range(0, samples, span):
-        span_stop = min(span_start + span, samples)
-        Bx_span = Bx[:, span_start:span_stop]
-        if Bx_span.dim() == 2:
-            Bx_span = F.pad(Bx_span.unsqueeze(-1), (0, M - 1))
-        pending = []
-        for start in range(span_start, span_stop, block_size):
-            block = start // block_size
-            stop = min(start + block_size, span_stop)
-            joined = [chunks[block + j] for j in needed]
-            stream = joined[0] if len(joined) == 1 else torch.cat(joined, dim=1)
-            # Advanced indexing saves only the index for backward, not the stream.
-            r = stream[:, index[: stop - start], lines]
-            if block < tail:
-                # No later block reads this chunk, so its memory is reused.
-                chunks[block] = None
-            filtered = r
-            if absorb and absorption_position != "matrix":
-                filtered, absorption_state = absorb_block(r, absorption_state)
-            feedback = filtered @ A.mT
-            if absorb and absorption_position == "matrix":
-                feedback, absorption_state = absorb_block(feedback, absorption_state)
-            chunks.append(feedback + Bx_span[:, start - span_start : stop - span_start])
-            seen = filtered if absorption_position == "delay" else r
-            pending.append(seen if out_idx is None else seen[..., out_idx])
-        h = pending[0] if len(pending) == 1 else torch.cat(pending, dim=1)
-        outputs.append(_ssm_C_D(h, x[:, span_start:span_stop], C, D, batch_size, M))
+    for start in range(0, samples, block_size):
+        stop = min(start + block_size, samples)
+        block = start // block_size
+        joined = [chunks[block + j] for j in needed]
+        stream = joined[0] if len(joined) == 1 else torch.cat(joined, dim=1)
+        # Advanced indexing saves only the index for backward, not the stream.
+        r = stream[:, index[: stop - start], lines]
+        if block < tail:
+            # No later block reads this chunk, so its memory is reused.
+            chunks[block] = None
+        filtered = r
+        if absorb and absorption_position != "matrix":
+            filtered, absorption_state = absorb_block(r, absorption_state)
+        feedback = filtered @ A.mT
+        if absorb and absorption_position == "matrix":
+            feedback, absorption_state = absorb_block(feedback, absorption_state)
+        Bx_block = Bx[:, start:stop]
+        if Bx_block.dim() == 2:
+            Bx_block = F.pad(Bx_block.unsqueeze(-1), (0, M - 1))
+        chunks.append(feedback + Bx_block)
+        seen = filtered if absorption_position == "delay" else r
+        if out_idx is not None:
+            seen = seen[..., out_idx]
+        outputs.append(_ssm_C_D(seen, x[:, start:stop], C, D, batch_size, M))
 
     if outputs:
         y = outputs[0] if len(outputs) == 1 else torch.cat(outputs, dim=1)
