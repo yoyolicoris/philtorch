@@ -457,7 +457,7 @@ def delay_state_space(
         if D is not None:
             y = _ssm.outputs(y, _ssm_D(D, x, batch_size, y.dim() == 2))
     else:
-        h = chunks[0][:, :0]
+        h = x.new_empty(batch_size, 0, M)
         if out_idx is not None:
             h = h[..., out_idx]
         y = _ssm_C_D(h, x, C, D, batch_size, M)
