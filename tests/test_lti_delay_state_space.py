@@ -6,7 +6,6 @@ import pytest
 import torch
 from scipy import signal
 
-import philtorch.lti.delay as delay_module
 from philtorch.lti import delay_state_space, state_space
 from philtorch.lti.ssm import _ssm_B, _ssm_C_D
 
@@ -154,23 +153,6 @@ def test_delay_state_space_matches_expanded_state_space(
         y, zf = result
         torch.testing.assert_close(y, expected_y)
         _assert_states_close(zf, expected_zf)
-
-
-@pytest.mark.parametrize("chunk", [1, 2, 4, 5, 64])
-@pytest.mark.parametrize("out_idx", [None, 1])
-def test_delay_state_space_output_chunking(monkeypatch, chunk, out_idx):
-    delays = (4, 6)
-    x = torch.randn(2, 37, dtype=torch.double)
-    A = 0.5 * torch.randn(2, 2, dtype=torch.double)
-    C = None if out_idx is not None else torch.randn(3, 2, dtype=torch.double)
-    zi = (torch.randn(4, dtype=torch.double), torch.randn(2, 6, dtype=torch.double))
-    expected_y, expected_zf = _as_state_space(A, x, delays, None, C, None, zi, out_idx)
-
-    monkeypatch.setattr(delay_module, "_OUTPUT_CHUNK", chunk)
-    y, zf = delay_state_space(A, x, delays, C=C, zi=zi, out_idx=out_idx)
-
-    torch.testing.assert_close(y, expected_y)
-    _assert_states_close(zf, expected_zf)
 
 
 @pytest.mark.parametrize("samples", [1, 3, 6, 7, 20])
@@ -910,38 +892,6 @@ def test_delay_state_space_absorption_unroll_factor(position):
         torch.testing.assert_close(y, expected_y)
         _assert_states_close(zf, expected_zf)
         torch.testing.assert_close(azf, expected_azf)
-
-
-@pytest.mark.parametrize("position", POSITIONS)
-@pytest.mark.parametrize("x_dim", [2, 3])
-@pytest.mark.parametrize("chunk", [1, 5, 8])
-def test_delay_state_space_absorption_across_spans(monkeypatch, chunk, x_dim, position):
-    # With block_size 4, chunks of 1, 5 and 8 samples make spans of 4, 8 and 8,
-    # so the absorption state must carry over from one span to the next.
-    dtype, delays, samples = torch.double, (4, 6), 37
-    x = torch.randn(2, samples, *(2,) * (x_dim - 2), dtype=dtype)
-    A = 0.5 * torch.randn(2, 2, dtype=dtype)
-    absorption = 0.4 * torch.randn(2, 1, 5, dtype=dtype)
-    zi = (torch.randn(4, dtype=dtype), torch.randn(2, 6, dtype=dtype))
-    absorption_zi = torch.randn(2, 1, 2, dtype=dtype)
-    expected_y, expected_zf, expected_azf = _reference_absorption(
-        A, x, delays, None, None, None, None, zi, absorption, absorption_zi, position
-    )
-
-    monkeypatch.setattr(delay_module, "_OUTPUT_CHUNK", chunk)
-    y, zf, azf = delay_state_space(
-        A,
-        x,
-        delays,
-        zi=zi,
-        absorption=absorption,
-        absorption_zi=absorption_zi,
-        absorption_position=position,
-    )
-
-    torch.testing.assert_close(y, expected_y)
-    _assert_states_close(zf, expected_zf)
-    torch.testing.assert_close(azf, expected_azf)
 
 
 @pytest.mark.parametrize("position", POSITIONS)
