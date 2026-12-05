@@ -220,13 +220,7 @@ L 163.22558 22.385455
    </g>
    <g id="line2d_19">
     <path d="M 318.510846 22.385455 
-L 314.899561 22.385455 
-L 311.288276 22.385455 
-" clip-path="url(#p1250805aed)" style="fill: none; stroke: #000000; stroke-width: 1.25; stroke-linecap: round"/>
-   </g>
-   <g id="line2d_20">
-    <path d="M 311.288276 22.385455 
-L 302.260063 22.385455 
+L 305.871348 22.385455 
 L 302.260063 22.385455 
 " clip-path="url(#p1250805aed)" style="fill: none; stroke: #000000; stroke-width: 1.25; stroke-linecap: round"/>
    </g>
@@ -237,7 +231,7 @@ L 302.260063 19.676991
 z
 " clip-path="url(#p1250805aed)"/>
    </g>
-   <g id="line2d_21">
+   <g id="line2d_20">
     <path d="M 253.507712 22.385455 
 L 228.228715 22.385455 
 L 211.977931 22.385455 
@@ -250,13 +244,13 @@ L 211.977931 19.676991
 z
 " clip-path="url(#p1250805aed)"/>
    </g>
-   <g id="line2d_22">
+   <g id="line2d_21">
     <path d="M 163.22558 22.385455 
 L 150.586082 22.385455 
 L 137.946583 22.385455 
 " clip-path="url(#p1250805aed)" style="fill: none; stroke: #000000; stroke-width: 1.25; stroke-linecap: round"/>
    </g>
-   <g id="line2d_23">
+   <g id="line2d_22">
     <path d="M 137.946583 22.385455 
 L 137.946583 44.053166 
 L 137.946583 56.692665 
@@ -269,7 +263,7 @@ L 135.238119 56.692665
 z
 " clip-path="url(#p1250805aed)"/>
    </g>
-   <g id="line2d_24">
+   <g id="line2d_23">
     <path d="M 163.22558 123.501442 
 L 163.22558 109.056301 
 L 202.949718 109.056301 
@@ -278,13 +272,13 @@ L 163.22558 137.946583
 L 163.22558 123.501442 
 " clip-path="url(#p1250805aed)" style="fill: none; stroke: #000000; stroke-width: 1.25; stroke-linecap: round"/>
    </g>
-   <g id="line2d_25">
+   <g id="line2d_24">
     <path d="M 47.664451 72.943448 
 L 47.664451 98.222445 
 L 47.664451 123.501442 
 " clip-path="url(#p1250805aed)" style="fill: none; stroke: #000000; stroke-width: 1.25; stroke-linecap: round"/>
    </g>
-   <g id="line2d_26">
+   <g id="line2d_25">
     <path d="M 47.664451 123.501442 
 L 105.445016 123.501442 
 L 154.197367 123.501442 
@@ -297,13 +291,13 @@ L 154.197367 126.209906
 z
 " clip-path="url(#p1250805aed)"/>
    </g>
-   <g id="line2d_27">
+   <g id="line2d_26">
     <path d="M 202.949718 123.501442 
 L 305.871348 123.501442 
 L 408.792978 123.501442 
 " clip-path="url(#p1250805aed)" style="fill: none; stroke: #000000; stroke-width: 1.25; stroke-linecap: round"/>
    </g>
-   <g id="line2d_28">
+   <g id="line2d_27">
     <path d="M 408.792978 123.501442 
 L 408.792978 101.83373 
 L 408.792978 89.194232 

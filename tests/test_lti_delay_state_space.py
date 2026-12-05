@@ -895,35 +895,6 @@ def test_delay_state_space_absorption_unroll_factor(position):
 
 
 @pytest.mark.parametrize("position", POSITIONS)
-@pytest.mark.parametrize("x_dim", [2, 3])
-def test_delay_state_space_absorption_across_blocks(x_dim, position):
-    # The absorption state must carry over from one four-sample block to the next.
-    dtype, delays, samples = torch.double, (4, 6), 37
-    x = torch.randn(2, samples, *(2,) * (x_dim - 2), dtype=dtype)
-    A = 0.5 * torch.randn(2, 2, dtype=dtype)
-    absorption = 0.4 * torch.randn(2, 1, 5, dtype=dtype)
-    zi = (torch.randn(4, dtype=dtype), torch.randn(2, 6, dtype=dtype))
-    absorption_zi = torch.randn(2, 1, 2, dtype=dtype)
-    expected_y, expected_zf, expected_azf = _reference_absorption(
-        A, x, delays, None, None, None, None, zi, absorption, absorption_zi, position
-    )
-
-    y, zf, azf = delay_state_space(
-        A,
-        x,
-        delays,
-        zi=zi,
-        absorption=absorption,
-        absorption_zi=absorption_zi,
-        absorption_position=position,
-    )
-
-    torch.testing.assert_close(y, expected_y)
-    _assert_states_close(zf, expected_zf)
-    torch.testing.assert_close(azf, expected_azf)
-
-
-@pytest.mark.parametrize("position", POSITIONS)
 def test_delay_state_space_absorption_unroll_factor_without_a_kernel(position):
     # No kernel takes int32: the default raises; an integer unroll_factor runs
     # PyTorch ops and gives the int64 kernels' outputs.

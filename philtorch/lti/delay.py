@@ -11,7 +11,7 @@ from torch import Tensor
 from .. import _ssm
 from ..utils import _check_shared
 from .conversions import _sos2ss
-from .ssm import _ssm_B, _ssm_C_D
+from .ssm import _ssm_B, _ssm_C_D, _ssm_D
 
 
 def _as_int(value: Any, message: str) -> int:
@@ -221,8 +221,9 @@ def delay_state_space(
             shape :math:`(m_i)` or :math:`(\text{batch}, m_i)`. Default:
             ``None``, all zero.
         block_size (int, optional): the number of samples computed at once,
-            at most :math:`\min_i m_i`. It changes the speed and memory use,
-            not the outputs. Default: ``None``, which uses :math:`\min_i m_i`.
+            from 1 to :math:`\min_i m_i`. It doesn't change the outputs, and
+            the largest block is the fastest. Default: ``None``, which uses
+            :math:`\min_i m_i`.
         out_idx (int, optional): output only this delay line, instead of using
             :attr:`C`. Default: ``None``.
         absorption (Tensor, optional): the per-line filters :math:`\gamma_i`,
@@ -420,6 +421,10 @@ def delay_state_space(
     # The final queues are the last `history` samples of the stream.
     tail = (samples + prefix - history) // block_size
 
+    # A 2-D Bx enters the first line only.
+    first = x.new_zeros(1, dtype=torch.long) if Bx.dim() == 2 else None
+    # One split: its backward joins the blocks' gradients once.
+    Bx_blocks = Bx.split(block_size, dim=1)
     outputs = []
     for start in range(0, samples, block_size):
         stop = min(start + block_size, samples)
@@ -437,17 +442,20 @@ def delay_state_space(
         feedback = filtered @ A.mT
         if absorb and absorption_position == "matrix":
             feedback, absorption_state = absorb_block(feedback, absorption_state)
-        Bx_block = Bx[:, start:stop]
-        if Bx_block.dim() == 2:
-            Bx_block = F.pad(Bx_block.unsqueeze(-1), (0, M - 1))
-        chunks.append(feedback + Bx_block)
+        if first is None:
+            chunks.append(feedback + Bx_blocks[block])
+        else:
+            chunks.append(feedback.index_add(-1, first, Bx_blocks[block].unsqueeze(-1)))
         seen = filtered if absorption_position == "delay" else r
         if out_idx is not None:
             seen = seen[..., out_idx]
-        outputs.append(_ssm_C_D(seen, x[:, start:stop], C, D, batch_size, M))
+        outputs.append(_ssm_C_D(seen, x[:, start:stop], C, None, batch_size, M))
 
     if outputs:
         y = outputs[0] if len(outputs) == 1 else torch.cat(outputs, dim=1)
+        # D x doesn't depend on the states, so it is added once.
+        if D is not None:
+            y = _ssm.outputs(y, _ssm_D(D, x, batch_size, y.dim() == 2))
     else:
         h = chunks[0][:, :0]
         if out_idx is not None:
