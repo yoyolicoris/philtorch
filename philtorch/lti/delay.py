@@ -458,6 +458,8 @@ def delay_state_space(
             _ssm_C_D(h if out_idx is None else h[..., out_idx], x, C, None, batch_size, M)
         )
     y = outputs[0] if len(outputs) == 1 else torch.cat(outputs, dim=1)
+    # The blocks aren't needed once joined, nor held while D x is added.
+    del outputs
     # D x doesn't depend on the states, so it is added once.
     if D is not None:
         y = _ssm.outputs(y, _ssm_D(D, x, batch_size, y.dim() == 2))
