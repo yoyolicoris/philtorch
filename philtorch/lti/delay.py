@@ -449,18 +449,18 @@ def delay_state_space(
         seen = filtered if absorption_position == "delay" else r
         if out_idx is not None:
             seen = seen[..., out_idx]
-        outputs.append(_ssm_C_D(seen, x[:, start:stop], C, None, batch_size, M))
+        outputs.append(_ssm_C_D(seen, x, C, None, batch_size, M))
 
-    if outputs:
-        y = outputs[0] if len(outputs) == 1 else torch.cat(outputs, dim=1)
-        # D x doesn't depend on the states, so it is added once.
-        if D is not None:
-            y = _ssm.outputs(y, _ssm_D(D, x, batch_size, y.dim() == 2))
-    else:
+    if not outputs:
+        # No samples: one empty block gives the output its shape.
         h = x.new_empty(batch_size, 0, M)
-        if out_idx is not None:
-            h = h[..., out_idx]
-        y = _ssm_C_D(h, x, C, D, batch_size, M)
+        outputs.append(
+            _ssm_C_D(h if out_idx is None else h[..., out_idx], x, C, None, batch_size, M)
+        )
+    y = outputs[0] if len(outputs) == 1 else torch.cat(outputs, dim=1)
+    # D x doesn't depend on the states, so it is added once.
+    if D is not None:
+        y = _ssm.outputs(y, _ssm_D(D, x, batch_size, y.dim() == 2))
 
     if not return_states:
         return y
