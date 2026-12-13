@@ -18,7 +18,7 @@ jobs:
       group: opencode-review-${{ github.event.issue.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: write # to post the review
@@ -44,9 +44,11 @@ jobs:
         env:
           MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The action's `agent` input is never read: the session takes the
+          # config's default agent, so the read-only review agent is set there.
+          OPENCODE_CONFIG_CONTENT: '{"default_agent": "review"}'
         with:
           model: model_api/muse-spark-1.3-contributor
-          agent: review
           use_github_token: true
           # A fixed prompt: the comment's text is not passed on as instructions.
           prompt: Review this pull request.
