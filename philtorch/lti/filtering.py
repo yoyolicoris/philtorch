@@ -241,7 +241,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     dc = 1 + a_acc.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
     if not transpose:
         # every state of the steady response to a constant input is the same
-        return dc.reciprocal().to(a.dtype)
+        return dc.reciprocal().expand_as(a_acc).to(a.dtype, copy=True)
     b, a_acc = _ssm.pad_coefficients(b.to(acc), a_acc)
     gain = b.sum(-1, keepdim=True) / dc
     zi = (b[..., 1:] - gain * a_acc).flip(-1).cumsum(-1).flip(-1)
