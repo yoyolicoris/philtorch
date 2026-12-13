@@ -238,18 +238,18 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             "a and b must have the same batch dimensions, or one of them none, "
             f"got a: {tuple(a.shape)}, b: {tuple(b.shape)}."
         )
+    # sums in half precision accumulate in single; dc promotes the rest
     acc = _accumulation_dtype(a.dtype)
-    a_acc = a.to(acc)
-    dc = 1 + a_acc.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
+    dc = 1 + a.sum(-1, keepdim=True, dtype=acc)  # A(1), the denominator at z = 1
     if b is not None:
-        b, a_acc = _ssm.pad_coefficients(b.to(acc), a_acc)
+        b, a = _ssm.pad_coefficients(b, a)
     if not transpose:
         # every state of the steady response to a constant input is the same
-        shape = a_acc.shape if b is None else torch.broadcast_shapes(a_acc.shape, b[..., 1:].shape)
+        shape = a.shape if b is None else torch.broadcast_shapes(a.shape, b[..., 1:].shape)
         zi = dc.reciprocal().expand(shape)
     else:
-        gain = b.sum(-1, keepdim=True) / dc
-        zi = (b[..., 1:] - gain * a_acc).flip(-1).cumsum(-1).flip(-1)
+        gain = b.sum(-1, keepdim=True, dtype=acc) / dc
+        zi = (b[..., 1:] - gain * a).flip(-1).cumsum(-1).flip(-1)
     # a state with no entries is a fresh tensor, outside the autograd graph
     return a.new_empty(zi.shape) if zi.numel() == 0 else zi.to(a.dtype, copy=not transpose)
 
