@@ -685,7 +685,7 @@ def test_lattice_conversions_in_half_precision_are_single_precision_results_cast
     torch.manual_seed(0)
     M = 4
     full = torch.complex64 if dtype == torch.complex32 else torch.float32
-    k = _random_k(M=M, dtype=full).to(dtype)
+    k = _random_k(M=M, dtype=dtype)
     v = torch.randn(M + 1, dtype=full).to(dtype)
     b, a = latc2tf(k, v)
 

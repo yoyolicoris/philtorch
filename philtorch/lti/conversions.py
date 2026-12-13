@@ -809,7 +809,7 @@ def latc2tf(k: Tensor, v: Tensor | int | None = None) -> tuple[Tensor, Tensor]:
     elif ladder:
         a = A[:, 1:]
     else:
-        b, a = k.new_ones(k.size(0), 1), A[:, 1:]
+        b, a = k.new_ones(k.size(0), 1, dtype=dtype), A[:, 1:]
     return _lattice_output(b, dtype, batched), _lattice_output(a, dtype, batched)
 
 
@@ -894,12 +894,15 @@ def tf2latc(b: Tensor | int, a: Tensor | None = None) -> Tensor | tuple[Tensor, 
         if b.size(-1) == 0:
             raise ValueError("b must have at least one coefficient.")
         k = _step_down(b[:, 1:] / b[:, :1])[0]
-        return _lattice_output(k, dtype, batched), _lattice_output(b[:, 0].clone(), dtype, batched)
+        # a copy, in the output dtype, so that the gain doesn't alias b
+        g = b[:, 0].to(dtype, copy=True)
+        return _lattice_output(k, dtype, batched), _lattice_output(g, dtype, batched)
     (b, a), dtype, batched = _lattice_inputs(b=b, a=a)
     M = a.size(-1)
     if b.size(-1) > M + 1:
         raise ValueError(f"b must have at most M + 1 = {M + 1} coefficients, got {b.size(-1)}.")
-    k, v = _step_down(a, F.pad(b, (0, M + 1 - b.size(-1))))
+    b, a = _ssm.pad_coefficients(b, a)
+    k, v = _step_down(a, b)
     return _lattice_output(k, dtype, batched), _lattice_output(v, dtype, batched)
 
 

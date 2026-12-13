@@ -241,13 +241,16 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     # sums in half precision accumulate in single; dc promotes the rest
     acc = _accumulation_dtype(a.dtype)
     dc = 1 + a.sum(-1, keepdim=True, dtype=acc)  # A(1), the denominator at z = 1
-    if b is not None:
-        b, a = _ssm.pad_coefficients(b, a)
     if not transpose:
-        # every state of the steady response to a constant input is the same
-        shape = a.shape if b is None else torch.broadcast_shapes(a.shape, b[..., 1:].shape)
+        # every state of the steady response to a constant input is the same,
+        # one per coefficient of the longer of a and b without its first
+        shape = a.shape
+        if b is not None:
+            M = max(a.size(-1), b.size(-1) - 1)
+            shape = torch.broadcast_shapes(a.shape[:-1], b.shape[:-1]) + (M,)
         zi = dc.reciprocal().expand(shape)
     else:
+        b, a = _ssm.pad_coefficients(b, a)
         gain = b.sum(-1, keepdim=True, dtype=acc) / dc
         zi = (b[..., 1:] - gain * a).flip(-1).cumsum(-1).flip(-1)
     # a state with no entries is a fresh tensor, outside the autograd graph
