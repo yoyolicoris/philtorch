@@ -185,7 +185,9 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
             without the leading 1, of shape :math:`(*, M_a)`, where :math:`*`
-            is zero or more batch dimensions.
+            is zero or more batch dimensions. :attr:`a` and :attr:`b` have the
+            same :math:`*`, or one of them has no batch dimensions and is
+            shared by every filter of the other.
         b (Tensor, optional): numerator coefficients, of shape
             :math:`(*, M_b + 1)`. Required with ``transpose=True`` and ignored
             otherwise. Default: ``None``.
@@ -193,14 +195,17 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             ``True``, or for ``form="df2"`` if ``False``. Default: ``True``.
 
     Returns:
-        Tensor: the initial state, of shape :math:`(*, M)`, where
+        Tensor: the initial state, of shape :math:`(*, M)`, with the batch
+        dimensions of :attr:`a` or :attr:`b`, where
         :math:`M = \max(M_a, M_b)` with ``transpose=True`` and :math:`M_a`
         otherwise.
 
     Raises:
         ValueError: if :attr:`a` is 0-D or not floating point or complex, or,
-            with ``transpose=True``, if :attr:`b` is ``None`` or 0-D, or
-            doesn't share a dtype and a device with :attr:`a`.
+            with ``transpose=True``, if :attr:`b` is ``None`` or 0-D, if
+            :attr:`a` and :attr:`b` both have batch dimensions and they
+            differ, or if :attr:`b` doesn't share a dtype and a device with
+            :attr:`a`.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
@@ -226,6 +231,11 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
     if transpose and b.dim() < 1:
         raise ValueError("Numerator coefficients b must be at least 1D.")
+    if transpose and a.dim() > 1 and b.dim() > 1 and a.shape[:-1] != b.shape[:-1]:
+        raise ValueError(
+            "a and b must have the same batch dimensions, or one of them none, "
+            f"got a: {tuple(a.shape)}, b: {tuple(b.shape)}."
+        )
     acc = _accumulation_dtype(a.dtype)
     a_acc = a.to(acc)
     dc = 1 + a_acc.sum(-1, keepdim=True)  # A(1), the denominator at z = 1

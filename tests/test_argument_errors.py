@@ -512,6 +512,11 @@ _LTI_FILTERING_CASES = [
         id="lfilter_zi-b-missing",
     ),
     pytest.param(
+        lambda: lti.lfilter_zi(_zeros(3, 1), _ones(2, 3, 2)),
+        "a and b must have the same batch dimensions",
+        id="lfilter_zi-b-batch",
+    ),
+    pytest.param(
         lambda: lti.lfilter_zi(_zeros(1), _ones(2).float()),
         "b and a must share a dtype and a device",
         id="lfilter_zi-b-dtype",
