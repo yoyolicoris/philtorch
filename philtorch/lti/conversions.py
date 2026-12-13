@@ -583,22 +583,30 @@ def _lattice_inputs(**named: Tensor) -> tuple[list[Tensor], torch.dtype, bool]:
 
 
 def _lattice_output(t: Tensor, dtype: torch.dtype, batched: bool) -> Tensor:
-    """Cast a result to the inputs' dtype, and drop its batch dimension if no input had one."""
-    t = t.to(dtype)
-    return t if batched else t[0]
+    """Cast a result to the inputs' dtype, and drop its batch dimension if no input had one.
 
-
-def _step_up(k: Tensor) -> list[Tensor]:
-    """The coefficients of the stages' polynomials A_0, ..., A_M, each with its leading 1.
-
-    ``k`` is of shape (B, M), and A_m of shape (B, m + 1).
+    A result with no elements is built anew, outside the autograd graph.
     """
+    t = t if batched else t[0]
+    return t.new_empty(t.shape, dtype=dtype) if t.numel() == 0 else t.to(dtype)
+
+
+def _step_up(k: Tensor, v: Tensor | None = None) -> tuple[Tensor, Tensor | None]:
+    """The coefficients of A_M, with its leading 1, and with ladder coefficients ``v`` those of
+    the numerator, the sum of v_m times the backward polynomial of A_m, for m = 0, ..., M.
+
+    ``k`` is of shape (B, M), ``v`` of shape (B, M + 1), and the results of shapes (B, M + 1).
+    """
+    M = k.size(-1)
     A = k.new_ones(k.size(0), 1)
-    stages = [A]
-    for m in range(k.size(-1)):
-        A = F.pad(A, (0, 1)) + k[:, m : m + 1] * F.pad(A.flip(-1).conj(), (1, 0))
-        stages.append(A)
-    return stages
+    backward = A
+    b = None if v is None else F.pad(v[:, :1], (0, M))
+    for m in range(M):
+        A = F.pad(A, (0, 1)) + k[:, m : m + 1] * F.pad(backward, (1, 0))
+        backward = A.flip(-1).conj()
+        if v is not None:
+            b = b + v[:, m + 1 : m + 2] * F.pad(backward, (0, M - m - 1))
+    return A, b
 
 
 def _step_down(a: Tensor, b: Tensor | None = None) -> tuple[Tensor, Tensor | None]:
@@ -612,10 +620,14 @@ def _step_down(a: Tensor, b: Tensor | None = None) -> tuple[Tensor, Tensor | Non
     for m in range(a.size(-1), 0, -1):
         backward = A.flip(-1).conj()
         if b is not None:
-            vs.append(b[:, m : m + 1])
+            # a copy, so that the earlier stages can be freed
+            vs.append(b[:, m : m + 1].clone())
             b = (b - vs[-1] * backward)[:, :m]
-        ks.append(A[:, m : m + 1])
-        A = ((A - ks[-1] * backward) / (1 - ks[-1].abs() ** 2))[:, :m]
+        km = A[:, m : m + 1].clone()
+        ks.append(km)
+        # |k_m|^2 without abs, whose second derivative vanishes at k_m = 0
+        km2 = torch.view_as_real(km).square().sum(-1) if km.is_complex() else km.square()
+        A = ((A - km * backward) / (1 - km2))[:, :m]
     k = torch.cat([a.new_empty(a.size(0), 0), *ks[::-1]], -1)
     return k, None if b is None else torch.cat([b, *vs[::-1]], -1)
 
@@ -663,7 +675,7 @@ def rc2poly(k: Tensor) -> Tensor:
         tensor([0.6250, 0.2500])
     """
     (k,), dtype, batched = _lattice_inputs(k=k)
-    return _lattice_output(_step_up(k)[-1][:, 1:], dtype, batched)
+    return _lattice_output(_step_up(k)[0][:, 1:], dtype, batched)
 
 
 def poly2rc(a: Tensor) -> Tensor:
@@ -791,16 +803,13 @@ def latc2tf(k: Tensor, v: Tensor | int | None = None) -> tuple[Tensor, Tensor]:
     M = k.size(-1)
     if ladder and v.size(-1) != M + 1:
         raise ValueError(f"v must have M + 1 = {M + 1} coefficients for M = {M}, got {v.size(-1)}.")
-    stages = _step_up(k)
+    A, b = _step_up(k, v if ladder else None)
     if v is None:
-        b, a = stages[-1], k.new_empty(k.size(0), 0)
+        b, a = A, k.new_empty(k.size(0), 0)
     elif ladder:
-        b = sum(
-            v[:, m : m + 1] * F.pad(stages[m].flip(-1).conj(), (0, M - m)) for m in range(M + 1)
-        )
-        a = stages[-1][:, 1:]
+        a = A[:, 1:]
     else:
-        b, a = k.new_ones(k.size(0), 1), stages[-1][:, 1:]
+        b, a = k.new_ones(k.size(0), 1), A[:, 1:]
     return _lattice_output(b, dtype, batched), _lattice_output(a, dtype, batched)
 
 
@@ -821,7 +830,9 @@ def tf2latc(b: Tensor | int, a: Tensor | None = None) -> Tensor | tuple[Tensor, 
 
     For the lattice whose backward output is a maximum-phase FIR filter
     :math:`B(z)`, whose zeros lie outside the unit circle, pass its
-    coefficients reversed and conjugated: ``b.flip(-1).conj()``.
+    coefficients reversed and conjugated: ``b.flip(-1).conj()``. The filter is
+    then ``(g * c).flip(-1).conj()``, for the ``c`` that :func:`latc2tf` gives
+    for :math:`k`.
 
     Args:
         b (Tensor or int): numerator coefficients :math:`b_0, \dots, b_{M_b}`,
@@ -855,10 +866,9 @@ def tf2latc(b: Tensor | int, a: Tensor | None = None) -> Tensor | tuple[Tensor, 
 
     Note:
         Unlike MATLAB's ``tf2latc``, the FIR form also returns the gain
-        :math:`g`, and no error is raised when some :math:`|k_m| = 1`, or
-        :math:`b_0 = 0` for the FIR form: the results have infinite or NaN
-        coefficients. ``b.flip(-1).conj()`` stands for MATLAB's ``'max'``
-        option.
+        :math:`g`, and :math:`b_0 = 0` for the FIR form gives infinite or NaN
+        coefficients, not an error. For :math:`|k_m| = 1`, see
+        :func:`poly2rc`.
 
     Example::
 

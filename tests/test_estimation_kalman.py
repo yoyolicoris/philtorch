@@ -334,6 +334,20 @@ def _simulate_ar2(B, N, seed, dtype):
 
 
 @pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
+def test_log_likelihood_has_its_second_derivative_at_a_zero_residual(dtype):
+    # One state measured once: log p(y) = log N(y; m0, P0 + R), whose second
+    # derivative in the real y is -1 / (P0 + R) (real) or -2 / (P0 + R)
+    # (complex) everywhere, at y = m0 too, where an absolute value would drop it.
+    y = torch.zeros(1, 1, 1, dtype=torch.float64, requires_grad=True)
+    one = torch.ones(1, 1, dtype=dtype)
+    result = kalman_filter(y.to(dtype), one, one, one, one, torch.zeros(1, dtype=dtype), one)
+    (first,) = torch.autograd.grad(result.log_likelihood.sum(), y, create_graph=True)
+    (second,) = torch.autograd.grad(first.sum(), y)
+    expected = -0.5 if dtype == torch.float64 else -1.0
+    torch.testing.assert_close(second, torch.full_like(second, expected))
+
+
+@pytest.mark.parametrize("dtype", [torch.float64, torch.complex128])
 def test_kalman_em_increases_likelihood(dtype):
     # Data from a known model, fitted from a poor initial guess.
     M = 2

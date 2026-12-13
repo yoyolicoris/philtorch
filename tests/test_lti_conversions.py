@@ -736,18 +736,21 @@ def test_tf2latc_shares_an_unbatched_argument():
     torch.testing.assert_close(v, torch.stack([row[1] for row in rows]))
 
 
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
-def test_lattice_conversions_in_half_precision_are_float32_results_cast_back(dtype):
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+def test_lattice_conversions_in_half_precision_are_single_precision_results_cast_back(dtype):
     torch.manual_seed(0)
     M = 4
-    k = (0.5 * (2 * torch.rand(M) - 1)).to(dtype)
-    v = torch.randn(M + 1).to(dtype)
+    full = torch.complex64 if dtype == torch.complex32 else torch.float32
+    k = torch.randn(M, dtype=full)
+    k = (0.5 * k / (1 + k.abs())).to(dtype)
+    v = torch.randn(M + 1, dtype=full).to(dtype)
     b, a = latc2tf(k, v)
 
     def cast(result):
         return tuple(t.to(dtype) for t in result) if isinstance(result, tuple) else result.to(dtype)
 
-    kf, vf, bf, af = k.float(), v.float(), b.float(), a.float()
+    kf, vf, bf, af = k.to(full), v.to(full), b.to(full), a.to(full)
     cases = [
         (rc2poly(k), rc2poly(kf)),
         (poly2rc(a), poly2rc(af)),
@@ -755,8 +758,27 @@ def test_lattice_conversions_in_half_precision_are_float32_results_cast_back(dty
         (tf2latc(b, a), tf2latc(bf, af)),
         (tf2latc(b), tf2latc(bf)),
     ]
-    for half, full in cases:
-        torch.testing.assert_close(half, cast(full), atol=0, rtol=0)
+    for half, single in cases:
+        torch.testing.assert_close(half, cast(single), atol=0, rtol=0)
+
+
+def test_poly2rc_has_the_second_derivative_of_its_formula():
+    # k_1 = 0.25 / (1 + t) for A(z) = 1 + 0.25 z^-1 + t z^-2, and 1 - |k_2|^2 is
+    # 1 - t^2, whose second derivative at t = 0 an absolute value would drop.
+    t = torch.zeros((), dtype=F64, requires_grad=True)
+    a = torch.stack([torch.full((), 0.25, dtype=F64), t])
+    (first,) = torch.autograd.grad(poly2rc(a)[0], t, create_graph=True)
+    (second,) = torch.autograd.grad(first, t)
+    torch.testing.assert_close(second, torch.tensor(0.5, dtype=F64))
+
+
+def test_lattice_conversions_of_an_empty_batch_are_outside_the_autograd_graph():
+    k = torch.zeros(3, dtype=F64, requires_grad=True)
+    v = torch.zeros(0, 4, dtype=F64, requires_grad=True)
+    empty = torch.zeros(0, 3, dtype=F64, requires_grad=True)
+    outputs = [rc2poly(empty), *latc2tf(k, v)]
+    assert [out.shape for out in outputs] == [(0, 3), (0, 4), (0, 3)]
+    assert not any(out.requires_grad for out in outputs)
 
 
 def test_lattice_conversions_with_no_stages():
