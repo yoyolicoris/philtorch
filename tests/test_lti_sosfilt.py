@@ -3,7 +3,7 @@ import pytest
 import torch
 from scipy import signal
 
-from philtorch.lti import sosfilt, sosfilt_zi
+from philtorch.lti import filtfilt, sos2tf, sosfilt, sosfilt_zi, sosfiltfilt
 
 F64 = torch.float64
 
@@ -16,6 +16,10 @@ def _random_sos(*lead: int, K: int) -> np.ndarray:
     a1, a2 = -2 * r * np.cos(theta), r**2
     b = np.random.randn(*shape, 3)
     return np.concatenate([b, a1[..., None], a2[..., None]], axis=-1)
+
+
+# a fixed cascade of unit gain at DC, so that half-precision errors stay near eps
+_BUTTER_SOS = signal.butter(6, 0.3, output="sos")[:, [0, 1, 2, 4, 5]]
 
 
 def _scipy_sos(sos: np.ndarray) -> np.ndarray:
@@ -161,6 +165,73 @@ def test_sosfilt_zi_batch_index_matches_each_row():
     for row, r in enumerate(rows):
         gain = np.prod(r[:, :3].sum(-1) / (1 + r[:, 3:].sum(-1)))
         torch.testing.assert_close(y[row], torch.full((20,), float(gain), dtype=F64))
+
+
+@pytest.mark.parametrize(
+    ("padmode", "padtype", "padlen", "batched_x"),
+    [
+        ("replicate", "constant", None, True),
+        ("reflect", "even", None, True),
+        (None, None, None, True),
+        ("replicate", "constant", 11, False),
+    ],
+)
+def test_sosfiltfilt_matches_scipy(padmode, padtype, padlen, batched_x):
+    B, N = 3, 100
+    sos = _random_sos(K=3)
+    x = np.random.randn(B, N) if batched_x else np.random.randn(N)
+    y = sosfiltfilt(torch.from_numpy(sos), torch.from_numpy(x), padmode=padmode, padlen=padlen)
+    y_ref = signal.sosfiltfilt(_scipy_sos(sos), x, padtype=padtype, padlen=padlen)
+    torch.testing.assert_close(y, torch.from_numpy(y_ref.copy()))
+
+
+@pytest.mark.parametrize(("counts", "x_dim"), [([2, 0, 3], 2), ([3], 1)])
+def test_sosfiltfilt_batch_index_matches_scipy_per_row(counts, x_dim):
+    N = 100
+    sos, batch_index, rows = _ragged(counts)
+    x = np.random.randn(len(counts), N) if x_dim == 2 else np.random.randn(N)
+    y = sosfiltfilt(sos, torch.from_numpy(x), batch_index=batch_index)
+    assert y.shape == x.shape
+    x = x.reshape(len(counts), N)
+    y = y.reshape(len(counts), N)
+    # every signal shares the padlen of the one with the most sections
+    padlen = 3 * (2 * max(counts) + 1)
+    for i, r in enumerate(rows):
+        if len(r):
+            y_ref = signal.sosfiltfilt(_scipy_sos(r), x[i], padtype="constant", padlen=padlen)
+            torch.testing.assert_close(y[i], torch.from_numpy(y_ref.copy()))
+        else:
+            torch.testing.assert_close(y[i], torch.from_numpy(x[i]), rtol=0, atol=0)
+
+
+def test_zero_phase_filters_take_no_signals():
+    # filtfilt and sosfiltfilt share the extension and the two passes
+    sos = torch.from_numpy(_BUTTER_SOS)
+    x = torch.ones(0, 50, dtype=F64)
+    assert sosfiltfilt(sos, x).shape == (0, 50)
+    assert filtfilt(*sos2tf(sos), x).shape == (0, 50)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_sosfilt_zi_half_precision(dtype):
+    sos = torch.from_numpy(_BUTTER_SOS).to(dtype)
+    zi = sosfilt_zi(sos)
+    assert zi.dtype == dtype
+    eps = torch.finfo(dtype).eps
+    torch.testing.assert_close(zi.double(), sosfilt_zi(sos.double()), rtol=eps, atol=eps)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_sosfiltfilt_half_precision(dtype):
+    sos = torch.from_numpy(_BUTTER_SOS).to(dtype)
+    x = torch.randn(2, 100, generator=torch.Generator().manual_seed(0)).to(dtype)
+    y = sosfiltfilt(sos, x)
+    assert y.dtype == dtype
+    # measured at 2.8 eps in float16 and 1.3 eps in bfloat16 on these inputs
+    tol = 5 * torch.finfo(dtype).eps
+    torch.testing.assert_close(
+        y.double(), sosfiltfilt(sos.double(), x.double()), rtol=tol, atol=tol
+    )
 
 
 def test_sosfilt_batch_index_gradients():

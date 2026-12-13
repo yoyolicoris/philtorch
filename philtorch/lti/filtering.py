@@ -1,6 +1,7 @@
 """IIR and FIR filtering with time-invariant coefficients."""
 
 import operator
+from collections.abc import Callable
 from functools import partial
 
 import torch
@@ -10,7 +11,7 @@ from torch import Tensor
 from .. import _ssm
 from ..mat import companion, vandermonde
 from ..poly import polydiv
-from ..utils import _check_shared, _squeeze_first_result, chain_functions
+from ..utils import _accumulation_dtype, _check_shared, _squeeze_first_result, chain_functions
 from .recur import linear_recurrence
 from .ssm import diag_state_space, state_space, state_space_recursion
 
@@ -184,7 +185,9 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
             without the leading 1, of shape :math:`(*, M_a)`, where :math:`*`
-            is zero or more batch dimensions.
+            is zero or more batch dimensions. :attr:`a` and :attr:`b` have the
+            same :math:`*`, or one of them has no batch dimensions and is
+            shared by every filter of the other.
         b (Tensor, optional): numerator coefficients, of shape
             :math:`(*, M_b + 1)`. Required with ``transpose=True`` and ignored
             otherwise. Default: ``None``.
@@ -192,18 +195,23 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             ``True``, or for ``form="df2"`` if ``False``. Default: ``True``.
 
     Returns:
-        Tensor: the initial state, of shape :math:`(*, M)`, where
+        Tensor: the initial state, of shape :math:`(*, M)`, with the batch
+        dimensions of :attr:`a` or :attr:`b`, where
         :math:`M = \max(M_a, M_b)` with ``transpose=True`` and :math:`M_a`
         otherwise.
 
     Raises:
-        ValueError: if :attr:`a` is 0-D, or, with ``transpose=True``, if
-            :attr:`b` is ``None`` or 0-D, or doesn't share a dtype and a
-            device with :attr:`a`.
+        ValueError: if :attr:`a` is 0-D or not floating point or complex, or,
+            with ``transpose=True``, if :attr:`b` is ``None`` or 0-D, if
+            :attr:`a` and :attr:`b` both have batch dimensions and they
+            differ, or if :attr:`b` doesn't share a dtype and a device with
+            :attr:`a`.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
-        ``(a, b)``.
+        ``(a, b)``, and a filter with a pole at :math:`z = 1`, where
+        :math:`1 + \sum_{j=1}^{M_a} a_j = 0`, gets infinite or NaN states
+        rather than a ``ValueError``: it has no steady state.
 
     Example::
 
@@ -217,27 +225,27 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     if a.dim() < 1:
         raise ValueError("Denominator coefficients a must be at least 1D.")
     _check_shared(b=b if transpose else None, a=a)
-
-    if not transpose:
-        n = a.size(-1) + 1
-        A = companion(a)
-        B = a.new_zeros(n - 1)
-        B[:1] = 1.0  # a slice, as an empty a has no first state
-    elif b is not None:
-        if b.dim() < 1:
-            raise ValueError("Numerator coefficients b must be at least 1D.")
-        b, a, B, _ = _ssm.direct_form(b, a)
-        n = a.size(-1) + 1
-        A = companion(a).mT
-    else:
+    if not (a.is_floating_point() or a.is_complex()):
+        raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
+    if transpose and b is None:
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
-
-    IminusA = torch.eye(n - 1, device=a.device, dtype=a.dtype) - A
-
-    if IminusA.ndim == 2 and B.ndim > 1:
-        IminusA = IminusA.expand(*B.shape[:-1], -1, -1)
-    zi = torch.linalg.solve(IminusA, B)
-    return zi
+    if transpose and b.dim() < 1:
+        raise ValueError("Numerator coefficients b must be at least 1D.")
+    if transpose and a.dim() > 1 and b.dim() > 1 and a.shape[:-1] != b.shape[:-1]:
+        raise ValueError(
+            "a and b must have the same batch dimensions, or one of them none, "
+            f"got a: {tuple(a.shape)}, b: {tuple(b.shape)}."
+        )
+    acc = _accumulation_dtype(a.dtype)
+    a_acc = a.to(acc)
+    dc = 1 + a_acc.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
+    if not transpose:
+        # every state of the steady response to a constant input is the same
+        return (torch.ones_like(a_acc) / dc).to(a.dtype)
+    b, a_acc = _ssm.pad_coefficients(b.to(acc), a_acc)
+    gain = b.sum(-1, keepdim=True) / dc
+    zi = (b[..., 1:] - gain * a_acc).flip(-1).cumsum(-1).flip(-1)
+    return zi.to(a.dtype)
 
 
 def fir(
@@ -706,9 +714,9 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
-            it has no section, or :attr:`batch_index` is not of shape
+            it has no section, :attr:`batch_index` is not of shape
             :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device, or
-            negative.
+            negative, or :attr:`sos` is not floating point or complex.
 
     Example::
 
@@ -731,16 +739,20 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
                 [1., 0.]])
     """
     _check_sos(sos)
+    if not (sos.is_floating_point() or sos.is_complex()):
+        raise ValueError(f"sos must be floating-point or complex, got {sos.dtype}.")
     if batch_index is None:
         padded = sos
     else:
         padded, _, place = _sections_by_row(sos, batch_index)
+    acc = _accumulation_dtype(sos.dtype)
+    padded = padded.to(acc)
     b, a = padded[..., :3], padded[..., 3:]
     gain = b.sum(-1) / (1 + a.sum(-1))
     # the gains of the sections before each one, the first having none
     before = torch.cumprod(F.pad(gain, (1, 0), value=1.0)[..., :-1], dim=-1)
     zi = lfilter_zi(a, b) * before.unsqueeze(-1)
-    return zi if batch_index is None else zi.reshape(-1, 2)[place]
+    return (zi if batch_index is None else zi.reshape(-1, 2)[place]).to(sos.dtype)
 
 
 def pfefilt(
@@ -1133,7 +1145,7 @@ def filtfilt(
     irlen: int | None = None,
     form: str = "tdf2",
     **kwargs,
-) -> Tensor | tuple[Tensor, Tensor]:
+) -> Tensor:
     r"""Apply a filter forward and backward for zero phase.
 
     This filters :attr:`x` with :func:`lfilter`, then filters the
@@ -1170,9 +1182,14 @@ def filtfilt(
 
     Raises:
         ValueError: if :attr:`method` is not ``"pad"`` or ``"gust"``,
-            :attr:`x` is not longer than the padding, :attr:`form` is not
-            ``"df2"`` or ``"tdf2"``, or :attr:`b` or :attr:`a` doesn't share
-            a dtype and a device with :attr:`x`.
+            :attr:`x`, :attr:`b` or :attr:`a` is not 1-D or 2-D, :attr:`x` is
+            not longer than the padding, :attr:`padmode` is not ``None``,
+            ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
+            :attr:`padlen` is negative, :attr:`form` is not ``"df2"`` or
+            ``"tdf2"``, a batched :attr:`b` or :attr:`a` has a batch size
+            other than that of :attr:`x`, :attr:`b` or :attr:`a` doesn't share
+            a dtype and a device with :attr:`x`, or :attr:`x` is not floating
+            point or complex.
         NotImplementedError: if :attr:`method` is ``"gust"``.
 
     Note:
@@ -1196,42 +1213,151 @@ def filtfilt(
         raise NotImplementedError("Gustafsson's method is not implemented yet.")
     if form not in ("df2", "tdf2"):
         raise ValueError(f"filtfilt needs form 'df2' or 'tdf2', got {form!r}.")
+    if x.dim() not in (1, 2):
+        raise ValueError("Input signal x must be 1D or 2D.")
+    batch_size = x.size(0) if x.dim() == 2 else 1
+    for name, t in (("b", b), ("a", a)):
+        if t.dim() not in (1, 2):
+            raise ValueError(f"{name} must be 1D or 2D, got shape {tuple(t.shape)}.")
+        if t.dim() == 2 and t.size(0) != batch_size:
+            raise ValueError(
+                f"Batch size of {name} must match batch size of x, "
+                f"got {name}: {t.size(0)}, x: {batch_size}"
+            )
     _check_shared(b=b, a=a, x=x)
 
-    if padmode is None:
-        padlen = 0
-
-    ntaps = max(b.size(-1), a.size(-1) + 1)
     if padlen is None:
-        edge = 3 * ntaps
-    else:
-        edge = padlen
-
-    if x.size(-1) <= edge:
-        raise ValueError(
-            f"Input signal length {x.size(-1)} must be greater than pad length {edge}."
-        )
-
-    if edge > 0:
-        ext = F.pad(
-            x.view(-1, x.size(-1)),
-            (edge, edge),
-            mode=padmode,
-        )
-        if x.dim() == 1:
-            ext = ext.squeeze(0)
-    else:
-        ext = x
-
+        padlen = 3 * max(b.size(-1), a.size(-1) + 1)
     zi = lfilter_zi(a, b, transpose=(form == "tdf2"))
-    x0 = ext[..., :1]
 
-    y, _ = lfilter(b, a, ext, zi=zi * x0, form=form, **kwargs)
-    y0 = y[..., -1:]
+    def run(s: Tensor) -> Tensor:
+        return lfilter(b, a, s, zi=zi * s[..., :1], form=form, **kwargs)[0]
 
-    y, _ = lfilter(b, a, y.flip(-1), zi=zi * y0, form=form, **kwargs)
+    return _forward_backward(run, x, padmode, padlen)
 
-    if edge > 0:
-        y = y[..., edge:-edge]
 
-    return y.flip(-1)
+def _forward_backward(
+    run: Callable[[Tensor], Tensor], x: Tensor, padmode: str | None, padlen: int
+) -> Tensor:
+    """Extend x, filter it forward and backward, then drop the extension.
+
+    Args:
+        run: filters signals of x's shape, starting from the steady state of a
+            constant input, scaled by each signal's first sample.
+        x: the signals, (B, N) or (N,).
+        padmode: None for no extension, or "constant", "reflect", "replicate"
+            or "circular", the modes of F.pad.
+        padlen: the number of samples to add at each end, unused without
+            padmode.
+
+    Raises:
+        ValueError: if padmode is not one of those, padlen is negative, or x
+            is not longer than padlen.
+    """
+    if padmode not in (None, "constant", "reflect", "replicate", "circular"):
+        raise ValueError(
+            "padmode must be None, 'constant', 'reflect', 'replicate' or 'circular', "
+            f"got {padmode!r}."
+        )
+    if padlen < 0:
+        raise ValueError(f"padlen must not be negative, got {padlen}.")
+    padlen = 0 if padmode is None else padlen
+    if x.size(-1) <= padlen:
+        raise ValueError(
+            f"Input signal length {x.size(-1)} must be greater than pad length {padlen}."
+        )
+    if x.numel() == 0:  # no signals, as N > padlen
+        return x.new_empty(x.shape)
+    if padlen > 0:
+        x = F.pad(x.view(-1, x.size(-1)), (padlen, padlen), mode=padmode).view(*x.shape[:-1], -1)
+    y = run(x).flip(-1)
+    y = run(y).flip(-1)
+    return y[..., padlen:-padlen] if padlen > 0 else y
+
+
+def sosfiltfilt(
+    sos: Tensor,
+    x: Tensor,
+    padmode: str | None = "replicate",
+    padlen: int | None = None,
+    batch_index: Tensor | None = None,
+) -> Tensor:
+    r"""Apply second-order sections forward and backward for zero phase.
+
+    The counterpart of :func:`filtfilt` for second-order sections, as
+    :func:`sosfilt` is of :func:`lfilter`: this filters :attr:`x` with
+    :func:`sosfilt`, then filters the time-reversed result again, so the output
+    has zero phase and the squared magnitude response of the cascade. The
+    signal is extended at both ends to reduce transients, and each pass starts
+    from the steady state given by :func:`sosfilt_zi`, scaled by the first
+    sample the pass filters. For high-order filters, the sections keep the
+    precision that :func:`filtfilt` loses on the product of their transfer
+    functions.
+
+    Args:
+        sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
+            :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
+            :math:`S \ge 1`, as in :func:`sosfilt`.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
+        padmode (str or None, optional): how to extend the signal, as in
+            :func:`filtfilt`; ``None`` disables the extension, as a
+            :attr:`padlen` of 0 does. Default: ``"replicate"``.
+        padlen (int or None, optional): the number of samples to add at each
+            end, less than :math:`N`. Default: ``None``, which uses
+            :math:`3 (2K + 1)`, :math:`K` being the number of sections in the
+            cascade or, with :attr:`batch_index`, the most sections any signal
+            has.
+        batch_index (Tensor, optional): the signal each section filters, as in
+            :func:`sosfilt`. Default: ``None``, one cascade of all the sections
+            for every signal.
+
+    Returns:
+        Tensor: the filtered signals, of the shape of :attr:`x`.
+
+    Raises:
+        ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
+            it has no section, :attr:`x` is not 1-D or 2-D or not longer than
+            the padding, :attr:`batch_index` is not of shape
+            :math:`(S)`, not int32 or int64, not on :attr:`x`'s device, or not
+            from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
+            ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
+            :attr:`padlen` is negative, :attr:`sos` has a dtype or device
+            other than that of :attr:`x`, or :attr:`x` is not floating point
+            or complex.
+
+    Note:
+        SciPy's default ``padtype="odd"`` has no equivalent here. SciPy's
+        default ``padlen`` is shorter than this one when some section's last
+        numerator coefficient is 0 and some section's last denominator
+        coefficient is 0.
+
+    Example::
+
+        >>> from philtorch.lti import sosfiltfilt
+        >>> # (0.25 + 0.5 z^-1 + 0.25 z^-2) / (1 - 0.2 z^-1), twice
+        >>> sos = torch.tensor([[0.25, 0.5, 0.25, -0.2, 0.0]] * 2)
+        >>> x = torch.zeros(41)
+        >>> x[20] = 1.0
+        >>> # Zero phase: a symmetric input gives a symmetric output.
+        >>> sosfiltfilt(sos, x)[17:24]
+        tensor([0.1291, 0.2875, 0.4680, 0.5508, 0.4680, 0.2875, 0.1291])
+    """
+    if x.dim() not in (1, 2):
+        raise ValueError("Input signal x must be 1D or 2D.")
+    _check_shared(sos=sos, x=x)
+    zi = sosfilt_zi(sos, batch_index)  # checks sos and batch_index's layout
+    if batch_index is None:
+        K = sos.size(0)
+    else:
+        _, counts, _ = _sections_by_row(sos, batch_index, x.size(0) if x.dim() == 2 else 1)
+        K = int(counts.max())
+    if padlen is None:
+        padlen = 3 * (2 * K + 1)
+
+    def run(s: Tensor) -> Tensor:
+        # each section's state scaled by the first sample of its signal
+        s0 = s[..., :1]
+        s0 = s0.unsqueeze(-1) if batch_index is None else s0.view(-1, 1)[batch_index]
+        return sosfilt(sos, s, zi=zi * s0, batch_index=batch_index)[0]
+
+    return _forward_backward(run, x, padmode, padlen)

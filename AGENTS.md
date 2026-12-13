@@ -6,6 +6,7 @@ Skills, the workflows an agent loads for a task, live in `.github/skills/`, the 
 
 - `philtorch-code-review`: what to check in a review and how to report it. Every review follows it.
 - `philtorch-docstring`: the workflow for writing, revising or trimming a docstring. Every docstring edit follows it.
+- `philtorch-feature`: the order of a feature's work, from the request through the plan, the implementation and the reviews to an opened, reviewed pull request handed to the maintainer.
 
 An agent that doesn't load skills reads `.github/skills/<name>/SKILL.md`.
 

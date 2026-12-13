@@ -507,9 +507,24 @@ _LTI_FILTERING_CASES = [
         id="lfilter_zi-b-0d",
     ),
     pytest.param(
+        lambda: lti.lfilter_zi(_zeros(1)),
+        "b must be provided for transpose=True",
+        id="lfilter_zi-b-missing",
+    ),
+    pytest.param(
+        lambda: lti.lfilter_zi(_zeros(3, 1), _ones(2, 3, 2)),
+        "a and b must have the same batch dimensions",
+        id="lfilter_zi-b-batch",
+    ),
+    pytest.param(
         lambda: lti.lfilter_zi(_zeros(1), _ones(2).float()),
         "b and a must share a dtype and a device",
         id="lfilter_zi-b-dtype",
+    ),
+    pytest.param(
+        lambda: lti.lfilter_zi(torch.zeros(1, dtype=torch.int64), torch.ones(2, dtype=torch.int64)),
+        "a must be floating-point or complex",
+        id="lfilter_zi-a-integer",
     ),
     # fir: b (B, M + 1), x (B, T), zi (B, M).
     pytest.param(
@@ -639,11 +654,45 @@ _LTI_FILTERING_CASES = [
         "sos and x must share a dtype",
         id="sosfilt-sos-dtype",
     ),
+    # sosfiltfilt(sos, x, padmode, padlen, batch_index), with sosfilt's checks of sos, x and
+    # batch_index; x must be longer than padlen, 3 * (2 * K + 1) by default
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(1, 5).float(), _ones(100)),
+        "sos and x must share a dtype",
+        id="sosfiltfilt-sos-dtype",
+    ),
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(1, 5), _ones(1, 1, 100)),
+        "x must be 1D or 2D",
+        id="sosfiltfilt-x-3d",
+    ),
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(2, 5), _ones(3, 100), batch_index=torch.tensor([0, 3])),
+        r"batch_index must be from 0 to B - 1 = 2",
+        id="sosfiltfilt-batch_index-range",
+    ),
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(1, 5), _ones(9)),
+        "must be greater than pad length 9",
+        id="sosfiltfilt-x-too-short",
+    ),
+    pytest.param(
+        lambda: lti.sosfiltfilt(
+            torch.ones(1, 5, dtype=torch.int64), torch.ones(100, dtype=torch.int64)
+        ),
+        "sos must be floating-point or complex",
+        id="sosfiltfilt-x-integer",
+    ),
     # sosfilt_zi(sos, batch_index), with sosfilt's checks of sos and batch_index
     pytest.param(
         lambda: lti.sosfilt_zi(_ones(5)),
         "sos must be 2D",
         id="sosfilt_zi-sos-1d",
+    ),
+    pytest.param(
+        lambda: lti.sosfilt_zi(torch.ones(1, 5, dtype=torch.int64)),
+        "sos must be floating-point or complex",
+        id="sosfilt_zi-sos-integer",
     ),
     # sos2tf(sos, batch_index), with sosfilt's checks of sos and batch_index
     pytest.param(
@@ -995,6 +1044,41 @@ _LTI_FILTERING_CASES = [
         lambda: lti.filtfilt(_ones(2).float(), _zeros(1), _ones(16)),
         "b, a and x must share a dtype and a device",
         id="filtfilt-b-dtype",
+    ),
+    pytest.param(
+        lambda: lti.filtfilt(
+            torch.ones(2, dtype=torch.int64),
+            torch.zeros(1, dtype=torch.int64),
+            torch.ones(16, dtype=torch.int64),
+        ),
+        "a must be floating-point or complex",
+        id="filtfilt-x-integer",
+    ),
+    pytest.param(
+        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(1, 1, 100)),
+        "x must be 1D or 2D",
+        id="filtfilt-x-3d",
+    ),
+    pytest.param(
+        lambda: lti.filtfilt(_ones(()), _zeros(1), _ones(100)),
+        "b must be 1D or 2D",
+        id="filtfilt-b-0d",
+    ),
+    pytest.param(
+        lambda: lti.filtfilt(_ones(2, 3), _zeros(2, 1), _ones(3, 100)),
+        "Batch size of b must match batch size of x",
+        id="filtfilt-b-batch",
+    ),
+    # sosfiltfilt shares these two checks, made by the helper both call
+    pytest.param(
+        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(16), padmode="odd"),
+        "padmode must be None, 'constant', 'reflect', 'replicate' or 'circular'",
+        id="filtfilt-padmode",
+    ),
+    pytest.param(
+        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(16), padlen=-1),
+        "padlen must not be negative",
+        id="filtfilt-padlen-negative",
     ),
 ]
 

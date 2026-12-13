@@ -194,6 +194,18 @@ def test_zi_constant_response(transpose: bool):
     assert torch.all(torch.diff(y).abs() < 1e-5), y.diff().abs().max()
 
 
+@pytest.mark.parametrize("transpose", [True, False])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_lfilter_zi_half_precision(dtype, transpose):
+    b, a = signal.butter(4, 0.3)
+    b, a = torch.from_numpy(b).to(dtype), torch.from_numpy(a[1:] / a[0]).to(dtype)
+    zi = lfilter_zi(a, b if transpose else None, transpose=transpose)
+    expected = lfilter_zi(a.double(), b.double() if transpose else None, transpose=transpose)
+    assert zi.dtype == dtype
+    eps = torch.finfo(dtype).eps
+    torch.testing.assert_close(zi.double(), expected, rtol=eps, atol=eps)
+
+
 @pytest.mark.parametrize("B", [1, 8])
 @pytest.mark.parametrize("num_order", [1, 2, 4])
 @pytest.mark.parametrize("den_order", [1, 3, 5])
