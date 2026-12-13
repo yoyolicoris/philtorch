@@ -32,12 +32,12 @@ Every push starts CI: Ruff on any branch, the wheel builds on a pull request, an
 6. **Verify the claims.** Every claim the pull request will make, such as unchanged outputs, a speed-up, a memory figure or the coverage of a removed test, has a run on the final code behind it. Read each sentence of the body against its own tables.
 7. **Review.** A fresh reviewer subagent loads `philtorch-code-review` and gets the diff and the issue, not your conclusions. Check every finding against the code. Fix the 🔴 and 🟡 ones; take the 🟢 and 💡 ones, and any fix that changes behaviour users see, to the maintainer. Review again after fixing, until only 🟢 and 💡 remain.
 8. **Open the pull request**, after the CI gate. Compare the remote branch with your last push, push (never force without asking), and open the pull request against `dev`. Its body follows `.github/pull_request_template.md`, says `Closes #N`, and names the hardware of every table. If a changed file is on the CUDA workflow's path filter, the Colab A100 and L4 tests ("Tests and CI" in `AGENTS.md`) are due before the merge: ask for them with the push.
-9. **Answer the reviews.** Wait for CI and Copilot's review in the background. Read the logs of failed jobs, and Copilot's summary as well as its threads. Check each finding as in step 7 and fix it in a local commit; push the round of fixes after the CI gate, then reply in each thread with the fixing commit or the reason, and resolve it. A finding that needs the maintainer gets a reply saying so and stays open.
+9. **Answer the reviews.** Wait for CI in the background, and for the reviews the pull request has: request none, and check `gh pr view <N> --json reviewRequests,reviews` rather than assume one. Read the logs of failed jobs, and each review's summary as well as its threads. Check each finding as in step 7 and fix it in a local commit; push the round of fixes after the CI gate, then reply in each thread with the fixing commit or the reason, and resolve it. A finding that needs the maintainer gets a reply saying so and stays open.
 10. **Hand over** in the session, and stop: merging is the maintainer's.
 
 ## Hand-over
 
-- **Pull request:** its link, head commit, and CI and Copilot states.
+- **Pull request:** its link, head commit, CI state, and the reviews it has, if any.
 - **Changes:** what it does, in two or three lines.
 - **Decisions:** each one the maintainer took, and any you took, with why.
 - **Departures from the plan.**
