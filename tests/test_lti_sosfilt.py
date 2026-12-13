@@ -168,20 +168,20 @@ def test_sosfilt_zi_batch_index_matches_each_row():
 
 
 @pytest.mark.parametrize(
-    ("padmode", "padtype", "batched_x"),
+    ("padmode", "padtype", "padlen", "batched_x"),
     [
-        ("replicate", "constant", True),
-        ("reflect", "even", True),
-        (None, None, True),
-        ("replicate", "constant", False),
+        ("replicate", "constant", None, True),
+        ("reflect", "even", None, True),
+        (None, None, None, True),
+        ("replicate", "constant", 11, False),
     ],
 )
-def test_sosfiltfilt_matches_scipy(padmode, padtype, batched_x):
+def test_sosfiltfilt_matches_scipy(padmode, padtype, padlen, batched_x):
     B, N = 3, 100
     sos = _random_sos(K=3)
     x = np.random.randn(B, N) if batched_x else np.random.randn(N)
-    y = sosfiltfilt(torch.from_numpy(sos), torch.from_numpy(x), padmode=padmode)
-    y_ref = signal.sosfiltfilt(_scipy_sos(sos), x, padtype=padtype)
+    y = sosfiltfilt(torch.from_numpy(sos), torch.from_numpy(x), padmode=padmode, padlen=padlen)
+    y_ref = signal.sosfiltfilt(_scipy_sos(sos), x, padtype=padtype, padlen=padlen)
     torch.testing.assert_close(y, torch.from_numpy(y_ref.copy()))
 
 

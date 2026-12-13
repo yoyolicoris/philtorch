@@ -507,6 +507,11 @@ _LTI_FILTERING_CASES = [
         id="lfilter_zi-b-0d",
     ),
     pytest.param(
+        lambda: lti.lfilter_zi(_zeros(1)),
+        "b must be provided for transpose=True",
+        id="lfilter_zi-b-missing",
+    ),
+    pytest.param(
         lambda: lti.lfilter_zi(_zeros(1), _ones(2).float()),
         "b and a must share a dtype and a device",
         id="lfilter_zi-b-dtype",
