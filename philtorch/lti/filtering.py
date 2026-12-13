@@ -196,9 +196,11 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         otherwise.
 
     Raises:
-        ValueError: if :attr:`a` is 0-D or not floating point or complex, or,
-            with ``transpose=True``, if :attr:`b` is ``None`` or 0-D, or
-            doesn't share a dtype and a device with :attr:`a`.
+        ValueError: if :attr:`a` is 0-D or not floating point or complex,
+            the filter has a pole at :math:`z = 1`, where
+            :math:`1 + \sum_j a_j = 0`, and so no steady state, or, with
+            ``transpose=True``, if :attr:`b` is ``None`` or 0-D, or doesn't
+            share a dtype and a device with :attr:`a`.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
@@ -218,20 +220,22 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     _check_shared(b=b if transpose else None, a=a)
     if not (a.is_floating_point() or a.is_complex()):
         raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
+    if transpose and b is None:
+        raise ValueError("Numerator coefficients b must be provided for transpose=True.")
+    if transpose and b.dim() < 1:
+        raise ValueError("Numerator coefficients b must be at least 1D.")
     acc = _accumulation_dtype(a.dtype)
     a_acc = a.to(acc)
+    dc = 1 + a_acc.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
+    if (dc == 0).any():
+        raise ValueError("A filter with a pole at z = 1, 1 + sum(a) = 0, has no steady state.")
 
     if not transpose:
         # every state of the steady response to a constant input is the same
-        zi = torch.ones_like(a_acc) / (1 + a_acc.sum(-1, keepdim=True))
-    elif b is not None:
-        if b.dim() < 1:
-            raise ValueError("Numerator coefficients b must be at least 1D.")
-        b, a_acc = _ssm.pad_coefficients(b.to(acc), a_acc)
-        gain = b.sum(-1, keepdim=True) / (1 + a_acc.sum(-1, keepdim=True))
-        zi = (b[..., 1:] - gain * a_acc).flip(-1).cumsum(-1).flip(-1)
-    else:
-        raise ValueError("Numerator coefficients b must be provided for transpose=True.")
+        return (torch.ones_like(a_acc) / dc).to(a.dtype)
+    b, a_acc = _ssm.pad_coefficients(b.to(acc), a_acc)
+    gain = b.sum(-1, keepdim=True) / dc
+    zi = (b[..., 1:] - gain * a_acc).flip(-1).cumsum(-1).flip(-1)
     return zi.to(a.dtype)
 
 
@@ -703,7 +707,8 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
             it has no section, or :attr:`batch_index` is not of shape
             :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device, or
-            negative, or :attr:`sos` is not floating point or complex.
+            negative, :attr:`sos` is not floating point or complex, or a
+            section has a pole at :math:`z = 1`, as in :func:`lfilter_zi`.
 
     Example::
 
@@ -1169,12 +1174,14 @@ def filtfilt(
 
     Raises:
         ValueError: if :attr:`method` is not ``"pad"`` or ``"gust"``,
-            :attr:`x` is not longer than the padding, :attr:`padmode` is not
-            ``None``, ``"constant"``, ``"reflect"``, ``"replicate"`` or
-            ``"circular"``, :attr:`padlen` is negative, :attr:`form` is not
-            ``"df2"`` or ``"tdf2"``, :attr:`b` or :attr:`a` doesn't share a
-            dtype and a device with :attr:`x`, or :attr:`x` is not floating
-            point or complex.
+            :attr:`x` is not 1-D or 2-D or not longer than the padding,
+            :attr:`padmode` is not ``None``, ``"constant"``, ``"reflect"``,
+            ``"replicate"`` or ``"circular"``, :attr:`padlen` is negative,
+            :attr:`form` is not ``"df2"`` or ``"tdf2"``, a batched :attr:`b`
+            or :attr:`a` has a batch size other than that of :attr:`x`,
+            :attr:`b` or :attr:`a` doesn't share a dtype and a device with
+            :attr:`x`, :attr:`x` is not floating point or complex, or the
+            filter has a pole at :math:`z = 1`, as in :func:`lfilter_zi`.
         NotImplementedError: if :attr:`method` is ``"gust"``.
 
     Note:
@@ -1198,6 +1205,15 @@ def filtfilt(
         raise NotImplementedError("Gustafsson's method is not implemented yet.")
     if form not in ("df2", "tdf2"):
         raise ValueError(f"filtfilt needs form 'df2' or 'tdf2', got {form!r}.")
+    if x.dim() not in (1, 2):
+        raise ValueError("Input signal x must be 1D or 2D.")
+    batch_size = x.size(0) if x.dim() == 2 else 1
+    for name, t in (("b", b), ("a", a)):
+        if t.dim() == 2 and t.size(0) != batch_size:
+            raise ValueError(
+                f"Batch size of {name} must match batch size of x, "
+                f"got {name}: {t.size(0)}, x: {batch_size}"
+            )
     _check_shared(b=b, a=a, x=x)
 
     if padlen is None:
@@ -1271,15 +1287,11 @@ def sosfiltfilt(
     Args:
         sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
             :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
-            :math:`S \ge 1`. Each row is one section,
-            :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`, :math:`l` being its
-            place in its cascade, as in :func:`sosfilt`.
+            :math:`S \ge 1`, as in :func:`sosfilt`.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
-        padmode (str or None, optional): how to extend the signal, as a mode of
-            :func:`torch.nn.functional.pad`: ``"reflect"`` is SciPy's
-            ``padtype="even"``, ``"replicate"`` is SciPy's ``"constant"``, and
-            ``"constant"`` pads zeros. ``None`` disables the extension, as a
-            :attr:`padlen` of 0 does. Default: ``"replicate"``.
+        padmode (str or None, optional): how to extend the signal, as in
+            :func:`filtfilt`; ``None`` disables the extension.
+            Default: ``"replicate"``.
         padlen (int or None, optional): the number of samples to add at each
             end, less than :math:`N`. Default: ``None``, which uses
             :math:`3 (2K + 1)`, :math:`K` being the number of sections in a
@@ -1299,14 +1311,15 @@ def sosfiltfilt(
             from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
             ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
             :attr:`padlen` is negative, :attr:`sos` has a dtype or device
-            other than that of :attr:`x`, or :attr:`x` is not floating point
-            or complex.
+            other than that of :attr:`x`, :attr:`x` is not floating point or
+            complex, or a section has a pole at :math:`z = 1`, as in
+            :func:`lfilter_zi`.
 
     Note:
         SciPy's default ``padtype="odd"`` has no equivalent here. SciPy's
-        default ``padlen`` leaves out the sections whose :math:`b_{l2}` and
-        :math:`a_{l2}` are both 0, and is shorter than this one when there are
-        such sections.
+        default ``padlen`` leaves out the sections whose last numerator and
+        denominator coefficients are both 0, and is shorter than this one when
+        there are such sections.
 
     Example::
 
