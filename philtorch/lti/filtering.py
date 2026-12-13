@@ -177,10 +177,11 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
 
     With ``transpose=True``, this is the state for ``form="tdf2"``, the same
     as :func:`scipy.signal.lfilter_zi`. With ``transpose=False``, it is the
-    state for ``form="df2"``, which depends on :attr:`a` alone: the solution
+    state for ``form="df2"``, whose entries depend on :attr:`a` alone: the solution
     of :math:`(I - A) \mathbf{z} = \mathbf{e}_1` for the
-    :func:`~philtorch.mat.companion` matrix :math:`A`. It only fits
-    ``form="df2"`` when :math:`M_b \le M_a`.
+    :func:`~philtorch.mat.companion` matrix :math:`A`. Its entries are all
+    :math:`1 / A(1)`, in number :math:`M_a`, or :math:`\max(M_a, M_b)` with
+    :attr:`b`, which fits a numerator longer than the denominator.
 
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
@@ -189,23 +190,24 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             same :math:`*`, or one of them has no batch dimensions and is
             shared by every filter of the other.
         b (Tensor, optional): numerator coefficients, of shape
-            :math:`(*, M_b + 1)`. Required with ``transpose=True`` and ignored
-            otherwise. Default: ``None``.
+            :math:`(*, M_b + 1)`. Required with ``transpose=True``; with
+            ``transpose=False`` it sets the number of states. Default:
+            ``None``.
         transpose (bool, optional): return the state for ``form="tdf2"`` if
             ``True``, or for ``form="df2"`` if ``False``. Default: ``True``.
 
     Returns:
         Tensor: the initial state, of shape :math:`(*, M)`, with the batch
         dimensions of :attr:`a` or :attr:`b`, where
-        :math:`M = \max(M_a, M_b)` with ``transpose=True`` and :math:`M_a`
-        otherwise.
+        :math:`M = \max(M_a, M_b)`, or :math:`M_a` with ``transpose=False``
+        and no :attr:`b`. It is empty when :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`a` is 0-D or not floating point or complex, or,
-            with ``transpose=True``, if :attr:`b` is ``None`` or 0-D, if
-            :attr:`a` and :attr:`b` both have batch dimensions and they
-            differ, or if :attr:`b` doesn't share a dtype and a device with
-            :attr:`a`.
+        ValueError: if :attr:`a` is 0-D or not floating point or complex, if
+            :attr:`b` is ``None`` with ``transpose=True``, or, when :attr:`b`
+            is given, if it is 0-D, if :attr:`a` and :attr:`b` both have batch
+            dimensions and they differ, or if :attr:`b` doesn't share a dtype
+            and a device with :attr:`a`.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
@@ -224,28 +226,35 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     """
     if a.dim() < 1:
         raise ValueError("Denominator coefficients a must be at least 1D.")
-    _check_shared(b=b if transpose else None, a=a)
+    _check_shared(b=b, a=a)
     if not (a.is_floating_point() or a.is_complex()):
         raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
     if transpose and b is None:
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
-    if transpose and b.dim() < 1:
+    if b is not None and b.dim() < 1:
         raise ValueError("Numerator coefficients b must be at least 1D.")
-    if transpose and a.dim() > 1 and b.dim() > 1 and a.shape[:-1] != b.shape[:-1]:
+    if b is not None and a.dim() > 1 and b.dim() > 1 and a.shape[:-1] != b.shape[:-1]:
         raise ValueError(
             "a and b must have the same batch dimensions, or one of them none, "
             f"got a: {tuple(a.shape)}, b: {tuple(b.shape)}."
         )
+    # sums in half precision accumulate in single; dc promotes the rest
     acc = _accumulation_dtype(a.dtype)
-    a_acc = a.to(acc)
-    dc = 1 + a_acc.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
+    dc = 1 + a.sum(-1, keepdim=True, dtype=acc)  # A(1), the denominator at z = 1
     if not transpose:
-        # every state of the steady response to a constant input is the same
-        return dc.reciprocal().to(a.dtype)
-    b, a_acc = _ssm.pad_coefficients(b.to(acc), a_acc)
-    gain = b.sum(-1, keepdim=True) / dc
-    zi = (b[..., 1:] - gain * a_acc).flip(-1).cumsum(-1).flip(-1)
-    return zi.to(a.dtype)
+        # every state of the steady response to a constant input is the same,
+        # one per coefficient of the longer of a and b without its first
+        shape = a.shape
+        if b is not None:
+            M = max(a.size(-1), b.size(-1) - 1)
+            shape = torch.broadcast_shapes(a.shape[:-1], b.shape[:-1]) + (M,)
+        zi = dc.reciprocal().expand(shape)
+    else:
+        b, a = _ssm.pad_coefficients(b, a)
+        gain = b.sum(-1, keepdim=True, dtype=acc) / dc
+        zi = (b[..., 1:] - gain * a).flip(-1).cumsum(-1).flip(-1)
+    # a state with no entries is a fresh tensor, outside the autograd graph
+    return a.new_empty(zi.shape) if zi.numel() == 0 else zi.to(a.dtype, copy=not transpose)
 
 
 def fir(

@@ -8,13 +8,17 @@ from scipy import signal
 from philtorch.lti import (
     cascade_ss,
     invresz,
+    latc2tf,
     pfefilt,
+    poly2rc,
+    rc2poly,
     residuez,
     sos2pfe,
     sos2ss,
     sos2tf,
     sosfilt,
     state_space,
+    tf2latc,
     unique_roots,
 )
 
@@ -587,3 +591,138 @@ def test_cascade_ss_matches_the_stages_in_series(K, batched):
         finals.append(final)
     torch.testing.assert_close(y, expected)
     torch.testing.assert_close(zf, torch.cat(finals, 1))
+
+
+def _random_k(*lead: int, M: int, dtype: torch.dtype) -> torch.Tensor:
+    """Reflection coefficients of shape (*lead, M) with |k| < 0.9."""
+    if dtype.is_complex:
+        k = 0.9 * torch.rand(*lead, M, dtype=F64) * torch.exp(2j * torch.pi * torch.rand(*lead, M))
+    else:
+        k = 0.9 * (2 * torch.rand(*lead, M, dtype=F64) - 1)
+    return k.to(dtype)
+
+
+def _lattice_ladder_impulse(k: torch.Tensor, v: torch.Tensor, N: int) -> torch.Tensor:
+    """The first N samples of the impulse response of a lattice-ladder filter, run sample by sample.
+
+    f_{m-1}[n] = f_m[n] - k_m g_{m-1}[n-1], g_m[n] = conj(k_m) f_{m-1}[n] + g_{m-1}[n-1],
+    and y[n] = sum_m v_m g_m[n], with f_M[n] = x[n].
+    """
+    M = k.numel()
+    g_prev = torch.zeros(M + 1, dtype=k.dtype)
+    y = []
+    for n in range(N):
+        f = k.new_tensor(1.0 if n == 0 else 0.0)
+        g = torch.zeros_like(g_prev)
+        for m in range(M, 0, -1):
+            f = f - k[m - 1] * g_prev[m - 1]
+            g[m] = k[m - 1].conj() * f + g_prev[m - 1]
+        g[0] = f
+        y.append((v * g).sum())
+        g_prev = g
+    return torch.stack(y)
+
+
+@pytest.mark.parametrize(("dtype", "batched"), [(torch.complex128, False), (F64, True)])
+def test_rc2poly_and_poly2rc_are_inverse(dtype, batched):
+    torch.manual_seed(0)
+    k = _random_k(*([3] if batched else []), M=5, dtype=dtype)
+    torch.testing.assert_close(poly2rc(rc2poly(k)), k)
+
+
+def test_latc2tf_matches_the_lattice_recursion():
+    torch.manual_seed(0)
+    M, N = 4, 30
+    k = _random_k(M=M, dtype=torch.complex128)
+    v = torch.randn(M + 1, dtype=torch.complex128)
+    b, a = latc2tf(k, v)
+    x = np.zeros(N)
+    x[0] = 1.0
+    y = signal.lfilter(b.numpy(), np.r_[1.0, a.numpy()], x)
+    np.testing.assert_allclose(y, _lattice_ladder_impulse(k, v, N).numpy(), atol=1e-10)
+
+
+def test_tf2latc_fir_recovers_the_lattice_and_the_gain():
+    torch.manual_seed(0)
+    M = 4
+    k = _random_k(3, M=M, dtype=F64)
+    g = torch.randn(3, dtype=F64)
+    b, _ = latc2tf(k)
+    k2, g2 = tf2latc(g[:, None] * b)
+    torch.testing.assert_close(k2, k)
+    torch.testing.assert_close(g2, g)
+
+
+@pytest.mark.parametrize(
+    ("dtype", "k_lead", "v_lead"),
+    [(torch.complex128, (), ()), (F64, (), (3,))],
+    ids=["complex", "shared-k"],
+)
+def test_tf2latc_ladder_recovers_the_lattice_and_the_ladder(dtype, k_lead, v_lead):
+    torch.manual_seed(0)
+    M = 4
+    lead = k_lead or v_lead
+    k = _random_k(*k_lead, M=M, dtype=dtype)
+    v = torch.randn(*v_lead, M + 1, dtype=dtype)
+    k2, v2 = tf2latc(*latc2tf(k, v))
+    torch.testing.assert_close(k2, k.expand(*lead, M))
+    torch.testing.assert_close(v2, v.expand(*lead, M + 1))
+
+
+def test_tf2latc_ladder_pads_a_short_numerator_with_zeros():
+    torch.manual_seed(0)
+    M, L = 5, 3
+    a = rc2poly(_random_k(M=M, dtype=F64))
+    b = torch.randn(L, dtype=F64)
+    k, v = tf2latc(b, a)
+    padded = torch.cat([b, torch.zeros(M + 1 - L, dtype=F64)])
+    torch.testing.assert_close(latc2tf(k, v)[0], padded)
+
+
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
+def test_lattice_conversions_in_half_precision_are_single_precision_results_cast_back(dtype):
+    torch.manual_seed(0)
+    M = 4
+    full = torch.complex64 if dtype == torch.complex32 else torch.float32
+    k = _random_k(M=M, dtype=dtype)
+    v = torch.randn(M + 1, dtype=full).to(dtype)
+    b, a = latc2tf(k, v)
+
+    def cast(result):
+        return tuple(t.to(dtype) for t in result) if isinstance(result, tuple) else result.to(dtype)
+
+    kf, vf, bf, af = k.to(full), v.to(full), b.to(full), a.to(full)
+    cases = [
+        (rc2poly(k), rc2poly(kf)),
+        (poly2rc(a), poly2rc(af)),
+        ((b, a), latc2tf(kf, vf)),
+        (tf2latc(b, a), tf2latc(bf, af)),
+        (tf2latc(b), tf2latc(bf)),
+    ]
+    for half, single in cases:
+        torch.testing.assert_close(half, cast(single), atol=0, rtol=0)
+
+
+def test_lattice_conversions_of_an_empty_batch_are_outside_the_autograd_graph():
+    k = torch.zeros(3, dtype=F64, requires_grad=True)
+    v = torch.zeros(0, 4, dtype=F64, requires_grad=True)
+    outputs = latc2tf(k, v)
+    assert [out.shape for out in outputs] == [(0, 4), (0, 3)]
+    assert not any(out.requires_grad for out in outputs)
+
+
+def test_lattice_conversions_with_no_stages():
+    k = torch.zeros(0, dtype=F64)
+    assert rc2poly(k).shape == (0,)
+    assert poly2rc(k).shape == (0,)
+    b, a = latc2tf(k)
+    assert (b.tolist(), a.shape) == ([1.0], (0,))
+    b, a = latc2tf(k, 1)
+    assert (b.tolist(), a.shape) == ([1.0], (0,))
+    b, a = latc2tf(k, torch.tensor([2.0], dtype=F64))
+    assert (b.tolist(), a.shape) == ([2.0], (0,))
+    k2, g = tf2latc(torch.tensor([3.0], dtype=F64))
+    assert (k2.shape, g.item()) == ((0,), 3.0)
+    k2, v = tf2latc(torch.tensor([2.0], dtype=F64), k)
+    assert (k2.shape, v.tolist()) == ((0,), [2.0])

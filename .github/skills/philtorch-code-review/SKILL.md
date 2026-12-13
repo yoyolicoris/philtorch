@@ -20,6 +20,7 @@ The rules are in `AGENTS.md` and, for docstrings, `CONTRIBUTING.md`; where this 
 - **Consistent?** Before accepting a fix, check how the sibling kernels and functions handle the same case. Carry over what earlier reviews and Copilot found in similar code.
 - **Tests?**
   - One test per path, covering each new behaviour and each new `ValueError`. Each new tensor argument has a mismatch case in `tests/test_argument_errors.py`.
+  - A case is redundant when another case, or a docstring example that `tests/test_docstrings.py` runs, reaches the same lines. Drop it and compare `--cov=<module> --cov-report=term-missing`, then read what coverage can't tell apart, such as the two arms of a one-line conditional, or real and complex input through a `conj`. A check in a shared helper needs one error case, not one per caller.
   - A new device or dtype extends the existing tests. Parametrize only over values that reach distinct paths, and cross two parameters only where their combinations are paths of their own.
   - No test of an impossible branch or that restates the implementation, such as one that patches a function to see which path runs: test what the paths return.
   - Gradient tests, a `gradcheck` or a comparison with a reference's gradients, only for native ops, `custom_op`s and `autograd.Function`s: autograd through PyTorch ops is PyTorch's to test.

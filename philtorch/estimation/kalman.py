@@ -198,7 +198,12 @@ def _log_likelihood(
     S = C @ predicted_covs @ C.mH + R
     factor = torch.linalg.cholesky(S)
     whitened = torch.linalg.solve_triangular(factor, residual.unsqueeze(-1), upper=False)
-    quadratic = whitened.squeeze(-1).abs().square().sum(-1)
+    whitened = whitened.squeeze(-1)
+    # |w|^2 without abs, whose second derivative vanishes at w = 0
+    if whitened.is_complex():
+        quadratic = torch.view_as_real(whitened).square().sum((-2, -1))
+    else:
+        quadratic = whitened.square().sum(-1)
     log_det = 2 * factor.diagonal(dim1=-2, dim2=-1).real.log().sum(-1)
     P = y.size(-1)
     if y.is_complex():

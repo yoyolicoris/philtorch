@@ -194,6 +194,23 @@ def test_zi_constant_response(transpose: bool):
     assert torch.all(torch.diff(y).abs() < 1e-5), y.diff().abs().max()
 
 
+def test_filtfilt_df2_with_a_numerator_longer_than_the_denominator_matches_tdf2():
+    # Batched numerators of order 2 over one denominator of order 1: the df2
+    # state has max(M_a, M_b) entries, for each filter of the batch.
+    torch.manual_seed(0)
+    b = torch.randn(2, 3, dtype=torch.float64)
+    a = torch.tensor([-0.5], dtype=torch.float64)
+    x = torch.randn(2, 30, dtype=torch.float64)
+    torch.testing.assert_close(filtfilt(b, a, x, form="df2"), filtfilt(b, a, x, form="tdf2"))
+
+
+def test_lfilter_zi_without_states_is_outside_the_autograd_graph():
+    a = torch.zeros(0, requires_grad=True)
+    zi = lfilter_zi(a, torch.ones(1))
+    assert zi.shape == (0,)
+    assert not zi.requires_grad
+
+
 @pytest.mark.parametrize("transpose", [True, False])
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 def test_lfilter_zi_half_precision(dtype, transpose):

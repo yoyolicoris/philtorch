@@ -36,6 +36,10 @@ Conversions
    cascade_ss
    residuez
    invresz
+   rc2poly
+   poly2rc
+   latc2tf
+   tf2latc
    unique_roots
 
 State-space models

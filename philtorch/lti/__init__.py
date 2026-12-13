@@ -4,7 +4,19 @@ The filtering functions follow :mod:`scipy.signal` where they share a name,
 with the differences noted in each docstring.
 """
 
-from .conversions import cascade_ss, invresz, residuez, sos2pfe, sos2ss, sos2tf, unique_roots
+from .conversions import (
+    cascade_ss,
+    invresz,
+    latc2tf,
+    poly2rc,
+    rc2poly,
+    residuez,
+    sos2pfe,
+    sos2ss,
+    sos2tf,
+    tf2latc,
+    unique_roots,
+)
 from .delay import delay_state_space
 from .filtering import (
     comb_filter,
@@ -35,6 +47,10 @@ __all__ = [
     "cascade_ss",
     "residuez",
     "invresz",
+    "rc2poly",
+    "poly2rc",
+    "latc2tf",
+    "tf2latc",
     "unique_roots",
     "lfiltic",
     "filtfilt",
