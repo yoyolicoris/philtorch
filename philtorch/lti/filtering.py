@@ -11,7 +11,7 @@ from torch import Tensor
 from .. import _ssm
 from ..mat import companion, vandermonde
 from ..poly import polydiv
-from ..utils import _check_shared, _squeeze_first_result, chain_functions
+from ..utils import _accumulation_dtype, _check_shared, _squeeze_first_result, chain_functions
 from .recur import linear_recurrence
 from .ssm import diag_state_space, state_space, state_space_recursion
 
@@ -177,9 +177,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
 
     With ``transpose=True``, this is the state for ``form="tdf2"``, the same
     as :func:`scipy.signal.lfilter_zi`. With ``transpose=False``, it is the
-    state for ``form="df2"``, which depends on :attr:`a` alone: the solution
-    of :math:`(I - A) \mathbf{z} = \mathbf{e}_1` for the
-    :func:`~philtorch.mat.companion` matrix :math:`A`. It only fits
+    state for ``form="df2"``, which depends on :attr:`a` alone and only fits
     ``form="df2"`` when :math:`M_b \le M_a`.
 
     Args:
@@ -198,9 +196,9 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         otherwise.
 
     Raises:
-        ValueError: if :attr:`a` is 0-D, or, with ``transpose=True``, if
-            :attr:`b` is ``None`` or 0-D, or doesn't share a dtype and a
-            device with :attr:`a`.
+        ValueError: if :attr:`a` is 0-D or not floating point or complex, or,
+            with ``transpose=True``, if :attr:`b` is ``None`` or 0-D, or
+            doesn't share a dtype and a device with :attr:`a`.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
@@ -218,27 +216,23 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     if a.dim() < 1:
         raise ValueError("Denominator coefficients a must be at least 1D.")
     _check_shared(b=b if transpose else None, a=a)
+    if not (a.is_floating_point() or a.is_complex()):
+        raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
+    acc = _accumulation_dtype(a.dtype)
+    a_acc = a.to(acc)
 
     if not transpose:
-        n = a.size(-1) + 1
-        A = companion(a)
-        B = a.new_zeros(n - 1)
-        B[:1] = 1.0  # a slice, as an empty a has no first state
+        # every state of the steady response to a constant input is the same
+        zi = torch.ones_like(a_acc) / (1 + a_acc.sum(-1, keepdim=True))
     elif b is not None:
         if b.dim() < 1:
             raise ValueError("Numerator coefficients b must be at least 1D.")
-        b, a, B, _ = _ssm.direct_form(b, a)
-        n = a.size(-1) + 1
-        A = companion(a).mT
+        b, a_acc = _ssm.pad_coefficients(b.to(acc), a_acc)
+        gain = b.sum(-1, keepdim=True) / (1 + a_acc.sum(-1, keepdim=True))
+        zi = (b[..., 1:] - gain * a_acc).flip(-1).cumsum(-1).flip(-1)
     else:
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
-
-    IminusA = torch.eye(n - 1, device=a.device, dtype=a.dtype) - A
-
-    if IminusA.ndim == 2 and B.ndim > 1:
-        IminusA = IminusA.expand(*B.shape[:-1], -1, -1)
-    zi = torch.linalg.solve(IminusA, B)
-    return zi
+    return zi.to(a.dtype)
 
 
 def fir(
@@ -709,7 +703,7 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
             it has no section, or :attr:`batch_index` is not of shape
             :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device, or
-            negative.
+            negative, or :attr:`sos` is not floating point or complex.
 
     Example::
 
@@ -732,16 +726,20 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
                 [1., 0.]])
     """
     _check_sos(sos)
+    if not (sos.is_floating_point() or sos.is_complex()):
+        raise ValueError(f"sos must be floating-point or complex, got {sos.dtype}.")
     if batch_index is None:
         padded = sos
     else:
         padded, _, place = _sections_by_row(sos, batch_index)
+    acc = _accumulation_dtype(sos.dtype)
+    padded = padded.to(acc)
     b, a = padded[..., :3], padded[..., 3:]
     gain = b.sum(-1) / (1 + a.sum(-1))
     # the gains of the sections before each one, the first having none
     before = torch.cumprod(F.pad(gain, (1, 0), value=1.0)[..., :-1], dim=-1)
     zi = lfilter_zi(a, b) * before.unsqueeze(-1)
-    return zi if batch_index is None else zi.reshape(-1, 2)[place]
+    return (zi if batch_index is None else zi.reshape(-1, 2)[place]).to(sos.dtype)
 
 
 def pfefilt(
@@ -1171,9 +1169,12 @@ def filtfilt(
 
     Raises:
         ValueError: if :attr:`method` is not ``"pad"`` or ``"gust"``,
-            :attr:`x` is not longer than the padding, :attr:`form` is not
-            ``"df2"`` or ``"tdf2"``, or :attr:`b` or :attr:`a` doesn't share
-            a dtype and a device with :attr:`x`.
+            :attr:`x` is not longer than the padding, :attr:`padmode` is not
+            ``None``, ``"constant"``, ``"reflect"``, ``"replicate"`` or
+            ``"circular"``, :attr:`padlen` is negative, :attr:`form` is not
+            ``"df2"`` or ``"tdf2"``, :attr:`b` or :attr:`a` doesn't share a
+            dtype and a device with :attr:`x`, or :attr:`x` is not floating
+            point or complex.
         NotImplementedError: if :attr:`method` is ``"gust"``.
 
     Note:
@@ -1203,29 +1204,37 @@ def filtfilt(
         padlen = 3 * max(b.size(-1), a.size(-1) + 1)
     zi = lfilter_zi(a, b, transpose=(form == "tdf2"))
 
-    def run(s: Tensor, s0: Tensor) -> Tensor:
-        return lfilter(b, a, s, zi=zi * s0, form=form, **kwargs)[0]
+    def run(s: Tensor) -> Tensor:
+        return lfilter(b, a, s, zi=zi * s[..., :1], form=form, **kwargs)[0]
 
     return _forward_backward(run, x, padmode, padlen)
 
 
 def _forward_backward(
-    run: Callable[[Tensor, Tensor], Tensor], x: Tensor, padmode: str | None, padlen: int
+    run: Callable[[Tensor], Tensor], x: Tensor, padmode: str | None, padlen: int
 ) -> Tensor:
-    """Extend x at both ends, filter it forward and backward, and drop the extension.
+    """Extend x, filter it forward and backward, then drop the extension.
 
     Args:
-        run: filters signals of x's shape from the steady state of a constant
-            input, scaled by its second argument, the signals' first samples,
-            of shape (..., 1).
+        run: filters signals of x's shape, starting from the steady state of a
+            constant input, scaled by each signal's first sample.
         x: the signals, (B, N) or (N,).
-        padmode: a mode of F.pad, or None for no extension.
+        padmode: None for no extension, or "constant", "reflect", "replicate"
+            or "circular", the modes of F.pad.
         padlen: the number of samples to add at each end, unused without
             padmode.
 
     Raises:
-        ValueError: if x is not longer than padlen.
+        ValueError: if padmode is not one of those, padlen is negative, or x
+            is not longer than padlen.
     """
+    if padmode not in (None, "constant", "reflect", "replicate", "circular"):
+        raise ValueError(
+            "padmode must be None, 'constant', 'reflect', 'replicate' or 'circular', "
+            f"got {padmode!r}."
+        )
+    if padlen < 0:
+        raise ValueError(f"padlen must not be negative, got {padlen}.")
     padlen = 0 if padmode is None else padlen
     if x.size(-1) <= padlen:
         raise ValueError(
@@ -1233,8 +1242,8 @@ def _forward_backward(
         )
     if padlen > 0:
         x = F.pad(x.view(-1, x.size(-1)), (padlen, padlen), mode=padmode).view(*x.shape[:-1], -1)
-    y = run(x, x[..., :1]).flip(-1)
-    y = run(y, y[..., :1]).flip(-1)
+    y = run(x).flip(-1)
+    y = run(y).flip(-1)
     return y[..., padlen:-padlen] if padlen > 0 else y
 
 
@@ -1285,8 +1294,11 @@ def sosfiltfilt(
             it has no section, :attr:`x` is not 1-D or 2-D or :math:`N` is not
             more than the extension, :attr:`batch_index` is not of shape
             :math:`(S)`, not int32 or int64, not on :attr:`x`'s device, or not
-            from 0 to :math:`B - 1`, or :attr:`sos` has a dtype or device
-            other than that of :attr:`x`.
+            from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
+            ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
+            :attr:`padlen` is negative, :attr:`sos` has a dtype or device
+            other than that of :attr:`x`, or :attr:`x` is not floating point
+            or complex.
 
     Note:
         SciPy's default ``padtype="odd"`` has no equivalent here. SciPy's
@@ -1305,11 +1317,10 @@ def sosfiltfilt(
         >>> sosfiltfilt(sos, x)[17:24]
         tensor([0.1291, 0.2875, 0.4680, 0.5508, 0.4680, 0.2875, 0.1291])
     """
-    _check_sos(sos)
     if x.dim() not in (1, 2):
         raise ValueError("Input signal x must be 1D or 2D.")
     _check_shared(sos=sos, x=x)
-    zi = sosfilt_zi(sos, batch_index)
+    zi = sosfilt_zi(sos, batch_index)  # checks sos and batch_index's layout
     if batch_index is None:
         K = sos.size(0)
     else:
@@ -1318,8 +1329,9 @@ def sosfiltfilt(
     if padlen is None:
         padlen = 3 * (2 * K + 1)
 
-    def run(s: Tensor, s0: Tensor) -> Tensor:
+    def run(s: Tensor) -> Tensor:
         # each section's state scaled by the first sample of its signal
+        s0 = s[..., :1]
         s0 = s0.unsqueeze(-1) if batch_index is None else s0.view(-1, 1)[batch_index]
         return sosfilt(sos, s, zi=zi * s0, batch_index=batch_index)[0]
 
