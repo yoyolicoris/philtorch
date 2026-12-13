@@ -1304,8 +1304,8 @@ def sosfiltfilt(
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
-            it has no section, :attr:`x` is not 1-D or 2-D, :math:`N` is not
-            more than :attr:`padlen`, :attr:`batch_index` is not of shape
+            it has no section, :attr:`x` is not 1-D or 2-D or not longer than
+            the padding, :attr:`batch_index` is not of shape
             :math:`(S)`, not int32 or int64, not on :attr:`x`'s device, or not
             from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
             ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
