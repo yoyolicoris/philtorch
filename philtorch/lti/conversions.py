@@ -1,7 +1,9 @@
 """Conversions between the forms of time-invariant filters.
 
 The coefficients follow :mod:`scipy.signal`'s functions of the same names, with
-the differences noted in each docstring.
+the differences noted in each docstring, except the lattice conversions
+(:func:`rc2poly`, :func:`poly2rc`, :func:`latc2tf` and :func:`tf2latc`), which
+follow MATLAB's functions of the same names.
 """
 
 from collections.abc import Sequence
@@ -15,7 +17,7 @@ from torch import Tensor
 from .. import _ssm
 from ..mat import _confluent_vandermonde, companion
 from ..poly import polymul
-from ..utils import _check_shared
+from ..utils import _accumulation_dtype, _check_shared
 from .filtering import _check_sos, _sections_by_row
 
 _RTYPES = ("max", "maximum", "min", "minimum", "avg", "mean")
@@ -563,6 +565,332 @@ def invresz(
     b = polymul(F.pad(k, (0, 1)), denominator)[..., :L] + F.pad(numerator, (d, L - M - d))
     a = denominator[:, 1:]
     return (b, a) if batched else (b[0], a[0])
+
+
+def _lattice_inputs(**named: Tensor) -> tuple[list[Tensor], torch.dtype, bool]:
+    """Check the arguments of a lattice conversion and make them 2-D.
+
+    Returns them in their accumulation dtype, their shared dtype, and whether any was batched.
+    """
+    tensors, batched = _as_batch(**named)
+    for name, t in named.items():
+        if not (t.is_floating_point() or t.is_complex()):
+            raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
+    _check_shared(**named)
+    dtype = tensors[0].dtype
+    acc = _accumulation_dtype(dtype)
+    return [t.to(acc) for t in tensors], dtype, batched
+
+
+def _lattice_output(t: Tensor, dtype: torch.dtype, batched: bool) -> Tensor:
+    """Cast a result to the inputs' dtype, and drop its batch dimension if no input had one."""
+    t = t.to(dtype)
+    return t if batched else t[0]
+
+
+def _step_up(k: Tensor) -> list[Tensor]:
+    """The coefficients of the stages' polynomials A_0, ..., A_M, each with its leading 1.
+
+    ``k`` is of shape (B, M), and A_m of shape (B, m + 1).
+    """
+    A = k.new_ones(k.size(0), 1)
+    stages = [A]
+    for m in range(k.size(-1)):
+        A = F.pad(A, (0, 1)) + k[:, m : m + 1] * F.pad(A.flip(-1).conj(), (1, 0))
+        stages.append(A)
+    return stages
+
+
+def _step_down(a: Tensor, b: Tensor | None = None) -> tuple[Tensor, Tensor | None]:
+    """The reflection coefficients of A_M = 1 + a, and with a numerator ``b`` the ladder
+    coefficients of b / A_M.
+
+    ``a`` is of shape (B, M), ``b`` of shape (B, M + 1), and so are the results.
+    """
+    A = F.pad(a, (1, 0), value=1)
+    ks, vs = [], []
+    for m in range(a.size(-1), 0, -1):
+        backward = A.flip(-1).conj()
+        if b is not None:
+            vs.append(b[:, m : m + 1])
+            b = (b - vs[-1] * backward)[:, :m]
+        ks.append(A[:, m : m + 1])
+        A = ((A - ks[-1] * backward) / (1 - ks[-1].abs() ** 2))[:, :m]
+    k = torch.cat([a.new_empty(a.size(0), 0), *ks[::-1]], -1)
+    return k, None if b is None else torch.cat([b, *vs[::-1]], -1)
+
+
+def rc2poly(k: Tensor) -> Tensor:
+    r"""Convert reflection coefficients to a denominator polynomial.
+
+    The reflection coefficients :math:`k_1, \dots, k_M` are those of an
+    all-pole lattice of :math:`M` stages. This returns the coefficients of
+    the polynomial :math:`A_M(z)` that the stages build up, by the step-up
+    recursion
+
+    .. math::
+        A_0(z) = 1, \qquad
+        A_m(z) = A_{m-1}(z) + k_m z^{-1} \tilde{A}_{m-1}(z),
+        \quad m = 1, \dots, M,
+
+    where :math:`\tilde{A}_m(z) = z^{-m} \overline{A_m(1 / \bar{z})}` has the
+    coefficients of :math:`A_m(z)` reversed and conjugated. The last
+    coefficient of :math:`A_m(z)` is :math:`k_m`. The all-pole lattice has the
+    transfer function :math:`H(z) = 1 / A_M(z)`.
+
+    Args:
+        k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
+            :math:`(M)` or :math:`(B, M)`, floating-point or complex.
+
+    Returns:
+        Tensor: the denominator coefficients :math:`a_1, \dots, a_M` of
+        :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`, without the
+        leading 1, of :attr:`k`'s shape, dtype and device, empty when
+        :math:`M = 0`.
+
+    Raises:
+        ValueError: if :attr:`k` is not 1-D or 2-D, or is not floating-point
+            or complex.
+
+    Note:
+        This is MATLAB's ``rc2poly``.
+
+    Example::
+
+        >>> from philtorch.lti import rc2poly
+        >>> # A_2(z) = 1 + 0.625 z^-1 + 0.25 z^-2
+        >>> rc2poly(torch.tensor([0.5, 0.25]))
+        tensor([0.6250, 0.2500])
+    """
+    (k,), dtype, batched = _lattice_inputs(k=k)
+    return _lattice_output(_step_up(k)[-1][:, 1:], dtype, batched)
+
+
+def poly2rc(a: Tensor) -> Tensor:
+    r"""Convert a denominator polynomial to reflection coefficients.
+
+    For :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`, this runs the
+    step-down recursion
+
+    .. math::
+        k_m = a^{(m)}_m, \qquad
+        A_{m-1}(z) = \frac{A_m(z) - k_m \tilde{A}_m(z)}{1 - |k_m|^2},
+        \quad m = M, \dots, 1,
+
+    where :math:`a^{(m)}_m` is the last coefficient of :math:`A_m(z)`, and
+    :math:`\tilde{A}_m(z)` is as in :func:`rc2poly`, whose inverse this is.
+    It returns the reflection coefficients :math:`k_1, \dots, k_M` of the
+    all-pole lattice with the transfer function :math:`H(z) = 1 / A_M(z)`.
+
+    Args:
+        a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
+            the leading 1, of shape :math:`(M)` or :math:`(B, M)`,
+            floating-point or complex.
+
+    Returns:
+        Tensor: the reflection coefficients, of :attr:`a`'s shape, dtype and
+        device, empty when :math:`M = 0`.
+
+    Raises:
+        ValueError: if :attr:`a` is not 1-D or 2-D, or is not floating-point
+            or complex.
+
+    Note:
+        Unlike MATLAB's ``poly2rc``, this raises no error when some
+        :math:`|k_m| = 1`: the result then has infinite or NaN coefficients.
+
+    Example::
+
+        >>> from philtorch.lti import poly2rc
+        >>> # A_5(z) = 1 + 0.6149 z^-1 + 0.9899 z^-2 + 0.0031 z^-4 - 0.0082 z^-5
+        >>> a = torch.tensor([0.6149, 0.9899, 0.0, 0.0031, -0.0082])
+        >>> poly2rc(a)
+        tensor([ 0.3090,  0.9801,  0.0031,  0.0081, -0.0082])
+    """
+    (a,), dtype, batched = _lattice_inputs(a=a)
+    return _lattice_output(_step_down(a)[0], dtype, batched)
+
+
+def latc2tf(k: Tensor, v: Tensor | int | None = None) -> tuple[Tensor, Tensor]:
+    r"""Convert a lattice filter to transfer function coefficients.
+
+    The lattice has :math:`M` stages, with the reflection coefficients
+    :math:`k_1, \dots, k_M` and the stage polynomials :math:`A_m(z)` and
+    :math:`\tilde{A}_m(z)` of :func:`rc2poly`. :attr:`v` selects the
+    structure, and with it the transfer function:
+
+    - ``v=None``, the FIR lattice: :math:`H(z) = A_M(z)`;
+    - ``v=1``, the all-pole lattice: :math:`H(z) = 1 / A_M(z)`;
+    - a tensor :attr:`v`, the lattice-ladder, whose output sums the stages'
+      backward polynomials weighted by :math:`v_0, \dots, v_M`:
+
+      .. math::
+          H(z) = \frac{\sum_{m=0}^{M} v_m \tilde{A}_m(z)}{A_M(z)}.
+
+    The lattice-ladder structure is that of `Digital lattice and ladder
+    filter synthesis`_ (Gray and Markel, 1973). :func:`tf2latc` is the
+    inverse.
+
+    With :math:`|k_m| < 1`, the FIR lattice's zeros lie inside the unit circle.
+    Its backward output, the maximum-phase FIR filter
+    :math:`\tilde{A}_M(z)`, whose zeros lie outside it, has the coefficients
+    reversed and conjugated: ``b.flip(-1).conj()``.
+
+    Args:
+        k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
+            :math:`(M)` or :math:`(B, M)`, floating-point or complex.
+        v (Tensor or int, optional): the structure: ``None``, the number 1,
+            or the ladder coefficients :math:`v_0, \dots, v_M`, of shape
+            :math:`(M + 1)` or :math:`(B, M + 1)`. Batched :attr:`k` and
+            :attr:`v` have the same batch size, and an unbatched one is shared
+            by the batch. Default: ``None``.
+
+    Returns:
+        tuple of Tensor: the numerator :math:`b` and the denominator :math:`a`
+        without its leading 1, in ascending powers of :math:`z^{-1}` as
+        :func:`~philtorch.lti.lfilter` takes them, of :attr:`k`'s dtype and
+        device. With ``v=None``, :math:`b = A_M` has shape :math:`(M + 1)` and
+        :math:`a` is empty, of shape :math:`(0)`. With ``v=1``, :math:`b` is
+        :math:`1`, of shape :math:`(1)`, and :math:`a` of shape :math:`(M)`.
+        With a tensor :attr:`v`, :math:`b` has shape :math:`(M + 1)` and
+        :math:`a` shape :math:`(M)`. The outputs are batched, with a leading
+        :math:`B`, when :attr:`k` or :attr:`v` is.
+
+    Raises:
+        ValueError: if :attr:`k` or a tensor :attr:`v` is not 1-D or 2-D, is
+            not floating-point or complex, or their batch sizes, dtypes or
+            devices differ; if :attr:`v` is neither ``None``, 1 nor a Tensor,
+            or its last dimension is not :math:`M + 1`.
+
+    Note:
+        This is MATLAB's ``latc2tf``, with ``v=1`` for its ``'allpole'``
+        option and ``b.flip(-1).conj()`` for its ``'max'`` one.
+
+    Example::
+
+        >>> from philtorch.lti import latc2tf
+        >>> # A_2(z) = 1 + 0.2857 z^-1 + 0.7143 z^-2
+        >>> b, a = latc2tf(torch.tensor([1 / 6, 1 / 1.4]))
+        >>> b
+        tensor([1.0000, 0.2857, 0.7143])
+        >>> a
+        tensor([])
+        >>> b.flip(-1).conj()  # the maximum-phase filter
+        tensor([0.7143, 0.2857, 1.0000])
+
+    .. _Digital lattice and ladder filter synthesis:
+        https://doi.org/10.1109/TAU.1973.1162522
+    """
+    ladder = isinstance(v, Tensor)
+    if not (ladder or v is None or (isinstance(v, (int, float)) and v == 1)):
+        raise ValueError(f"v must be None, 1 or a Tensor, got {v!r}.")
+    if ladder:
+        (k, v), dtype, batched = _lattice_inputs(k=k, v=v)
+    else:
+        (k,), dtype, batched = _lattice_inputs(k=k)
+    M = k.size(-1)
+    if ladder and v.size(-1) != M + 1:
+        raise ValueError(f"v must have M + 1 = {M + 1} coefficients for M = {M}, got {v.size(-1)}.")
+    stages = _step_up(k)
+    if v is None:
+        b, a = stages[-1], k.new_empty(k.size(0), 0)
+    elif ladder:
+        b = sum(
+            v[:, m : m + 1] * F.pad(stages[m].flip(-1).conj(), (0, M - m)) for m in range(M + 1)
+        )
+        a = stages[-1][:, 1:]
+    else:
+        b, a = k.new_ones(k.size(0), 1), stages[-1][:, 1:]
+    return _lattice_output(b, dtype, batched), _lattice_output(a, dtype, batched)
+
+
+def tf2latc(b: Tensor | int, a: Tensor | None = None) -> Tensor | tuple[Tensor, Tensor]:
+    r"""Convert transfer function coefficients to a lattice filter.
+
+    This is the inverse of :func:`latc2tf`, which defines the structures and
+    the stage polynomials. For :math:`B(z) = b_0 + b_1 z^{-1} + \cdots +
+    b_{M_b} z^{-M_b}` and :math:`A(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`,
+    it finds the reflection coefficients :math:`k_1, \dots, k_M` of the lattice
+    that the arguments select:
+
+    - ``a=None``: the FIR lattice of :math:`B(z) / b_0`, with
+      :math:`M = M_b`. The gain :math:`g = b_0` is returned too.
+    - ``b=1``: the all-pole lattice of :math:`1 / A(z)`.
+    - otherwise: the lattice-ladder of :math:`B(z) / A(z)`. The ladder
+      coefficients :math:`v_0, \dots, v_M` are returned too.
+
+    For the lattice whose backward output is a maximum-phase FIR filter
+    :math:`B(z)`, whose zeros lie outside the unit circle, pass its
+    coefficients reversed and conjugated: ``b.flip(-1).conj()``.
+
+    Args:
+        b (Tensor or int): numerator coefficients :math:`b_0, \dots, b_{M_b}`,
+            of shape :math:`(M_b + 1)` or :math:`(B, M_b + 1)`,
+            floating-point or complex, or the number 1, for the all-pole
+            lattice. The lattice-ladder needs :math:`M_b \le M`, and pads a
+            shorter :attr:`b` with zeros.
+        a (Tensor, optional): denominator coefficients :math:`a_1, \dots,
+            a_M` without the leading 1, of shape :math:`(M)` or
+            :math:`(B, M)`. Batched :attr:`b` and :attr:`a` have the same batch
+            size, and an unbatched one is shared by the batch. Default:
+            ``None``, the FIR lattice.
+
+    Returns:
+        Tensor or tuple of Tensor: the lattice, of the inputs' dtype and
+        device, batched, with a leading :math:`B`, when :attr:`b` or :attr:`a`
+        is.
+
+        - ``a=None``: the tuple :math:`(k, g)`, of shapes :math:`(M_b)` and
+          :math:`()`.
+        - ``b=1``: the Tensor :math:`k`, of shape :math:`(M)`.
+        - Otherwise: the tuple :math:`(k, v)`, of shapes :math:`(M)` and
+          :math:`(M + 1)`.
+
+    Raises:
+        ValueError: if :attr:`b` is neither a Tensor nor 1, or is 1 without
+            :attr:`a`; if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
+            floating-point or complex, or their batch sizes, dtypes or
+            devices differ; if :attr:`b` has no coefficient with ``a=None``,
+            or more than :math:`M + 1` with a lattice-ladder.
+
+    Note:
+        Unlike MATLAB's ``tf2latc``, the FIR form also returns the gain
+        :math:`g`, and no error is raised when some :math:`|k_m| = 1`, or
+        :math:`b_0 = 0` for the FIR form: the results have infinite or NaN
+        coefficients. ``b.flip(-1).conj()`` stands for MATLAB's ``'max'``
+        option.
+
+    Example::
+
+        >>> from philtorch.lti import tf2latc
+        >>> a = torch.tensor([13 / 24, 5 / 8, 1 / 3])
+        >>> # 1 / (1 + 13/24 z^-1 + 5/8 z^-2 + 1/3 z^-3), all-pole
+        >>> tf2latc(1, a)
+        tensor([0.2500, 0.5000, 0.3333])
+        >>> # (1 + 2 z^-1 + 2 z^-2 + z^-3) over the same denominator
+        >>> k, v = tf2latc(torch.tensor([1.0, 2.0, 2.0, 1.0]), a)
+        >>> k
+        tensor([0.2500, 0.5000, 0.3333])
+        >>> v
+        tensor([-0.2695,  0.8281,  1.4583,  1.0000])
+    """
+    one = isinstance(b, (int, float)) and b == 1
+    if not (isinstance(b, Tensor) or (one and a is not None)):
+        raise ValueError(f"b must be a Tensor, or 1 with a, got {b!r}.")
+    if one:
+        return poly2rc(a)
+    if a is None:
+        (b,), dtype, batched = _lattice_inputs(b=b)
+        if b.size(-1) == 0:
+            raise ValueError("b must have at least one coefficient.")
+        k = _step_down(b[:, 1:] / b[:, :1])[0]
+        return _lattice_output(k, dtype, batched), _lattice_output(b[:, 0], dtype, batched)
+    (b, a), dtype, batched = _lattice_inputs(b=b, a=a)
+    M = a.size(-1)
+    if b.size(-1) > M + 1:
+        raise ValueError(f"b must have at most M + 1 = {M + 1} coefficients, got {b.size(-1)}.")
+    k, v = _step_down(a, F.pad(b, (0, M + 1 - b.size(-1))))
+    return _lattice_output(k, dtype, batched), _lattice_output(v, dtype, batched)
 
 
 def sos2pfe(

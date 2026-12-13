@@ -1008,6 +1008,85 @@ _LTI_FILTERING_CASES = [
         "rtype must be one of",
         id="invresz-rtype",
     ),
+    # rc2poly(k): k a floating-point or complex Tensor, 1D or 2D
+    pytest.param(
+        lambda: lti.rc2poly(_ones(1, 1, 2)),
+        "k must be 1D or 2D",
+        id="rc2poly-k-3d",
+    ),
+    pytest.param(
+        lambda: lti.rc2poly(torch.tensor([1, 2])),
+        "k must be floating-point or complex",
+        id="rc2poly-k-integer",
+    ),
+    # poly2rc(a): a a floating-point or complex Tensor, 1D or 2D
+    pytest.param(
+        lambda: lti.poly2rc(_ones(())),
+        "a must be 1D or 2D",
+        id="poly2rc-a-0d",
+    ),
+    pytest.param(
+        lambda: lti.poly2rc(torch.tensor([1, 2])),
+        "a must be floating-point or complex",
+        id="poly2rc-a-integer",
+    ),
+    # latc2tf(k, v): k and v of one dtype and device, v of M + 1 coefficients
+    pytest.param(
+        lambda: lti.latc2tf(_ones(3), _ones(4).float()),
+        "k and v must share a dtype and a device",
+        id="latc2tf-v-dtype",
+    ),
+    pytest.param(
+        lambda: lti.latc2tf(_ones(3), torch.tensor([1, 2, 3, 4])),
+        "v must be floating-point or complex",
+        id="latc2tf-v-integer",
+    ),
+    pytest.param(
+        lambda: lti.latc2tf(_ones(3), _ones(1, 1, 4)),
+        "v must be 1D or 2D",
+        id="latc2tf-v-3d",
+    ),
+    pytest.param(
+        lambda: lti.latc2tf(_ones(2, 3), _ones(3, 4)),
+        "must share a batch size",
+        id="latc2tf-batch-mismatch",
+    ),
+    pytest.param(
+        lambda: lti.latc2tf(_ones(3), _ones(3)),
+        "coefficients for M = 3, got 3",
+        id="latc2tf-v-length",
+    ),
+    pytest.param(
+        lambda: lti.latc2tf(_ones(3), 2),
+        "v must be None, 1 or a Tensor",
+        id="latc2tf-v-not-structure",
+    ),
+    # tf2latc(b, a): b a Tensor or 1, a a Tensor or None, of one dtype and device
+    pytest.param(
+        lambda: lti.tf2latc(_ones(4), _ones(3).float()),
+        "b and a must share a dtype and a device",
+        id="tf2latc-a-dtype",
+    ),
+    pytest.param(
+        lambda: lti.tf2latc(2, _ones(3)),
+        "b must be a Tensor, or 1 with a",
+        id="tf2latc-b-not-structure",
+    ),
+    pytest.param(
+        lambda: lti.tf2latc(1),
+        "b must be a Tensor, or 1 with a",
+        id="tf2latc-one-without-a",
+    ),
+    pytest.param(
+        lambda: lti.tf2latc(_ones(0)),
+        "b must have at least one coefficient",
+        id="tf2latc-fir-empty",
+    ),
+    pytest.param(
+        lambda: lti.tf2latc(_ones(5), _ones(3)),
+        "b must have at most M .* coefficients, got 5",
+        id="tf2latc-b-too-long",
+    ),
     # unique_roots(p, tol, rtype): p 1D or 2D
     pytest.param(
         lambda: lti.unique_roots(_ones(1, 2, 3)),
