@@ -1240,6 +1240,8 @@ def _forward_backward(
         raise ValueError(
             f"Input signal length {x.size(-1)} must be greater than pad length {padlen}."
         )
+    if x.numel() == 0:  # no signals, as N > padlen
+        return x.new_empty(x.shape)
     if padlen > 0:
         x = F.pad(x.view(-1, x.size(-1)), (padlen, padlen), mode=padmode).view(*x.shape[:-1], -1)
     y = run(x).flip(-1)

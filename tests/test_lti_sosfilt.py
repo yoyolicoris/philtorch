@@ -3,7 +3,7 @@ import pytest
 import torch
 from scipy import signal
 
-from philtorch.lti import sosfilt, sosfilt_zi, sosfiltfilt
+from philtorch.lti import filtfilt, sos2tf, sosfilt, sosfilt_zi, sosfiltfilt
 
 F64 = torch.float64
 
@@ -197,6 +197,15 @@ def test_sosfiltfilt_batch_index_matches_scipy_per_row(counts, x_dim):
             torch.testing.assert_close(y[i], torch.from_numpy(y_ref.copy()))
         else:
             torch.testing.assert_close(y[i], torch.from_numpy(x[i]), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("padmode", ["replicate", None])
+def test_zero_phase_filters_take_no_signals(padmode):
+    # filtfilt and sosfiltfilt share the extension and the two passes
+    sos = torch.from_numpy(_BUTTER_SOS)
+    x = torch.ones(0, 50, dtype=F64)
+    assert sosfiltfilt(sos, x, padmode=padmode).shape == (0, 50)
+    assert filtfilt(*sos2tf(sos), x, padmode=padmode).shape == (0, 50)
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
