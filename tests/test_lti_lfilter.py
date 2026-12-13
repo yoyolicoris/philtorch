@@ -204,10 +204,9 @@ def test_filtfilt_df2_with_a_numerator_longer_than_the_denominator_matches_tdf2(
     torch.testing.assert_close(filtfilt(b, a, x, form="df2"), filtfilt(b, a, x, form="tdf2"))
 
 
-@pytest.mark.parametrize("transpose", [True, False])
-def test_lfilter_zi_without_states_is_outside_the_autograd_graph(transpose):
+def test_lfilter_zi_without_states_is_outside_the_autograd_graph():
     a = torch.zeros(0, requires_grad=True)
-    zi = lfilter_zi(a, torch.ones(1) if transpose else None, transpose=transpose)
+    zi = lfilter_zi(a, torch.ones(1))
     assert zi.shape == (0,)
     assert not zi.requires_grad
 

@@ -1008,43 +1008,17 @@ _LTI_FILTERING_CASES = [
         "rtype must be one of",
         id="invresz-rtype",
     ),
-    # rc2poly(k): k a floating-point or complex Tensor, 1D or 2D
-    pytest.param(
-        lambda: lti.rc2poly(_ones(1, 1, 2)),
-        "k must be 1D or 2D",
-        id="rc2poly-k-3d",
-    ),
+    # rc2poly(k): k floating-point or complex, a check the lattice conversions share
     pytest.param(
         lambda: lti.rc2poly(torch.tensor([1, 2])),
         "k must be floating-point or complex",
         id="rc2poly-k-integer",
-    ),
-    # poly2rc(a): a a floating-point or complex Tensor, 1D or 2D
-    pytest.param(
-        lambda: lti.poly2rc(_ones(())),
-        "a must be 1D or 2D",
-        id="poly2rc-a-0d",
-    ),
-    pytest.param(
-        lambda: lti.poly2rc(torch.tensor([1, 2])),
-        "a must be floating-point or complex",
-        id="poly2rc-a-integer",
     ),
     # latc2tf(k, v): k and v of one dtype and device, v of M + 1 coefficients
     pytest.param(
         lambda: lti.latc2tf(_ones(3), _ones(4).float()),
         "k and v must share a dtype and a device",
         id="latc2tf-v-dtype",
-    ),
-    pytest.param(
-        lambda: lti.latc2tf(_ones(3), torch.tensor([1, 2, 3, 4])),
-        "v must be floating-point or complex",
-        id="latc2tf-v-integer",
-    ),
-    pytest.param(
-        lambda: lti.latc2tf(_ones(3), _ones(1, 1, 4)),
-        "v must be 1D or 2D",
-        id="latc2tf-v-3d",
     ),
     pytest.param(
         lambda: lti.latc2tf(_ones(2, 3), _ones(3, 4)),

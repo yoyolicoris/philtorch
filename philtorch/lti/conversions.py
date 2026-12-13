@@ -776,7 +776,7 @@ def latc2tf(k: Tensor, v: Tensor | int | None = None) -> tuple[Tensor, Tensor]:
 
     Note:
         This is MATLAB's ``latc2tf``, with ``v=1`` for its ``'allpole'``
-        option and ``b.flip(-1).conj()`` for its ``'max'`` one.
+        option.
 
     Example::
 
@@ -894,7 +894,7 @@ def tf2latc(b: Tensor | int, a: Tensor | None = None) -> Tensor | tuple[Tensor, 
         if b.size(-1) == 0:
             raise ValueError("b must have at least one coefficient.")
         k = _step_down(b[:, 1:] / b[:, :1])[0]
-        return _lattice_output(k, dtype, batched), _lattice_output(b[:, 0], dtype, batched)
+        return _lattice_output(k, dtype, batched), _lattice_output(b[:, 0].clone(), dtype, batched)
     (b, a), dtype, batched = _lattice_inputs(b=b, a=a)
     M = a.size(-1)
     if b.size(-1) > M + 1:
