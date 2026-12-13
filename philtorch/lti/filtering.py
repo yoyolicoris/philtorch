@@ -177,7 +177,9 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
 
     With ``transpose=True``, this is the state for ``form="tdf2"``, the same
     as :func:`scipy.signal.lfilter_zi`. With ``transpose=False``, it is the
-    state for ``form="df2"``, which depends on :attr:`a` alone and only fits
+    state for ``form="df2"``, which depends on :attr:`a` alone: the solution
+    of :math:`(I - A) \mathbf{z} = \mathbf{e}_1` for the
+    :func:`~philtorch.mat.companion` matrix :math:`A`. It only fits
     ``form="df2"`` when :math:`M_b \le M_a`.
 
     Args:
