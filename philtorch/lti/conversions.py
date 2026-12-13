@@ -599,13 +599,12 @@ def _step_up(k: Tensor, v: Tensor | None = None) -> tuple[Tensor, Tensor | None]
     """
     M = k.size(-1)
     A = k.new_ones(k.size(0), 1)
-    backward = A
     b = None if v is None else F.pad(v[:, :1], (0, M))
     for m in range(M):
-        A = F.pad(A, (0, 1)) + k[:, m : m + 1] * F.pad(backward, (1, 0))
-        backward = A.flip(-1).conj()
+        A = F.pad(A, (0, 1))
+        A = A + k[:, m : m + 1] * A.flip(-1).conj()
         if v is not None:
-            b = b + v[:, m + 1 : m + 2] * F.pad(backward, (0, M - m - 1))
+            b = b + v[:, m + 1 : m + 2] * F.pad(A.flip(-1).conj(), (0, M - m - 1))
     return A, b
 
 
