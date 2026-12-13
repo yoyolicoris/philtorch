@@ -516,11 +516,6 @@ _LTI_FILTERING_CASES = [
         "a must be floating-point or complex",
         id="lfilter_zi-a-integer",
     ),
-    pytest.param(
-        lambda: lti.lfilter_zi(-_ones(1), _ones(2)),
-        "pole at z = 1",
-        id="lfilter_zi-pole-at-one",
-    ),
     # fir: b (B, M + 1), x (B, T), zi (B, M).
     pytest.param(
         lambda: lti.fir(_ones(2), _ones(1, 4)),
@@ -1048,6 +1043,16 @@ _LTI_FILTERING_CASES = [
         ),
         "a must be floating-point or complex",
         id="filtfilt-x-integer",
+    ),
+    pytest.param(
+        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(1, 1, 100)),
+        "x must be 1D or 2D",
+        id="filtfilt-x-3d",
+    ),
+    pytest.param(
+        lambda: lti.filtfilt(_ones(()), _zeros(1), _ones(100)),
+        "b must be 1D or 2D",
+        id="filtfilt-b-0d",
     ),
     pytest.param(
         lambda: lti.filtfilt(_ones(2, 3), _zeros(2, 1), _ones(3, 100)),

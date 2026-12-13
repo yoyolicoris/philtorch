@@ -169,8 +169,12 @@ def test_sosfilt_zi_batch_index_matches_each_row():
 
 @pytest.mark.parametrize(
     ("padmode", "padtype", "batched_x"),
-    [("replicate", "constant", True), ("reflect", "even", True), (None, None, True)]
-    + [("replicate", "constant", False)],
+    [
+        ("replicate", "constant", True),
+        ("reflect", "even", True),
+        (None, None, True),
+        ("replicate", "constant", False),
+    ],
 )
 def test_sosfiltfilt_matches_scipy(padmode, padtype, batched_x):
     B, N = 3, 100
