@@ -16,6 +16,7 @@ from .filtering import (
     pfefilt,
     sosfilt,
     sosfilt_zi,
+    sosfiltfilt,
 )
 from .interp import cubic_spline, resample
 from .recur import linear_recurrence
@@ -27,6 +28,7 @@ __all__ = [
     "pfefilt",
     "sosfilt",
     "sosfilt_zi",
+    "sosfiltfilt",
     "sos2tf",
     "sos2ss",
     "sos2pfe",

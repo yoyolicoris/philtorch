@@ -639,6 +639,28 @@ _LTI_FILTERING_CASES = [
         "sos and x must share a dtype",
         id="sosfilt-sos-dtype",
     ),
+    # sosfiltfilt(sos, x, padmode, padlen, batch_index), with sosfilt's checks of sos, x and
+    # batch_index; x must be longer than padlen, 3 * (2 * K + 1) by default
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(1, 5).float(), _ones(100)),
+        "sos and x must share a dtype",
+        id="sosfiltfilt-sos-dtype",
+    ),
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(1, 5), _ones(1, 1, 100)),
+        "x must be 1D or 2D",
+        id="sosfiltfilt-x-3d",
+    ),
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(2, 5), _ones(3, 100), batch_index=torch.tensor([0, 3])),
+        r"batch_index must be from 0 to B - 1 = 2",
+        id="sosfiltfilt-batch_index-range",
+    ),
+    pytest.param(
+        lambda: lti.sosfiltfilt(_ones(1, 5), _ones(9)),
+        "must be greater than pad length 9",
+        id="sosfiltfilt-x-too-short",
+    ),
     # sosfilt_zi(sos, batch_index), with sosfilt's checks of sos and batch_index
     pytest.param(
         lambda: lti.sosfilt_zi(_ones(5)),

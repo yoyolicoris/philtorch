@@ -18,6 +18,7 @@ Filtering
    filtfilt
    sosfilt
    sosfilt_zi
+   sosfiltfilt
    pfefilt
    fir
    comb_filter

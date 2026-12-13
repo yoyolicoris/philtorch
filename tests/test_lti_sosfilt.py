@@ -3,7 +3,7 @@ import pytest
 import torch
 from scipy import signal
 
-from philtorch.lti import sosfilt, sosfilt_zi
+from philtorch.lti import sosfilt, sosfilt_zi, sosfiltfilt
 
 F64 = torch.float64
 
@@ -161,6 +161,34 @@ def test_sosfilt_zi_batch_index_matches_each_row():
     for row, r in enumerate(rows):
         gain = np.prod(r[:, :3].sum(-1) / (1 + r[:, 3:].sum(-1)))
         torch.testing.assert_close(y[row], torch.full((20,), float(gain), dtype=F64))
+
+
+@pytest.mark.parametrize(
+    ("padmode", "padtype"), [("replicate", "constant"), ("reflect", "even"), (None, None)]
+)
+@pytest.mark.parametrize("batched_x", [False, True])
+def test_sosfiltfilt_matches_scipy(padmode, padtype, batched_x):
+    B, N = 3, 100
+    sos = _random_sos(K=3)
+    x = np.random.randn(B, N) if batched_x else np.random.randn(N)
+    y = sosfiltfilt(torch.from_numpy(sos), torch.from_numpy(x), padmode=padmode)
+    y_ref = signal.sosfiltfilt(_scipy_sos(sos), x, padtype=padtype)
+    torch.testing.assert_close(y, torch.from_numpy(y_ref.copy()))
+
+
+def test_sosfiltfilt_batch_index_matches_scipy_per_row():
+    counts, N = [2, 0, 3], 100
+    sos, batch_index, rows = _ragged(counts)
+    x = np.random.randn(len(counts), N)
+    y = sosfiltfilt(sos, torch.from_numpy(x), batch_index=batch_index)
+    # every signal shares the padlen of the one with the most sections
+    padlen = 3 * (2 * max(counts) + 1)
+    for i, r in enumerate(rows):
+        if len(r):
+            y_ref = signal.sosfiltfilt(_scipy_sos(r), x[i], padtype="constant", padlen=padlen)
+            torch.testing.assert_close(y[i], torch.from_numpy(y_ref.copy()))
+        else:
+            torch.testing.assert_close(y[i], torch.from_numpy(x[i]), rtol=0, atol=0)
 
 
 def test_sosfilt_batch_index_gradients():

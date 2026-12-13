@@ -1,6 +1,7 @@
 """IIR and FIR filtering with time-invariant coefficients."""
 
 import operator
+from collections.abc import Callable
 from functools import partial
 
 import torch
@@ -1133,7 +1134,7 @@ def filtfilt(
     irlen: int | None = None,
     form: str = "tdf2",
     **kwargs,
-) -> Tensor | tuple[Tensor, Tensor]:
+) -> Tensor:
     r"""Apply a filter forward and backward for zero phase.
 
     This filters :attr:`x` with :func:`lfilter`, then filters the
@@ -1198,40 +1199,128 @@ def filtfilt(
         raise ValueError(f"filtfilt needs form 'df2' or 'tdf2', got {form!r}.")
     _check_shared(b=b, a=a, x=x)
 
-    if padmode is None:
-        padlen = 0
-
-    ntaps = max(b.size(-1), a.size(-1) + 1)
     if padlen is None:
-        edge = 3 * ntaps
-    else:
-        edge = padlen
-
-    if x.size(-1) <= edge:
-        raise ValueError(
-            f"Input signal length {x.size(-1)} must be greater than pad length {edge}."
-        )
-
-    if edge > 0:
-        ext = F.pad(
-            x.view(-1, x.size(-1)),
-            (edge, edge),
-            mode=padmode,
-        )
-        if x.dim() == 1:
-            ext = ext.squeeze(0)
-    else:
-        ext = x
-
+        padlen = 3 * max(b.size(-1), a.size(-1) + 1)
     zi = lfilter_zi(a, b, transpose=(form == "tdf2"))
-    x0 = ext[..., :1]
 
-    y, _ = lfilter(b, a, ext, zi=zi * x0, form=form, **kwargs)
-    y0 = y[..., -1:]
+    def run(s: Tensor, s0: Tensor) -> Tensor:
+        return lfilter(b, a, s, zi=zi * s0, form=form, **kwargs)[0]
 
-    y, _ = lfilter(b, a, y.flip(-1), zi=zi * y0, form=form, **kwargs)
+    return _forward_backward(run, x, padmode, padlen)
 
-    if edge > 0:
-        y = y[..., edge:-edge]
 
-    return y.flip(-1)
+def _forward_backward(
+    run: Callable[[Tensor, Tensor], Tensor], x: Tensor, padmode: str | None, padlen: int
+) -> Tensor:
+    """Extend x at both ends, filter it forward and backward, and drop the extension.
+
+    Args:
+        run: filters signals of x's shape from the steady state of a constant
+            input, scaled by its second argument, the signals' first samples,
+            of shape (..., 1).
+        x: the signals, (B, N) or (N,).
+        padmode: a mode of F.pad, or None for no extension.
+        padlen: the number of samples to add at each end, unused without
+            padmode.
+
+    Raises:
+        ValueError: if x is not longer than padlen.
+    """
+    padlen = 0 if padmode is None else padlen
+    if x.size(-1) <= padlen:
+        raise ValueError(
+            f"Input signal length {x.size(-1)} must be greater than pad length {padlen}."
+        )
+    if padlen > 0:
+        x = F.pad(x.view(-1, x.size(-1)), (padlen, padlen), mode=padmode).view(*x.shape[:-1], -1)
+    y = run(x, x[..., :1]).flip(-1)
+    y = run(y, y[..., :1]).flip(-1)
+    return y[..., padlen:-padlen] if padlen > 0 else y
+
+
+def sosfiltfilt(
+    sos: Tensor,
+    x: Tensor,
+    padmode: str | None = "replicate",
+    padlen: int | None = None,
+    batch_index: Tensor | None = None,
+) -> Tensor:
+    r"""Apply second-order sections forward and backward for zero phase.
+
+    The counterpart of :func:`filtfilt` for second-order sections, as
+    :func:`sosfilt` is of :func:`lfilter`: this filters :attr:`x` with
+    :func:`sosfilt`, then filters the time-reversed result again, so the output
+    has zero phase and the squared magnitude response of the cascade. The
+    signal is extended at both ends to reduce transients, and each pass starts
+    from the steady state given by :func:`sosfilt_zi`, scaled by the first
+    sample the pass filters. For high-order filters, the sections keep the
+    precision that :func:`filtfilt` loses on the product of their transfer
+    functions.
+
+    Args:
+        sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
+            :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
+            :math:`S \ge 1`. Each row is one section,
+            :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`, :math:`l` being its
+            place in its cascade, as in :func:`sosfilt`.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
+        padmode (str or None, optional): how to extend the signal, as a mode of
+            :func:`torch.nn.functional.pad`: ``"reflect"`` is SciPy's
+            ``padtype="even"``, ``"replicate"`` is SciPy's ``"constant"``, and
+            ``"constant"`` pads zeros. ``None`` disables the extension, as a
+            :attr:`padlen` of 0 does. Default: ``"replicate"``.
+        padlen (int or None, optional): the number of samples to add at each
+            end, less than :math:`N`. Default: ``None``, which uses
+            :math:`3 (2K + 1)`, :math:`K` being the number of sections in a
+            cascade, or with :attr:`batch_index`, the most any signal has.
+        batch_index (Tensor, optional): the signal each section filters, as in
+            :func:`sosfilt`. Default: ``None``, one cascade of all the sections
+            for every signal.
+
+    Returns:
+        Tensor: the filtered signals, of the shape of :attr:`x`.
+
+    Raises:
+        ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
+            it has no section, :attr:`x` is not 1-D or 2-D or :math:`N` is not
+            more than the extension, :attr:`batch_index` is not of shape
+            :math:`(S)`, not int32 or int64, not on :attr:`x`'s device, or not
+            from 0 to :math:`B - 1`, or :attr:`sos` has a dtype or device
+            other than that of :attr:`x`.
+
+    Note:
+        SciPy's default ``padtype="odd"`` has no equivalent here. SciPy's
+        default ``padlen`` leaves out the sections whose :math:`b_{l2}` and
+        :math:`a_{l2}` are both 0, and is shorter than this one when there are
+        such sections.
+
+    Example::
+
+        >>> from philtorch.lti import sosfiltfilt
+        >>> # (0.25 + 0.5 z^-1 + 0.25 z^-2) / (1 - 0.2 z^-1), twice
+        >>> sos = torch.tensor([[0.25, 0.5, 0.25, -0.2, 0.0]] * 2)
+        >>> x = torch.zeros(41)
+        >>> x[20] = 1.0
+        >>> # Zero phase: a symmetric input gives a symmetric output.
+        >>> sosfiltfilt(sos, x)[17:24]
+        tensor([0.1291, 0.2875, 0.4680, 0.5508, 0.4680, 0.2875, 0.1291])
+    """
+    _check_sos(sos)
+    if x.dim() not in (1, 2):
+        raise ValueError("Input signal x must be 1D or 2D.")
+    _check_shared(sos=sos, x=x)
+    zi = sosfilt_zi(sos, batch_index)
+    if batch_index is None:
+        K = sos.size(0)
+    else:
+        _, counts, _ = _sections_by_row(sos, batch_index, x.size(0) if x.dim() == 2 else 1)
+        K = int(counts.max())
+    if padlen is None:
+        padlen = 3 * (2 * K + 1)
+
+    def run(s: Tensor, s0: Tensor) -> Tensor:
+        # each section's state scaled by the first sample of its signal
+        s0 = s0.unsqueeze(-1) if batch_index is None else s0.view(-1, 1)[batch_index]
+        return sosfilt(sos, s, zi=zi * s0, batch_index=batch_index)[0]
+
+    return _forward_backward(run, x, padmode, padlen)
