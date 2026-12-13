@@ -1,6 +1,6 @@
 ---
 name: philtorch-feature
-description: Use when asked to work on a philtorch issue or feature, such as "start working on #N", "implement X" or "add Y", and to carry it as far as an opened, reviewed pull request for the maintainer's final check.
+description: Use when asked to work on a philtorch issue or feature, such as "start working on #N", "implement X" or "add Y".
 ---
 
 # Developing a philtorch feature

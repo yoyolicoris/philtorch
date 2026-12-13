@@ -18,7 +18,7 @@ def _random_sos(*lead: int, K: int) -> np.ndarray:
     return np.concatenate([b, a1[..., None], a2[..., None]], axis=-1)
 
 
-# fixed sections of unit gain at DC, so that half-precision errors stay near eps
+# a fixed cascade of unit gain at DC, so that half-precision errors stay near eps
 _BUTTER_SOS = signal.butter(6, 0.3, output="sos")[:, [0, 1, 2, 4, 5]]
 
 
