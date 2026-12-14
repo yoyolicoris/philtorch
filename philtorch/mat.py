@@ -7,9 +7,10 @@ import torch.nn.functional as F
 from sympy.ntheory import factorint
 from torch import Tensor
 
-from .utils import _accumulation_dtype
+from .utils import _in_accumulation_dtype
 
 
+@_in_accumulation_dtype
 def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
     r"""Compute unit-norm eigenvectors of square matrices from eigenvalues.
 
@@ -123,6 +124,7 @@ def companion(a: Tensor) -> Tensor:
     return c
 
 
+@_in_accumulation_dtype
 def vandermonde(poles: Tensor) -> Tensor:
     r"""Return the Vandermonde matrices of descending powers of poles.
 
@@ -171,10 +173,10 @@ def vandermonde(poles: Tensor) -> Tensor:
     # torch.linalg.vander takes two poles or more
     if poles.size(-1) == 1:
         return torch.ones_like(poles).unsqueeze(-1)
-    p = poles.to(_accumulation_dtype(poles.dtype))
-    return torch.linalg.vander(p).flip(-1).mT.to(poles.dtype)
+    return torch.linalg.vander(poles).flip(-1).mT
 
 
+@_in_accumulation_dtype
 def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
     r"""Return the confluent Vandermonde matrix of descending powers of poles.
 
@@ -252,13 +254,11 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
     first = multiplicity.cumsum(0) - multiplicity
     e = torch.arange(M, device=poles.device) - first.repeat_interleave(multiplicity, output_size=M)
     p = poles.repeat_interleave(multiplicity, dim=-1, output_size=M)
-    p = p.to(_accumulation_dtype(poles.dtype))
     # row i of column k is row n - e_k of the matrix read from row e,
     # n = M - 1 - i, and zero where n < e_k
     row = torch.arange(M - 1, -1, -1, device=p.device).unsqueeze(-1) - e.unsqueeze(-2)
     H = _confluent_vandermonde(p, e, M)
-    V = H.gather(-2, row.clamp(min=0).expand_as(H)) * (row >= 0)
-    return V.to(poles.dtype)
+    return H.gather(-2, row.clamp(min=0).expand_as(H)) * (row >= 0)
 
 
 def _confluent_vandermonde(p: Tensor, e: Tensor, rows: int) -> Tensor:
@@ -276,6 +276,7 @@ def _confluent_vandermonde(p: Tensor, e: Tensor, rows: int) -> Tensor:
     return torch.cumprod(F.pad(ratios, (0, 0, 1, 0), value=1), dim=-2)
 
 
+@_in_accumulation_dtype
 def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
     r"""Return the powers of square matrices up to :math:`A^n`.
 
@@ -343,6 +344,7 @@ def _mat_pwr_accum_runner(A: Tensor, factors: list[int]) -> Tensor:
     )
 
 
+@_in_accumulation_dtype
 def matrices_cumdot(A: Tensor) -> Tensor:
     r"""Return the running products of a sequence of matrices.
 

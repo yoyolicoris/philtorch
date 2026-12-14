@@ -1,7 +1,7 @@
 """General-purpose helpers."""
 
 from collections.abc import Callable
-from functools import reduce
+from functools import reduce, wraps
 
 import torch
 from torch import Tensor
@@ -51,12 +51,73 @@ def _squeeze_first_result(
     return y.squeeze(0)
 
 
+# The complex dtype of each real one, the precision of each dtype, and the dtype
+# each half precision accumulates in, as maps: torch.compile can't trace
+# dtype.to_complex() and dtype.to_real(). bfloat16's complex dtype is bcomplex32,
+# or, in PyTorch versions without it, complex64; there, complex64's precision is
+# float32 only because float32 comes after bfloat16 here and wins in _PRECISION.
+_REAL_DTYPES = (torch.float16, torch.bfloat16, torch.float32, torch.float64)
+_COMPLEX = {d: d.to_complex() for d in _REAL_DTYPES}
+_PRECISION = {**{d: d for d in _COMPLEX}, **{c: d for d, c in _COMPLEX.items()}}
+_ACCUMULATION = {
+    torch.float16: torch.float32,
+    torch.bfloat16: torch.float32,
+    _COMPLEX[torch.float16]: torch.complex64,
+    _COMPLEX[torch.bfloat16]: torch.complex64,
+}
+
+
 def _accumulation_dtype(dtype: torch.dtype) -> torch.dtype:
     """The dtype that values of ``dtype`` accumulate in: float32 for float16 and
-    bfloat16, complex64 for complex32, and ``dtype`` itself otherwise."""
-    if dtype == torch.complex32:
-        return torch.complex64
-    return torch.float32 if dtype in (torch.float16, torch.bfloat16) else dtype
+    bfloat16, complex64 for their complex dtypes, and ``dtype`` itself otherwise."""
+    return _ACCUMULATION.get(dtype, dtype)
+
+
+def _is_inexact(t: object) -> bool:
+    return isinstance(t, Tensor) and (t.is_floating_point() or t.is_complex())
+
+
+def _in_accumulation_dtype(fn: Callable) -> Callable:
+    """Run ``fn``, a function of a filter's coefficients, in the accumulation dtype.
+
+    When its floating-point and complex tensor arguments, alone or in lists and tuples, share a
+    half precision, float16 or bfloat16, real or complex, ``fn`` runs on them cast to their
+    accumulation dtypes, and its floating-point and complex results are cast back once: real
+    ones to that precision, complex ones to its complex dtype. Arguments of different
+    precisions or on different devices reach ``fn`` unchanged, so that its own checks report
+    them; real and complex ones of one half precision are cast, so that an error about them
+    names the accumulation dtypes.
+    """
+
+    def back(out, half: torch.dtype):
+        if isinstance(out, (list, tuple)):
+            return type(out)(back(t, half) for t in out)
+        if not _is_inexact(out):
+            return out
+        return out.to(_COMPLEX[half] if out.is_complex() else half)
+
+    def up(t):
+        if isinstance(t, (list, tuple)):
+            return type(t)(up(u) for u in t)
+        return t.to(_accumulation_dtype(t.dtype)) if _is_inexact(t) else t
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        leaves = [
+            u
+            for t in (*args, *kwargs.values())
+            for u in (t if isinstance(t, (list, tuple)) else (t,))
+        ]
+        inexact = [t for t in leaves if _is_inexact(t)]
+        precisions = {_PRECISION.get(t.dtype) for t in inexact}
+        one_device = len({t.device for t in inexact}) == 1
+        half = precisions.pop() if len(precisions) == 1 and one_device else None
+        if half not in (torch.float16, torch.bfloat16):
+            return fn(*args, **kwargs)
+        out = fn(*map(up, args), **{name: up(t) for name, t in kwargs.items()})
+        return back(out, half)
+
+    return wrapper
 
 
 def _check_shared(precision: bool = False, **tensors: Tensor | None) -> None:

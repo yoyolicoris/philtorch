@@ -36,3 +36,23 @@ def test_polymul_matches_numpy(shape_a, shape_b, dtype):
     b_full = b.expand(*batch, -1).reshape(-1, b.size(-1))
     for row, (x, y) in enumerate(zip(a_full.numpy(), b_full.numpy())):
         np.testing.assert_allclose(c.reshape(-1, c.size(-1))[row].numpy(), np.polymul(x, y))
+
+
+# long enough that accumulating in the input dtype would round at every step
+def test_polymul_half_precision():
+    torch.manual_seed(0)
+    a = torch.randn(64, 300).half()
+    b = torch.randn(64, 200).half()
+    c = polymul(a, b)
+    assert c.dtype == torch.float16
+    torch.testing.assert_close(c, polymul(a.float(), b.float()).half(), rtol=0, atol=0)
+
+
+def test_polydiv_half_precision():
+    torch.manual_seed(0)
+    u = torch.randn(64, 60).half()
+    v = (0.2 * torch.randn(64, 5)).half()
+    v[:, 0] = 1.0
+    for half, single in zip(polydiv(u, v), polydiv(u.float(), v.float())):
+        assert half.dtype == torch.float16
+        torch.testing.assert_close(half, single.half(), rtol=0, atol=0)

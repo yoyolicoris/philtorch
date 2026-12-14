@@ -35,6 +35,19 @@ def test_ssm_unrolling(unroll_factor):
     )
 
 
+def test_ssm_unrolling_in_half_precision_rounds_a_block_product_once():
+    # With no input, the state after a block is the product of its matrices applied
+    # to zi: float16 matrices multiply in float32 and round once.
+    torch.manual_seed(0)
+    block_size, batch_size = 3, 512
+    A = (torch.rand(batch_size, block_size + 1, 1, 1) * 0.5 + 0.7).half()
+    x = torch.zeros(batch_size, block_size + 1).half()
+    zi = torch.ones(batch_size, 1).half()
+    y, _ = state_space(A, x, zi=zi, unroll_factor=block_size)
+    expected = A.float()[:, :block_size].prod(1).half()
+    torch.testing.assert_close(y[:, block_size, 0], expected[:, 0, 0], rtol=0, atol=0)
+
+
 @pytest.mark.parametrize(
     ("x_B_shape", "A_shape", "C_shape", "zi_shape"),
     each_choice(

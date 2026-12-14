@@ -10,6 +10,7 @@ from philtorch.mat import (
     confluent_vandermonde,
     find_eigenvectors,
     matrices_cumdot,
+    matrix_power_accumulate,
     vandermonde,
 )
 
@@ -26,8 +27,24 @@ def test_matrices_cumdot(M: int):
     assert torch.allclose(matrices_cumdot(A), expected)
 
 
-# One pole, whose matrix is [[1]], and several; complex32 runs in complex64, as
-# torch.linalg.vander takes no complex32.
+@pytest.mark.parametrize("name", ["eigenvectors", "power", "cumdot"])
+def test_half_precision(name: str):
+    torch.manual_seed(0)
+    M = torch.randn(4, 3, 3)
+    A = (M + M.mT).half()  # symmetric, so real eigenvalues
+    eigenvalues = torch.linalg.eigvalsh(A.float()).half()
+    fn, args = {
+        "eigenvectors": (find_eigenvectors, (A, eigenvalues)),
+        "power": (lambda A: matrix_power_accumulate(A, 6), (A,)),
+        "cumdot": (matrices_cumdot, (A,)),
+    }[name]
+    out = fn(*args)
+    assert out.dtype == torch.float16
+    expected = fn(*(t.float() for t in args)).half()
+    torch.testing.assert_close(out, expected, rtol=0, atol=0)
+
+
+# One pole, whose matrix is [[1]], and several; complex32 runs in complex64.
 @pytest.mark.parametrize(
     "M, dtype", [(1, torch.complex128), (3, torch.complex128), (3, torch.complex32)]
 )
@@ -41,8 +58,7 @@ def test_vandermonde_batched(M: int, dtype: torch.dtype):
     torch.testing.assert_close(V.to(torch.complex128), expected, **tolerance)
 
 
-# bfloat16 and complex32 run in float32 and complex64, as CPU's cumprod takes
-# no complex32
+# bfloat16 and complex32 run in float32 and complex64
 @pytest.mark.parametrize(
     "dtype", [torch.float64, torch.complex128, torch.bfloat16, torch.complex32]
 )

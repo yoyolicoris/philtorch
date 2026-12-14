@@ -212,13 +212,11 @@ def test_zero_phase_filters_take_no_signals():
     assert filtfilt(*sos2tf(sos), x).shape == (0, 50)
 
 
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
-def test_sosfilt_zi_half_precision(dtype):
-    sos = torch.from_numpy(_BUTTER_SOS).to(dtype)
+def test_sosfilt_zi_half_precision():
+    sos = torch.from_numpy(_BUTTER_SOS).half()
     zi = sosfilt_zi(sos)
-    assert zi.dtype == dtype
-    eps = torch.finfo(dtype).eps
-    torch.testing.assert_close(zi.double(), sosfilt_zi(sos.double()), rtol=eps, atol=eps)
+    assert zi.dtype == torch.float16
+    torch.testing.assert_close(zi, sosfilt_zi(sos.float()).half(), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])

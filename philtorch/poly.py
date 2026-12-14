@@ -4,9 +4,10 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
-from .utils import _check_shared
+from .utils import _check_shared, _in_accumulation_dtype
 
 
+@_in_accumulation_dtype
 def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     r"""Divide polynomials, returning the quotient and the remainder.
 
@@ -72,6 +73,7 @@ def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     return torch.stack(q, dim=-1), r
 
 
+@_in_accumulation_dtype
 def polymul(a: Tensor, b: Tensor) -> Tensor:
     r"""Multiply polynomials, returning the coefficients of the product.
 

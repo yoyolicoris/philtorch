@@ -601,6 +601,13 @@ _LTI_FILTERING_CASES = [
         "backend='diag_ssm' takes floating-point or complex",
         id="lfilter-diag_ssm-integer",
     ),
+    pytest.param(
+        lambda: lti.lfilter(
+            *(t.bfloat16() for t in (_ones(2), _zeros(1), _ones(4))), backend="diag_ssm"
+        ),
+        "backend='diag_ssm' can't take bfloat16 inputs without the poles L",
+        id="lfilter-diag_ssm-bfloat16",
+    ),
     # sosfilt(sos, x, zi, batch_index): sos (K, 5), or (S, 5) with batch_index (S,);
     # x (B, N) or (N); zi (B, K, 2) for a 2-D x, (K, 2) for a 1-D one, (S, 2) with batch_index.
     pytest.param(
@@ -807,11 +814,6 @@ _LTI_FILTERING_CASES = [
         lambda: lti.sos2pfe(_ones(1, 5), rtype="median"),
         "rtype must be one of",
         id="sos2pfe-rtype",
-    ),
-    pytest.param(
-        lambda: lti.sos2pfe(_ones(1, 5).bfloat16()),
-        "sos can't be float16 or bfloat16",
-        id="sos2pfe-bfloat16",
     ),
     # pfefilt(r, p, g, x, zi, batch_index, multiplicity): flat arguments of one precision; a real g
     # takes a real x and real residues for real poles
@@ -1286,6 +1288,11 @@ _LTI_SSM_CASES = [
         lambda: lti.diag_state_space(_ones(1, 4), A=_eye(2), C=_ones(2), out_idx=0),
         "C and out_idx cannot be used together",
         id="diag-C-and-out_idx",
+    ),
+    pytest.param(
+        lambda: lti.diag_state_space(_ones(1, 4).bfloat16(), A=_eye(2).bfloat16()),
+        "A can't be bfloat16: PyTorch has no complex dtype of its precision",
+        id="diag-A-bfloat16",
     ),
     pytest.param(
         lambda: lti.diag_state_space(_ones(1, 4)),

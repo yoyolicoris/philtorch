@@ -668,19 +668,100 @@ def test_lattice_conversions_in_half_precision_are_single_precision_results_cast
     k = _random_k(M=M, dtype=dtype)
     v = torch.randn(M + 1, dtype=full).to(dtype)
     b, a = latc2tf(k, v)
-
-    def cast(result):
-        return tuple(t.to(dtype) for t in result) if isinstance(result, tuple) else result.to(dtype)
-
     kf, vf, bf, af = k.to(full), v.to(full), b.to(full), a.to(full)
     cases = [
-        (rc2poly(k), rc2poly(kf)),
-        (poly2rc(a), poly2rc(af)),
+        ((rc2poly(k),), (rc2poly(kf),)),
+        ((poly2rc(a),), (poly2rc(af),)),
         ((b, a), latc2tf(kf, vf)),
         (tf2latc(b, a), tf2latc(bf, af)),
     ]
     for half, single in cases:
-        torch.testing.assert_close(half, cast(single), atol=0, rtol=0)
+        _assert_single_precision_cast_back(half, single, dtype)
+
+
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.filterwarnings("ignore:BComplex32 support is experimental")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+def test_partial_fraction_conversions_in_half_precision_are_single_precision_results_cast_back(
+    dtype,
+):
+    torch.manual_seed(0)
+    full = torch.complex64 if dtype == torch.complex32 else torch.float32
+    out = dtype.to_complex()
+
+    def rand(*shape):
+        return torch.randn(shape, dtype=full).to(dtype)
+
+    b, a = rand(7), 0.3 * rand(4)
+    _assert_single_precision_cast_back(
+        residuez(b, a), residuez(b.to(full), a.to(full)), [out, out, dtype]
+    )
+
+    r, p, k = rand(4), 0.5 * rand(4), rand(3)
+    _assert_single_precision_cast_back(
+        invresz(r, p, k), invresz(r.to(full), p.to(full), k.to(full)), [out, out]
+    )
+
+    sos = rand(3, 5)
+    sos[:, 3:] *= 0.5
+    _assert_single_precision_cast_back(
+        sos2pfe(sos)[:3], sos2pfe(sos.to(full))[:3], [out, out, dtype]
+    )
+
+
+@pytest.mark.filterwarnings("ignore:BComplex32 support is experimental")
+@pytest.mark.skipif(
+    torch.bfloat16.to_complex() == torch.complex64,
+    reason="bfloat16's complex dtype is complex64 in this PyTorch",
+)
+def test_bfloat16_residues_and_poles_convert_back():
+    # bcomplex32 residues and poles take a bfloat16 direct term
+    b, a = torch.tensor([1.0, 0.5, 0.25]).bfloat16(), torch.tensor([-0.5, 0.06]).bfloat16()
+    b2, a2 = invresz(*residuez(b, a))
+    assert (b2.dtype, a2.dtype) == (torch.bcomplex32, torch.bcomplex32)
+
+
+def _half_and_single(shape):
+    """A random float16 tensor and the float32 tensor equal to it."""
+    half = torch.randn(shape).half()
+    return half, half.float()
+
+
+def _assert_single_precision_cast_back(half, single, dtypes):
+    """Assert that the results ``half`` have the dtypes ``dtypes`` (one dtype for all, or a
+    list) and are the single-precision results ``single`` rounded once."""
+    if not isinstance(dtypes, list):
+        dtypes = [dtypes] * len(single)
+    assert [t.dtype for t in half] == dtypes
+    for h, s in zip(half, single):
+        torch.testing.assert_close(h, s.to(h.dtype), atol=0, rtol=0)
+
+
+@pytest.mark.parametrize("convert", [sos2tf, sos2ss])
+def test_sos_conversions_in_half_precision_are_single_precision_results_cast_back(convert):
+    torch.manual_seed(0)
+    sos, sos_single = _half_and_single((7, 5))
+    _assert_single_precision_cast_back(convert(sos), convert(sos_single), torch.float16)
+
+
+def test_cascade_ss_in_half_precision_is_the_single_precision_result_cast_back():
+    torch.manual_seed(0)
+    K, M = 6, 3
+    shapes = ((M, M), (M,), (M,), ())
+    models = [[_half_and_single(shape) for shape in shapes] for _ in range(K)]
+    half = cascade_ss(*([m[i][0] for m in models] for i in range(4)))
+    single = cascade_ss(*([m[i][1] for m in models] for i in range(4)))
+    _assert_single_precision_cast_back(half, single, torch.float16)
+
+
+def test_unique_roots_in_half_precision_is_the_single_precision_result_cast_back():
+    torch.manual_seed(0)
+    p = torch.randn(3, 64).half()
+    _assert_single_precision_cast_back(
+        unique_roots(p, tol=0.3, rtype="avg"),
+        unique_roots(p.float(), tol=0.3, rtype="avg"),
+        [torch.float16, torch.int64, torch.int64],
+    )
 
 
 def test_lattice_conversions_of_an_empty_batch_are_outside_the_autograd_graph():

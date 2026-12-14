@@ -7,7 +7,7 @@ from scipy import signal
 from torch.utils import _pytree as pytree
 from torch.utils._python_dispatch import TorchDispatchMode
 
-from philtorch.lti import diag_state_space, state_space, state_space_recursion
+from philtorch.lti import diag_state_space, pfefilt, state_space, state_space_recursion
 from philtorch.lti.ssm import _ssm_B, _ssm_C_D
 from philtorch.mat import companion
 
@@ -707,6 +707,60 @@ def test_diag_state_space_one_output_in_bfloat16():
     # bfloat16 states, rounded at every step
     y_ref = _pfe_reference(torch.diag(L.float()), x.float(), None, C.float(), None, None, True)
     torch.testing.assert_close(y.float(), y_ref, rtol=3e-2, atol=3e-2)
+
+
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.parametrize("with_B", [False, True])
+def test_diag_state_space_one_output_in_float16_rounds_the_coefficients_once(with_B):
+    # eig, V^{-1} B, C V and their product run in float32 and complex64, and
+    # round once to complex32 for pfefilt, which runs on the float16 signal
+    torch.manual_seed(2)  # a signal on which rounding the coefficients twice changes y
+    given, _, _ = _pfe_model("A_real", batched=False)
+    A = given["A"].half()
+    x, C = torch.randn(_PFE_BATCH, _PFE_N).half(), torch.randn(_PFE_M).half()
+    B = torch.randn(_PFE_M).half() if with_B else None
+
+    y = diag_state_space(x, A=A, B=B, C=C)
+
+    L, V = torch.linalg.eig(A.float())
+    # without B, the model drives its first state
+    B = torch.eye(_PFE_M)[0] if B is None else B.float()
+    r = (C.to(L.dtype) @ V) * torch.linalg.solve(V, B.to(L.dtype))
+    # a real filter lists one pole of each conjugate pair, with real residues
+    # for the real poles
+    keep = L.imag >= 0
+    r, p = r[keep].to(torch.complex32), L[keep].to(torch.complex32)
+    r = torch.where(p.imag == 0, r.real.to(r.dtype), r)
+    y_ref = pfefilt(r, p, x.new_zeros(()), x)
+    torch.testing.assert_close(y, y_ref, rtol=0, atol=0)
+
+
+def test_diag_state_space_keeps_a_state_whose_input_gain_rounds_to_zero():
+    # V^{-1} B = 2^-26 is 0 in float16, while s0 = V^{-1} zi / V^{-1} B = 4 is
+    # finite: the pfefilt route would lose the state, which the modal path keeps
+    one = torch.ones(1, dtype=torch.float16)
+    zi = torch.full((1, 1), 2**-9, dtype=torch.float16)
+    _, zf = diag_state_space(
+        torch.zeros(1, 1, dtype=torch.float16),
+        L=one,
+        V=(2**15 * one).view(1, 1),
+        Vinv=(2**-15 * one).view(1, 1),
+        B=2**-11 * one,
+        C=one,
+        zi=zi,
+    )
+    torch.testing.assert_close(zf, zi, rtol=0, atol=0)
+
+
+def test_diag_state_space_modal_out_idx_in_float16():
+    # an integer unroll_factor keeps the modal path, whose row out_idx of V,
+    # computed in float32, is rounded to the signal's dtype
+    torch.manual_seed(0)
+    L = (torch.rand(3) * 0.8 - 0.4).half()
+    V = (torch.randn(3, 3) + 3 * torch.eye(3)).half()
+    x, B = torch.randn(2, 20).half(), torch.randn(3).half()
+    y = diag_state_space(x, L=L, V=V, B=B, out_idx=1, unroll_factor=1)
+    assert y.dtype == torch.float16
 
 
 @pytest.mark.parametrize("system", ["A_real", "LVinv_complex"])
