@@ -390,15 +390,18 @@ def latcfilt(
     backward signals :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`,
     which earlier steps computed with their own coefficients.
 
-    With ``normalised=True``, each stage is that of `A normalized digital
+    With ``normalised=True``, the lattice is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
     :math:`c_m[n] = \sqrt{1 - |k_m[n]|^2}`, which is NaN for
     :math:`|k_m[n]| > 1`:
 
     .. image:: /figures/lattice_normalised_lpv.svg
-        :alt: Stage m of the normalised lattice: the gain c_m[n] on both the
-            forward signal and the delayed backward signal, with the
-            branches -k_m[n] and conjugate k_m[n] between them.
+        :alt: The normalised lattice-ladder filter: each stage m has the gain
+            c_m[n] on its forward signal and on its delayed backward signal,
+            a branch conjugate k_m[n] from its input e_m[n] into the backward
+            signal, and a branch -k_m[n] from the delayed backward signal
+            into the forward signal; the taps v_m[n] sum the backward
+            signals.
 
     Its matrices at step :math:`n` are again those of
     :func:`philtorch.lti.latcfilt`. With constant coefficients, the normalised

@@ -667,14 +667,16 @@ def latcfilt(
 
     with :math:`v_m = 0` for :math:`m > M_b`.
 
-    With ``normalised=True``, each stage is that of `A normalized digital
+    With ``normalised=True``, the lattice is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
     :math:`c_m = \sqrt{1 - |k_m|^2}`, which is NaN for :math:`|k_m| > 1`:
 
     .. image:: /figures/lattice_normalised.svg
-        :alt: Stage m of the normalised lattice: the gain c_m on both the
-            forward signal and the delayed backward signal, with the
-            branches -k_m and conjugate k_m between them.
+        :alt: The normalised lattice-ladder filter: each stage m has the gain
+            c_m on its forward signal and on its delayed backward signal, a
+            branch conjugate k_m from its input e_m[n] into the backward
+            signal, and a branch -k_m from the delayed backward signal into
+            the forward signal; the taps v_m sum the backward signals.
 
     and the model is
 
