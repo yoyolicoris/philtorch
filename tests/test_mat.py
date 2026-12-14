@@ -10,6 +10,7 @@ from philtorch.mat import (
     confluent_vandermonde,
     find_eigenvectors,
     matrices_cumdot,
+    matrix_power_accumulate,
     vandermonde,
 )
 
@@ -24,6 +25,28 @@ def test_matrices_cumdot(M: int):
     expected = torch.stack(list(accumulate(A.unbind(-3), torch.matmul)), dim=-3)
 
     assert torch.allclose(matrices_cumdot(A), expected)
+
+
+# float16, bfloat16 and complex32 run in float32 and complex64: the result is that
+# of the accumulation dtype on the same rounded inputs, rounded once
+@pytest.mark.parametrize("name", ["eigenvectors", "power", "inverse_power", "cumdot"])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+def test_half_precision(name: str, dtype: torch.dtype):
+    torch.manual_seed(0)
+    acc = torch.complex64 if dtype.is_complex else torch.float32
+    M = torch.randn(4, 3, 3, dtype=acc)
+    A = (M + M.mH).to(dtype)  # Hermitian, so real eigenvalues
+    eigenvalues = torch.linalg.eigvalsh(A.to(acc)).to(dtype)
+    fn, args = {
+        "eigenvectors": (find_eigenvectors, (A, eigenvalues)),
+        "power": (lambda A: matrix_power_accumulate(A, 6), (A,)),
+        "inverse_power": (lambda A: matrix_power_accumulate(A, -3), (A,)),
+        "cumdot": (matrices_cumdot, (A,)),
+    }[name]
+    out = fn(*args)
+    assert out.dtype == dtype
+    expected = fn(*(t.to(acc) for t in args)).to(dtype)
+    torch.testing.assert_close(out, expected, rtol=0, atol=0)
 
 
 # One pole, whose matrix is [[1]], and several; complex32 runs in complex64, as

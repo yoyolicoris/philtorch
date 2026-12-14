@@ -13,8 +13,8 @@ from ..mat import companion, vandermonde
 from ..poly import polydiv
 from ..utils import (
     _abs_squared,
-    _accumulation_dtype,
     _check_shared,
+    _in_accumulation_dtype,
     _squeeze_first_result,
     chain_functions,
 )
@@ -104,6 +104,7 @@ def comb_filter(a: Tensor, delay: int, x: Tensor, zi: Tensor | None = None, **kw
     return y
 
 
+@_in_accumulation_dtype
 def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
     r"""Construct the initial state of :func:`lfilter` from a signal's past.
 
@@ -174,6 +175,7 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
     return zi
 
 
+@_in_accumulation_dtype
 def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Tensor:
     r"""Return the initial state of :func:`lfilter` for a steady step response.
 
@@ -244,9 +246,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             "a and b must have the same batch dimensions, or one of them none, "
             f"got a: {tuple(a.shape)}, b: {tuple(b.shape)}."
         )
-    # sums in half precision accumulate in single; dc promotes the rest
-    acc = _accumulation_dtype(a.dtype)
-    dc = 1 + a.sum(-1, keepdim=True, dtype=acc)  # A(1), the denominator at z = 1
+    dc = 1 + a.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
     if not transpose:
         # every state of the steady response to a constant input is the same,
         # one per coefficient of the longer of a and b without its first
@@ -257,7 +257,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         zi = dc.reciprocal().expand(shape)
     else:
         b, a = _ssm.pad_coefficients(b, a)
-        gain = b.sum(-1, keepdim=True, dtype=acc) / dc
+        gain = b.sum(-1, keepdim=True) / dc
         zi = (b[..., 1:] - gain * a).flip(-1).cumsum(-1).flip(-1)
     # a state with no entries is a fresh tensor, outside the autograd graph
     return a.new_empty(zi.shape) if zi.numel() == 0 else zi.to(a.dtype, copy=not transpose)
@@ -538,6 +538,7 @@ def _check_lattice_args(
     return F.pad(k, (0, M - k.size(-1)))
 
 
+@_in_accumulation_dtype
 def _lattice_model(
     k: Tensor, v: Tensor, normalised: bool = False
 ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
@@ -546,11 +547,8 @@ def _lattice_model(
     ``k`` is of shape (..., M) and ``v`` of shape (..., L) with L <= M + 1. The
     state is the backward signals of the stages 0, ..., M - 1 at the previous
     step. The rows of ``Aext`` and the entries of ``Bext`` give the backward
-    signals of the stages 0, ..., M at the current step. Half precision builds
-    the model in its accumulation dtype and returns it in its own.
+    signals of the stages 0, ..., M at the current step.
     """
-    dtype, acc = k.dtype, _accumulation_dtype(k.dtype)
-    k, v = k.to(acc), v.to(acc)
     M, L = k.size(-1), v.size(-1)
     r = F.pad(k.conj(), (1, 0), value=1)
     # -r_j k_l, negating k, which has fewer entries than the product
@@ -572,7 +570,7 @@ def _lattice_model(
     # vecdot conjugates its first argument, so conjugate v to cancel it
     D = torch.linalg.vecdot(v.conj(), Bext[..., :L])
     model = Aext[..., :M, :], Bext[..., :M], C, D
-    return tuple(t.to(dtype) for t in model)
+    return model
 
 
 def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tensor]:
@@ -1051,6 +1049,7 @@ def sosfilt(
     return y, zf[inverse].reshape(-1, 2)[place]
 
 
+@_in_accumulation_dtype
 def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
     r"""Return the initial states of :func:`sosfilt` for a steady step response.
 
@@ -1116,14 +1115,12 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
         padded = sos
     else:
         padded, _, place = _sections_by_row(sos, batch_index)
-    acc = _accumulation_dtype(sos.dtype)
-    padded = padded.to(acc)
     b, a = padded[..., :3], padded[..., 3:]
     gain = b.sum(-1) / (1 + a.sum(-1))
     # the gains of the sections before each one, the first having none
     before = torch.cumprod(F.pad(gain, (1, 0), value=1.0)[..., :-1], dim=-1)
     zi = lfilter_zi(a, b) * before.unsqueeze(-1)
-    return (zi if batch_index is None else zi.reshape(-1, 2)[place]).to(sos.dtype)
+    return zi if batch_index is None else zi.reshape(-1, 2)[place]
 
 
 def pfefilt(

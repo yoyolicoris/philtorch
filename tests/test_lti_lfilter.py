@@ -454,6 +454,19 @@ def test_lfiltic_matches_scipy(num_taps: int, y_len: int, x_len: int | None):
     assert np.allclose(zi.numpy(), signal.lfiltic(b, np.r_[1, _COMPLEX_POLES], y, x))
 
 
+# float16, bfloat16 and complex32 run in float32 and complex64: the result is that
+# of the accumulation dtype on the same rounded inputs, rounded once
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+def test_lfiltic_half_precision(dtype):
+    torch.manual_seed(0)
+    acc = torch.complex64 if dtype.is_complex else torch.float32
+    b, a, y, x = (torch.randn(3, n, dtype=acc).to(dtype) for n in (6, 4, 4, 5))
+    zi = lfiltic(b, a, y, x)
+    assert zi.dtype == dtype
+    expected = lfiltic(b.to(acc), a.to(acc), y.to(acc), x.to(acc)).to(dtype)
+    torch.testing.assert_close(zi, expected, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("form", ["df1", "tdf1"])
 def test_filtfilt_rejects_direct_form_one(form: str):
     with pytest.raises(ValueError, match="filtfilt needs form"):
