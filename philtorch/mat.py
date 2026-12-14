@@ -258,8 +258,7 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
     # n = M - 1 - i, and zero where n < e_k
     row = torch.arange(M - 1, -1, -1, device=p.device).unsqueeze(-1) - e.unsqueeze(-2)
     H = _confluent_vandermonde(p, e, M)
-    V = H.gather(-2, row.clamp(min=0).expand_as(H)) * (row >= 0)
-    return V
+    return H.gather(-2, row.clamp(min=0).expand_as(H)) * (row >= 0)
 
 
 def _confluent_vandermonde(p: Tensor, e: Tensor, rows: int) -> Tensor:

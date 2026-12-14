@@ -569,8 +569,7 @@ def _lattice_model(
     C = (v[..., None, :] @ Aext[..., :L, :]).squeeze(-2)
     # vecdot conjugates its first argument, so conjugate v to cancel it
     D = torch.linalg.vecdot(v.conj(), Bext[..., :L])
-    model = Aext[..., :M, :], Bext[..., :M], C, D
-    return model
+    return Aext[..., :M, :], Bext[..., :M], C, D
 
 
 def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tensor]:
