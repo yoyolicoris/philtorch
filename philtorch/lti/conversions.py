@@ -819,16 +819,16 @@ def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
 
     Args:
         b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
-            shape :math:`(M_b + 1)` or :math:`(B, M_b + 1)`, with any
-            :math:`M_b \ge 0`.
+            shape :math:`(M_b + 1)` or :math:`(\text{batch}, M_b + 1)`, with
+            any :math:`M_b \ge 0`.
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
-            the leading 1, of shape :math:`(M)` or :math:`(B, M)`. An
+            the leading 1, of shape :math:`(M)` or :math:`(\text{batch}, M)`. An
             unbatched one of :attr:`b` and :attr:`a` is shared by the batch.
 
     Returns:
         tuple of Tensor: the reflection coefficients :math:`k` and the ladder
         coefficients :math:`v`, of shapes :math:`(\max(M, M_b))` and
-        :math:`(M_b + 1)`, with a leading :math:`B` when :attr:`b` or
+        :math:`(M_b + 1)`, with a leading :math:`\text{batch}` when :attr:`b` or
         :attr:`a` is batched.
 
     Raises:
