@@ -565,7 +565,7 @@ def _lattice_model(
         # P[j, l] is the product of c_i for i = j + 1, ..., l
         upper = torch.ones(M + 1, M, dtype=torch.bool, device=k.device).triu()
         P = F.pad(c[..., None, :].where(upper, 1).cumprod(-1), (1, 0), value=1)
-        # c in kk's dtype: a real c scattered into a complex kk has no backward
+        # c in kk's dtype: scattering a real c into a complex kk fails in backward
         Aext = torch.triu(kk * P[..., :M]).diagonal_scatter(c.to(kk.dtype), -1, -2, -1)
         Bext = r * P[..., M]
     else:

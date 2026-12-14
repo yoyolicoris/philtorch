@@ -153,6 +153,19 @@ def test_pure_gain(unroll_factor):
     assert zf.shape == (B, 0)
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_latcfir_half_precision(dtype):
+    # computed in float32 and rounded once
+    B, N, M = 2, 40, 8
+    k = _reflection(B, M, dtype=dtype)
+    x = torch.randn(B, N).to(dtype)
+    zi = torch.randn(B, M).to(dtype)
+    y, zf = lti.latcfir(k, x, zi)
+    y32, zf32 = lti.latcfir(k.float(), x.float(), zi.float())
+    torch.testing.assert_close(y, y32.to(dtype), rtol=0, atol=0)
+    torch.testing.assert_close(zf, zf32.to(dtype), rtol=0, atol=0)
+
+
 def test_fir_without_stages():
     B, N = 2, 5
     x = torch.randn(B, N, dtype=F64)
