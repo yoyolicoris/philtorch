@@ -714,9 +714,7 @@ def latcfilt(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(\text{batch}, M)` or :math:`(M)`, of dtype float16,
-            bfloat16, float32, float64, complex32, complex64 or complex128.
-            :math:`M` may be 0.
+            :math:`(\text{batch}, M)` or :math:`(M)`. :math:`M` may be 0.
         v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
             :math:`(\text{batch}, M_b + 1)` or :math:`(M_b + 1)`, with any
             :math:`M_b \ge 0`.
@@ -802,9 +800,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(B, M)` or :math:`(M)`, of dtype float16, bfloat16,
-            float32, float64, complex32, complex64 or complex128. :math:`M`
-            may be 0.
+            :math:`(B, M)` or :math:`(M)`. :math:`M` may be 0.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M-1}[-1]`, of shape

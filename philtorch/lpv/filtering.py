@@ -410,10 +410,8 @@ def latcfilt(
     step :math:`n` reads were scaled with the coefficients of earlier steps.
 
     Args:
-        k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, of
-            dtype float16, bfloat16, float32, float64, complex32, complex64 or
-            complex128, with :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M`
-            may be 0.
+        k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with
+            :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M` may be 0.
         v (Tensor): ladder coefficients, of shape :math:`(B, N, M_b + 1)`,
             with any :math:`M_b \ge 0` and :math:`v_m[n]` at ``v[:, n, m]``.
         x (Tensor): input signals, of shape :math:`(B, N)`.
@@ -484,10 +482,8 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     With constant coefficients, this is :func:`philtorch.lti.latcfir`.
 
     Args:
-        k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, of
-            dtype float16, bfloat16, float32, float64, complex32, complex64 or
-            complex128, with :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M`
-            may be 0.
+        k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with
+            :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M` may be 0.
         x (Tensor): input signals, of shape :math:`(B, N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M-1}[-1]`, of shape
