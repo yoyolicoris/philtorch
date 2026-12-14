@@ -84,8 +84,9 @@ def _in_accumulation_dtype(fn: Callable) -> Callable:
     half precision, float16 or bfloat16, real or complex, ``fn`` runs on them cast to their
     accumulation dtypes, and its floating-point and complex results are cast back once: real
     ones to that precision, complex ones to its complex dtype. Arguments of different
-    precisions reach ``fn`` unchanged, so that its own checks report them; real and complex ones
-    of one half precision are cast, so that an error about them names the accumulation dtypes.
+    precisions or on different devices reach ``fn`` unchanged, so that its own checks report
+    them; real and complex ones of one half precision are cast, so that an error about them
+    names the accumulation dtypes.
     """
 
     def back(out, half: torch.dtype):
@@ -107,8 +108,10 @@ def _in_accumulation_dtype(fn: Callable) -> Callable:
             for t in (*args, *kwargs.values())
             for u in (t if isinstance(t, (list, tuple)) else (t,))
         ]
-        precisions = {_PRECISION.get(t.dtype) for t in leaves if _is_inexact(t)}
-        half = precisions.pop() if len(precisions) == 1 else None
+        inexact = [t for t in leaves if _is_inexact(t)]
+        precisions = {_PRECISION.get(t.dtype) for t in inexact}
+        one_device = len({t.device for t in inexact}) == 1
+        half = precisions.pop() if len(precisions) == 1 and one_device else None
         if half not in (torch.float16, torch.bfloat16):
             return fn(*args, **kwargs)
         out = fn(*map(up, args), **{name: up(t) for name, t in kwargs.items()})

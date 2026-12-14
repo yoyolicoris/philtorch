@@ -668,19 +668,15 @@ def test_lattice_conversions_in_half_precision_are_single_precision_results_cast
     k = _random_k(M=M, dtype=dtype)
     v = torch.randn(M + 1, dtype=full).to(dtype)
     b, a = latc2tf(k, v)
-
-    def cast(result):
-        return tuple(t.to(dtype) for t in result) if isinstance(result, tuple) else result.to(dtype)
-
     kf, vf, bf, af = k.to(full), v.to(full), b.to(full), a.to(full)
     cases = [
-        (rc2poly(k), rc2poly(kf)),
-        (poly2rc(a), poly2rc(af)),
+        ((rc2poly(k),), (rc2poly(kf),)),
+        ((poly2rc(a),), (poly2rc(af),)),
         ((b, a), latc2tf(kf, vf)),
         (tf2latc(b, a), tf2latc(bf, af)),
     ]
     for half, single in cases:
-        torch.testing.assert_close(half, cast(single), atol=0, rtol=0)
+        _assert_single_precision_cast_back(half, single, dtype)
 
 
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")

@@ -434,10 +434,10 @@ def lfilter(
             other than that of :attr:`x`, :attr:`b`, a non-empty :attr:`a` or
             :attr:`zi` has a dtype or device other than that of :attr:`x`,
             ``backend`` is ``"diag_ssm"`` and :attr:`x` is neither
-            floating-point nor complex, or is bfloat16 without the poles
-            ``L`` (PyTorch has no complex dtype of its precision to compute
-            them in), or :attr:`zi` has states for a pure gain (one
-            coefficient in :attr:`b` and an empty :attr:`a`).
+            floating-point nor complex, or, with a non-empty :attr:`a`, is
+            bfloat16 without the poles ``L`` (PyTorch has no complex dtype of
+            its precision to compute them in), or :attr:`zi` has states for a
+            pure gain (one coefficient in :attr:`b` and an empty :attr:`a`).
         TypeError: if a keyword argument is not one the backend takes, or
             ``unroll_factor`` is not an integer.
 

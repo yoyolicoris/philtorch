@@ -398,13 +398,13 @@ def diag_state_space(
             :attr:`A` is given with :attr:`L`, if :attr:`A` is bfloat16
             (PyTorch has no complex dtype of its precision to compute the
             eigenvalues in), if both :attr:`C` and :attr:`out_idx` are
-            given, if :attr:`A`, :attr:`B`,
-            :attr:`C`, :attr:`D` and :attr:`zi` don't have the dtype and
-            device of :attr:`x`, if :attr:`L`, :attr:`V` and :attr:`Vinv`
-            don't share a dtype and a device, or have neither the dtype of
-            :attr:`x` nor, with :attr:`V` or :attr:`Vinv`, its complex dtype, if
-            :attr:`D` gives a different number of outputs from :attr:`C`,
-            :attr:`out_idx` or the states, or if the shapes do not match.
+            given, if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D` and
+            :attr:`zi` don't have the dtype and device of :attr:`x`, if
+            :attr:`L`, :attr:`V` and :attr:`Vinv` don't share a dtype and a
+            device, or have neither the dtype of :attr:`x` nor, with
+            :attr:`V` or :attr:`Vinv`, its complex dtype, if :attr:`D` gives
+            a different number of outputs from :attr:`C`, :attr:`out_idx` or
+            the states, or if the shapes do not match.
 
     Example::
 

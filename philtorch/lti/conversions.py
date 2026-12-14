@@ -194,7 +194,6 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     return both[..., 0, :], both[..., 1, 1:]
 
 
-@_in_accumulation_dtype
 def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     r"""Convert second-order sections to one state-space model.
 
@@ -253,6 +252,7 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     return _sos2ss(sos)
 
 
+@_in_accumulation_dtype
 def _sos2ss(sos: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """The cascade of sections (..., K, 5) as one model: A (..., 2K, 2K), B and C
     (..., 2K), D (...), each section in transposed direct form II."""
@@ -949,8 +949,8 @@ def sos2pfe(
             plus 1. Default: ``None``, one cascade of all the sections.
 
     Returns:
-        tuple of Tensor: the residues :math:`r`, complex at :attr:`sos`'s
-        precision (complex64 for float32) and of shape :math:`(M)`, :math:`M`
+        tuple of Tensor: the residues :math:`r`, in ``sos.dtype.to_complex()``
+        (complex64 for float32) and of shape :math:`(M)`, :math:`M`
         being the number of terms of all the filters: at most two per section, a
         real :attr:`sos` listing one term for a conjugate pair; the poles
         :math:`p`, of the same dtype and of shape :math:`(U)`; the direct

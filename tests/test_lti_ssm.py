@@ -752,6 +752,17 @@ def test_diag_state_space_keeps_a_state_whose_input_gain_rounds_to_zero():
     torch.testing.assert_close(zf, zi, rtol=0, atol=0)
 
 
+def test_diag_state_space_modal_out_idx_in_float16():
+    # an integer unroll_factor keeps the modal path, whose row out_idx of V,
+    # computed in float32, is rounded to the signal's dtype
+    torch.manual_seed(0)
+    L = (torch.rand(3) * 0.8 - 0.4).half()
+    V = (torch.randn(3, 3) + 3 * torch.eye(3)).half()
+    x, B = torch.randn(2, 20).half(), torch.randn(3).half()
+    y = diag_state_space(x, L=L, V=V, B=B, out_idx=1, unroll_factor=1)
+    assert y.dtype == torch.float16
+
+
 @pytest.mark.parametrize("system", ["A_real", "LVinv_complex"])
 def test_diag_state_space_out_idx_off_the_route(system):
     # an integer unroll_factor keeps the modal path, which takes row out_idx of V
