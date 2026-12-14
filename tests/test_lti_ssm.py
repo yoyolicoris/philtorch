@@ -734,6 +734,23 @@ def test_diag_state_space_one_output_in_float16_rounds_the_coefficients_once(wit
     torch.testing.assert_close(y, y_ref, rtol=0, atol=0)
 
 
+def test_diag_state_space_keeps_a_state_whose_input_gain_rounds_to_zero():
+    # V^{-1} B = 2^-26 is 0 in float16, while s0 = V^{-1} zi / V^{-1} B = 4 is
+    # finite: the pfefilt route would lose the state, which the modal path keeps
+    one = torch.ones(1, dtype=torch.float16)
+    zi = torch.full((1, 1), 2**-9, dtype=torch.float16)
+    _, zf = diag_state_space(
+        torch.zeros(1, 1, dtype=torch.float16),
+        L=one,
+        V=(2**15 * one).view(1, 1),
+        Vinv=(2**-15 * one).view(1, 1),
+        B=2**-11 * one,
+        C=one,
+        zi=zi,
+    )
+    torch.testing.assert_close(zf, zi, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("system", ["A_real", "LVinv_complex"])
 def test_diag_state_space_out_idx_off_the_route(system):
     # an integer unroll_factor keeps the modal path, which takes row out_idx of V

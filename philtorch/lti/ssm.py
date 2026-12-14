@@ -395,7 +395,8 @@ def diag_state_space(
     Raises:
         ValueError: if neither :attr:`L` nor :attr:`A` is given, if
             :attr:`V` or :attr:`Vinv` is given without :attr:`L`, if
-            :attr:`A` is given with :attr:`L`, if both
+            :attr:`A` is given with :attr:`L`, if :attr:`A` is bfloat16,
+            which has no complex dtype for its eigenvalues, if both
             :attr:`C` and :attr:`out_idx` are given, if :attr:`A`, :attr:`B`,
             :attr:`C`, :attr:`D` and :attr:`zi` don't have the dtype and
             device of :attr:`x`, if :attr:`L`, :attr:`V` and :attr:`Vinv`
@@ -434,6 +435,8 @@ def diag_state_space(
         if V is not None or Vinv is not None:
             raise ValueError("V and Vinv need L")
         _check_A(A, x)
+        if A.dtype == torch.bfloat16:
+            raise ValueError("A can't be bfloat16, which has no complex dtype for its eigenvalues.")
         # torch.linalg.eig on CUDA overwrites a transposed input, such as A.mT, in place
         # (pytorch/pytorch#202629, seen in torch 2.13 to 2.15); .contiguous() copies a view.
         L, V = torch.linalg.eig(A.contiguous().to(_accumulation_dtype(A.dtype)))
@@ -542,13 +545,14 @@ def diag_state_space(
             B_hat = to_modal(B_hat.reshape(-1, M, 1)).squeeze(-1)
         if zi is not None:
             # The sections s = q / Bh of the modes q, from q[0] = V^{-1} zi. A
-            # mode that B can't reach, or barely (a subnormal Bh), has no
-            # section to carry its initial state: s0 isn't finite.
+            # mode that B can't reach, or barely (a subnormal Bh, or one that
+            # rounds to 0 in dtype), has no section to carry its initial state:
+            # s0 isn't finite, or Bh is 0.
             Bh = B_hat.broadcast_to(batch_size, M).flatten()
             q0 = _ssm.initial_state(x, zi, M)[0].to(acc)
             q0 = q0 if identity else to_modal(q0.unsqueeze(-1)).squeeze(-1)
             s0, Bh = (q0.flatten() / Bh).to(dtype), Bh.to(dtype)
-        if zi is None or bool(torch.isfinite(s0).all()):
+        if zi is None or bool((torch.isfinite(s0) & (Bh != 0)).all()):
             from .filtering import pfefilt  # it imports this module
 
             C_hat = unit(out_idx) if C is None else C.to(acc)

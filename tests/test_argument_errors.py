@@ -1283,6 +1283,11 @@ _LTI_SSM_CASES = [
         id="diag-C-and-out_idx",
     ),
     pytest.param(
+        lambda: lti.diag_state_space(_ones(1, 4).bfloat16(), A=_eye(2).bfloat16()),
+        "A can't be bfloat16",
+        id="diag-A-bfloat16",
+    ),
+    pytest.param(
         lambda: lti.diag_state_space(_ones(1, 4)),
         "Either L or A must be provided",
         id="diag-no-L-or-A",

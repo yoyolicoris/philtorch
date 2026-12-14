@@ -716,6 +716,18 @@ def test_partial_fraction_conversions_in_half_precision_are_single_precision_res
     torch.testing.assert_close(half[4], single[4])
 
 
+@pytest.mark.filterwarnings("ignore:BComplex32 support is experimental")
+@pytest.mark.skipif(
+    torch.bfloat16.to_complex() == torch.complex64,
+    reason="bfloat16's complex dtype is complex64 in this PyTorch",
+)
+def test_bfloat16_residues_and_poles_convert_back():
+    # bcomplex32 residues and poles take a bfloat16 direct term
+    b, a = torch.tensor([1.0, 0.5, 0.25]).bfloat16(), torch.tensor([-0.5, 0.06]).bfloat16()
+    b2, a2 = invresz(*residuez(b, a))
+    assert (b2.dtype, a2.dtype) == (torch.bcomplex32, torch.bcomplex32)
+
+
 def _half_and_single(dtype, shape):
     """A random tensor of the half dtype and the single-precision tensor equal to it."""
     full = torch.complex64 if dtype == torch.complex32 else torch.float32
