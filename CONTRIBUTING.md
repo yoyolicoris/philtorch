@@ -83,7 +83,7 @@ PyTorch's conventions fix a docstring's form. Its content follows these rules.
   - It doesn't state a limitation that no argument avoids.
   - It doesn't repeat Args, Returns, Raises, the main text, or a package convention.
   - A docstring has at most one `Note:` block.
-- **Say it once.** When functions share a point, state it on one of them and refer to it from the others: "as in :func:`sosfilt`". Examples of a shared point are an argument's layout or a precision caveat.
+- **Say it once.** When functions share a point, state it on one of them and refer to it from the others: "as in :func:`sosfilt`". Examples of a shared point are an argument's layout or a precision caveat. Within a docstring too: Args don't restate what Raises checks, such as the dtypes, a shared dtype and device, or matching batch sizes, and give what Raises can't, such as shapes, meaning and sharing. The main text states each point once.
 - **Every argument explained.** After any edit, including a trim, read the docstring as a first-time user would. Every argument should say what it does, every pronoun should have an antecedent, and every citation should have its target. Leave no sentence fragments.
 - **Consistent with neighbours.** Use the notation and structure of the docstrings of related functions. Check them before writing.
 
@@ -102,13 +102,16 @@ Filter equations follow Julius O. Smith's *Introduction to Digital Filters with 
 | `F(z)`, `f_i` | the FIR part of an expansion, and its coefficients |
 | `r_i`, `p_i`, `j_i` | residues, poles and powers of a partial fraction expansion, one entry per term, as in `residuez` |
 | `U`, `m_i`, `r_{ij}` | the number of poles of an expansion listed once each, their multiplicities, and the residue of pole `i` at power `j`, as in `pfefilt` |
-| `k_m`, `v_m`; `m` | the reflection and ladder coefficients of a lattice, and the index of its stages, `m = 0, ..., M`, as in `latc2tf` |
+| `k_m`, `v_m`; `m` | the reflection and ladder coefficients of a lattice, and the index of its stages: `k_1, ..., k_M` and `v_0, ..., v_{M_b}`, as in `latcfilt` |
 | `A_m(z)`, `\tilde{A}_m(z)` | the polynomial of stage `m` of a lattice and its backward polynomial `z^{-m} \overline{A_m(1 / \bar{z})}`, as in `rc2poly` |
+| `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of stage `m` of a lattice, as in `latcfilt` |
+| `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder, as in `latcfilt` |
+| `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of stage `m` of a normalised lattice, as in `latcfilt` |
 | `D` | a delay in samples |
-| `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`), which take or return a matrix `B`; `B` elsewhere |
+| `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`), which take, return or show a matrix `B`, and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function, as in `delay_state_space` |
 
-`k` is only an index, never a gain or a coefficient. The exceptions are the functions that mirror SciPy (`residuez`, `invresz`), which keep SciPy's `k` for the direct term, and the lattice conversions (`rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`), which keep MATLAB's `k` for the reflection coefficients. Where a function has two forms selected by an argument, such as `delayed_form`, show both equations rather than one parameterised equation. Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`. Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
+`k` is only an index, never a gain or a coefficient. The exceptions are the functions that mirror SciPy (`residuez`, `invresz`), which keep SciPy's `k` for the direct term, and the lattice functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`), which keep MATLAB's `k` for the reflection coefficients. Where a function has two forms selected by an argument, such as `delayed_form`, show both equations rather than one parameterised equation. Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`. Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
 
 ## Pull requests
 

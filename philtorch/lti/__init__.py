@@ -22,6 +22,8 @@ from .filtering import (
     comb_filter,
     filtfilt,
     fir,
+    latcfilt,
+    latcfir,
     lfilter,
     lfilter_zi,
     lfiltic,
@@ -36,6 +38,8 @@ from .ssm import diag_state_space, state_space, state_space_recursion
 
 __all__ = [
     "lfilter",
+    "latcfilt",
+    "latcfir",
     "lfilter_zi",
     "pfefilt",
     "sosfilt",

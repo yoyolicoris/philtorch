@@ -8,7 +8,14 @@ from torch import Tensor
 
 from .. import _ssm
 from .._torchlpc import lpc
-from ..lti.filtering import _SSM_KWARGS, _check_kwargs, _check_unroll_factor
+from ..lti.filtering import (
+    _SSM_KWARGS,
+    _check_kwargs,
+    _check_lattice_args,
+    _check_unroll_factor,
+    _fir_lattice,
+    _lattice_model,
+)
 from ..mat import companion
 from ..utils import _check_shared, _squeeze_first_result, chain_functions
 from .ssm import state_space, state_space_recursion
@@ -348,6 +355,164 @@ def lfilter(
             )
 
     return _squeeze_first_result(y, squeeze_first)
+
+
+def latcfilt(
+    k: Tensor,
+    v: Tensor,
+    x: Tensor,
+    zi: Tensor | None = None,
+    normalised: bool = False,
+    unroll_factor: int | None = None,
+) -> Tensor | tuple[Tensor, Tensor]:
+    r"""Filter signals with time-varying lattice-ladder filters.
+
+    The :math:`M` stages of the lattice, with the reflection coefficients
+    :math:`k_1[n], \dots, k_M[n]`, carry the forward signals :math:`e_m[n]`,
+    from :math:`e_M[n] = x[n]` to :math:`e_0[n]`, and the backward signals
+    :math:`\tilde{e}_m[n]`, and its ladder sums the backward signals with the
+    coefficients :math:`v_0[n], \dots, v_{M_b}[n]`, where
+    :math:`\bar{k}_m[n]` is the complex conjugate of :math:`k_m[n]`:
+
+    .. image:: /figures/lattice_ladder_lpv.svg
+        :alt: The lattice-ladder filter: stages M to 1 carry x[n] to e_0[n],
+            each with a branch -k_m[n] into the forward signal and a branch
+            conjugate k_m[n] into the backward signal, and the taps v_m[n] sum
+            the backward signals into y[n].
+
+    The figure shows :math:`M_b = M`; otherwise the lattice has
+    :math:`M' = \max(M, M_b)` stages, as :func:`philtorch.lti.latcfilt`
+    explains. The structure is that of `Digital lattice and ladder filter
+    synthesis`_ (Gray and Markel, 1973). It runs as the state-space model of
+    :func:`state_space`, as in `State-space structures of ladder canonical
+    forms`_ (Morf and Lee, 1980). Its matrices at step :math:`n` are those of
+    :func:`philtorch.lti.latcfilt`, with :math:`k_m[n]` and :math:`v_m[n]`
+    in place of :math:`k_m` and :math:`v_m`. They act on the state, the
+    backward signals :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`,
+    which earlier steps computed with their own coefficients.
+
+    With ``normalised=True``, the lattice is that of `A normalized digital
+    filter structure`_ (Gray and Markel, 1975), with
+    :math:`c_m[n] = \sqrt{1 - |k_m[n]|^2}`, which is NaN for
+    :math:`|k_m[n]| > 1`:
+
+    .. image:: /figures/lattice_normalised_lpv.svg
+        :alt: The normalised lattice-ladder filter: each stage m has the gain
+            c_m[n] on its forward signal and on its delayed backward signal,
+            a branch conjugate k_m[n] from its input e_m[n] into the backward
+            signal, and a branch -k_m[n] from the delayed backward signal
+            into the forward signal; the taps v_m[n] sum the backward
+            signals.
+
+    With constant coefficients, the normalised lattice equals the plain one
+    with rescaled ladder coefficients; with time-varying :attr:`k` the two
+    differ, since the state was scaled at earlier steps.
+
+    Args:
+        k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with
+            :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M` may be 0.
+        v (Tensor): ladder coefficients, of shape :math:`(B, N, M_b + 1)`,
+            with any :math:`M_b \ge 0` and :math:`v_m[n]` at ``v[:, n, m]``.
+        x (Tensor): input signals, of shape :math:`(B, N)`.
+        zi (Tensor, optional): initial state: the backward signals
+            :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M'-1}[-1]` (of the
+            normalised lattice with ``normalised=True``), of shape
+            :math:`(B, M')`. Default: ``None``, all zero.
+        normalised (bool, optional): run the normalised lattice.
+            Default: ``False``.
+        unroll_factor (int, optional): see :func:`state_space`.
+            Default: ``None``.
+
+    Returns:
+        Tensor or tuple of Tensor: the filtered signals, of shape
+        :math:`(B, N)`, and with :attr:`zi`, the final state
+        :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of shape
+        :math:`(B, M')`, empty when :math:`M' = 0`, where the filter is a
+        gain.
+
+    Raises:
+        ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
+            floating-point or complex, or doesn't share a dtype and a device
+            with the others, has the wrong number of dimensions, the batch
+            sizes of :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` or the
+            numbers of steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
+            :attr:`v` has no coefficient, :attr:`zi` has a number of states
+            other than :math:`M'`, or ``unroll_factor`` is below 1.
+        TypeError: if ``unroll_factor`` is not an integer.
+
+    Example::
+
+        >>> from philtorch.lpv import latcfilt
+        >>> # the all-pole lattice 1 / (1 + k[n] z^-1), with k[n] from 0 to 0.9
+        >>> k = torch.tensor([[[0.0], [0.3], [0.6], [0.9]]])
+        >>> v = torch.ones(1, 4, 1)
+        >>> latcfilt(k, v, torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
+        tensor([[ 1.0000, -0.3000,  0.1800, -0.1620]])
+
+    .. _Digital lattice and ladder filter synthesis:
+        https://doi.org/10.1109/TAU.1973.1162522
+    .. _A normalized digital filter structure:
+        https://doi.org/10.1109/TASSP.1975.1162680
+    .. _State-space structures of ladder canonical forms:
+        https://doi.org/10.1109/CDC.1980.271997
+    """
+    k = _check_lattice_args(True, k, x, v, zi)
+    A, B, C, D = _lattice_model(k, v, normalised)
+    return state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
+
+
+def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Tensor, Tensor]:
+    r"""Filter signals with time-varying FIR lattice filters.
+
+    The :math:`M` stages of the lattice, with the reflection coefficients
+    :math:`k_1[n], \dots, k_M[n]`, carry the forward signals :math:`e_m[n]`
+    and the backward signals :math:`\tilde{e}_m[n]` from :math:`x[n]` to
+    :math:`y[n] = e_M[n]`, where :math:`\bar{k}_m[n]` is the complex conjugate
+    of :math:`k_m[n]`:
+
+    .. image:: /figures/lattice_fir_lpv.svg
+        :alt: The FIR lattice: x[n] feeds both the forward and the backward
+            signal of stage 1, and each stage m adds k_m[n] times the delayed
+            backward signal to the forward signal, and conjugate k_m[n] times
+            the forward signal to the delayed backward signal.
+
+    The coefficients of step :math:`n` are used at step :math:`n`, on the
+    backward signals that earlier steps computed with their own coefficients.
+    With constant coefficients, this is :func:`philtorch.lti.latcfir`.
+
+    Args:
+        k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with
+            :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M` may be 0.
+        x (Tensor): input signals, of shape :math:`(B, N)`.
+        zi (Tensor, optional): initial state: the backward signals
+            :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M-1}[-1]`, of shape
+            :math:`(B, M)`. Default: ``None``, all zero.
+
+    Returns:
+        Tensor or tuple of Tensor: the filtered signals, of shape
+        :math:`(B, N)`, and with :attr:`zi`, the final state
+        :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of shape
+        :math:`(B, M)`, empty when :math:`M = 0`.
+
+    Raises:
+        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
+            floating-point or complex, or doesn't share a dtype and a device
+            with the others, has the wrong number of dimensions, the batch
+            sizes of :attr:`k`, :attr:`x` and :attr:`zi` or the numbers of
+            steps of :attr:`k` and :attr:`x` differ, or :attr:`zi` has a
+            number of states other than :math:`M`.
+
+    Example::
+
+        >>> from philtorch.lpv import latcfir
+        >>> # the FIR lattice 1 + k[n] z^-1, with k[n] from 0 to 0.9
+        >>> k = torch.tensor([[[0.0], [0.3], [0.6], [0.9]]])
+        >>> latcfir(k, torch.ones(1, 4))
+        tensor([[1.0000, 1.3000, 1.6000, 1.9000]])
+    """
+    _check_lattice_args(True, k, x, zi=zi)
+    y, zf = _fir_lattice(k, x, zi)
+    return y if zi is None else (y, zf)
 
 
 def _torchlpc_lfilter(

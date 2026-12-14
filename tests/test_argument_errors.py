@@ -234,6 +234,17 @@ _LPV_FILTERING_CASES = [
         "b, a and x must share a dtype and a device",
         id="lfilter-b-dtype",
     ),
+    # latcfilt(k, v, x, zi), latcfir(k, x, zi): k and v 3D, x and zi 2D, one number of steps
+    pytest.param(
+        lambda: lpv.latcfir(_ones(2, 5), _ones(2, 5)),
+        "k must be 3D",
+        id="latcfir-k-2d",
+    ),
+    pytest.param(
+        lambda: lpv.latcfilt(_ones(2, 5, 2), _ones(2, 4, 3), _ones(2, 5)),
+        "k, v and x must have the same number of steps, got k: 5, v: 4, x: 5",
+        id="latcfilt-steps",
+    ),
 ]
 
 
@@ -1014,7 +1025,7 @@ _LTI_FILTERING_CASES = [
         "k must be floating-point or complex",
         id="rc2poly-k-integer",
     ),
-    # latc2tf(k, v): k and v of one dtype and device, v of M + 1 coefficients
+    # latc2tf(k, v): k and v of one dtype and device, v with a coefficient
     pytest.param(
         lambda: lti.latc2tf(_ones(3), _ones(4).float()),
         "k and v must share a dtype and a device",
@@ -1026,40 +1037,64 @@ _LTI_FILTERING_CASES = [
         id="latc2tf-batch-mismatch",
     ),
     pytest.param(
-        lambda: lti.latc2tf(_ones(3), _ones(3)),
-        "coefficients for M = 3, got 3",
-        id="latc2tf-v-length",
+        lambda: lti.latc2tf(_ones(3), _ones(0)),
+        "v must have at least one coefficient",
+        id="latc2tf-v-empty",
     ),
-    pytest.param(
-        lambda: lti.latc2tf(_ones(3), 2),
-        "v must be None, 1 or a Tensor",
-        id="latc2tf-v-not-structure",
-    ),
-    # tf2latc(b, a): b a Tensor or 1, a a Tensor or None, of one dtype and device
+    # tf2latc(b, a): b and a of one dtype and device, b with a coefficient
     pytest.param(
         lambda: lti.tf2latc(_ones(4), _ones(3).float()),
         "b and a must share a dtype and a device",
         id="tf2latc-a-dtype",
     ),
     pytest.param(
-        lambda: lti.tf2latc(2, _ones(3)),
-        "b must be a Tensor, or 1 with a",
-        id="tf2latc-b-not-structure",
-    ),
-    pytest.param(
-        lambda: lti.tf2latc(1),
-        "b must be a Tensor, or 1 with a",
-        id="tf2latc-one-without-a",
-    ),
-    pytest.param(
-        lambda: lti.tf2latc(_ones(0)),
+        lambda: lti.tf2latc(_ones(0), _ones(3)),
         "b must have at least one coefficient",
-        id="tf2latc-fir-empty",
+        id="tf2latc-b-empty",
+    ),
+    # latcfilt(k, v, x, zi), latcfir(k, x, zi): floating-point or complex tensors of one
+    # dtype and device
+    pytest.param(
+        lambda: lti.latcfir(torch.tensor([1, 2]), _ones(5)),
+        "k must be floating-point or complex",
+        id="latcfir-k-integer",
     ),
     pytest.param(
-        lambda: lti.tf2latc(_ones(5), _ones(3)),
-        "b must have at most M .* coefficients, got 5",
-        id="tf2latc-b-too-long",
+        lambda: lti.latcfir(_ones(3).float(), _ones(5)),
+        "k and x must share a dtype and a device",
+        id="latcfir-k-dtype",
+    ),
+    pytest.param(
+        lambda: lti.latcfilt(_ones(3), _ones(4).float(), _ones(5)),
+        "k, v and x must share a dtype and a device",
+        id="latcfilt-v-dtype",
+    ),
+    pytest.param(
+        lambda: lti.latcfir(_ones(3), _ones(5), zi=_ones(3).float()),
+        "k, x and zi must share a dtype and a device",
+        id="latcfir-zi-dtype",
+    ),
+    # latcfilt(k, v, x, zi), latcfir(k, x, zi): 1D or 2D tensors, a batched one of the batch
+    # size of x, v with a coefficient, zi with the lattice's states
+    pytest.param(
+        lambda: lti.latcfir(_ones(1, 2, 3), _ones(5)),
+        "k must be 1D or 2D",
+        id="latcfir-k-3d",
+    ),
+    pytest.param(
+        lambda: lti.latcfir(_ones(3, 2), _ones(2, 5)),
+        "Batch size of k must match batch size of x",
+        id="latcfir-k-batch",
+    ),
+    pytest.param(
+        lambda: lti.latcfilt(_ones(3), _ones(0), _ones(5)),
+        "v must have at least one coefficient",
+        id="latcfilt-v-empty",
+    ),
+    pytest.param(
+        lambda: lti.latcfilt(_ones(3), _ones(2), _ones(5), zi=_ones(2)),
+        "zi must have 3 states, got 2",
+        id="latcfilt-zi-states",
     ),
     # unique_roots(p, tol, rtype): p 1D or 2D
     pytest.param(
