@@ -367,49 +367,41 @@ def latcfilt(
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with time-varying lattice-ladder filters.
 
-    The lattice has :math:`M` stages with the reflection coefficients
-    :math:`k_1[n], \dots, k_M[n]`, and its ladder sums the backward signals of
-    the stages with the coefficients :math:`v_0[n], \dots, v_{M_b}[n]`. For
-    :math:`m = M, \dots, 1`, each sample runs
+    The :math:`M` stages of the lattice, with the reflection coefficients
+    :math:`k_1[n], \dots, k_M[n]`, carry the forward signals :math:`e_m[n]`
+    and the backward signals :math:`\tilde{e}_m[n]`, and its ladder sums the
+    backward signals with the coefficients :math:`v_0[n], \dots, v_{M_b}[n]`,
+    where :math:`\bar{k}_m[n]` is the complex conjugate of :math:`k_m[n]`:
 
-    .. math::
-        e_M[n] &= x[n], \\
-        e_{m-1}[n] &= e_m[n] - k_m[n] \tilde{e}_{m-1}[n - 1], \\
-        \tilde{e}_m[n] &= \bar{k}_m[n] e_{m-1}[n] + \tilde{e}_{m-1}[n - 1],
+    .. image:: /figures/lattice_ladder.svg
+        :alt: The lattice-ladder filter: stages M to 1 carry x[n] to e_0[n],
+            each with a branch k_m into the forward signal and a branch
+            conjugate k_m into the backward signal, and the taps v_m sum the
+            backward signals into y[n].
 
-    with :math:`\tilde{e}_0[n] = e_0[n]` and
-
-    .. math::
-        y[n] = \sum_{m=0}^{M_b} v_m[n] \tilde{e}_m[n],
-
-    where :math:`e_m` and :math:`\tilde{e}_m` are the forward and backward
-    signals of stage :math:`m`, and :math:`\bar{k}_m[n]` is the complex
-    conjugate of :math:`k_m[n]`. With :math:`M_b > M`, :math:`k` gets
-    :math:`M_b - M` more stages with zero reflection coefficients, each a
+    The figure shows :math:`M_b = M`, and the coefficients without their step
+    :math:`n`. With :math:`M_b < M`, the ladder sums the first
+    :math:`M_b + 1` backward signals only. With :math:`M_b > M`, :math:`k`
+    gets :math:`M_b - M` more stages with zero reflection coefficients, each a
     delay of one sample, so the lattice has :math:`M' = \max(M, M_b)` stages.
-    The coefficients of step :math:`n` are used at step :math:`n`, on the
-    backward signals that earlier steps computed with their own coefficients.
-    With constant coefficients, this is :func:`philtorch.lti.latcfilt`, which
-    describes the structure.
+    The structure is that of `Digital
+    lattice and ladder filter synthesis`_ (Gray and Markel, 1973), run as its
+    state-space model, as in `State-space structures of ladder canonical
+    forms`_ (Morf and Lee, 1980), with :func:`state_space`. The model is that
+    of :func:`philtorch.lti.latcfilt`, with the coefficients of step :math:`n`
+    at step :math:`n`: they act on the state :math:`\mathbf{h}[n]`, the
+    backward signals :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`,
+    which earlier steps computed with their own coefficients.
 
-    With ``normalised=True``, the stages are those of `A normalized digital
-    filter structure`_ (Gray and Markel, 1975), with
-    :math:`c_m[n] = \sqrt{1 - |k_m[n]|^2}`, and need :math:`|k_m[n]| < 1`:
-
-    .. math::
-        e_{m-1}[n] &= c_m[n] e_m[n] - k_m[n] \tilde{e}_{m-1}[n - 1], \\
-        \tilde{e}_m[n] &= \bar{k}_m[n] e_m[n] + c_m[n] \tilde{e}_{m-1}[n - 1].
-
-    With constant coefficients, the normalised lattice equals the plain one
-    with rescaled ladder coefficients, as :func:`philtorch.lti.latcfilt`
-    says. With time-varying :attr:`k` the two differ, since the backward
-    signals :math:`\tilde{e}_{m-1}[n - 1]` that step :math:`n` reads were
-    scaled with the coefficients of earlier steps.
-
-    The lattice-ladder structure is that of `Digital lattice and ladder filter
-    synthesis`_ (Gray and Markel, 1973), run as its state-space model, as in
-    `State-space structures of ladder canonical forms`_ (Morf and Lee, 1980),
-    with :func:`state_space`.
+    With ``normalised=True``, each stage is that of `A normalized digital
+    filter structure`_ (Gray and Markel, 1975), drawn in
+    :func:`philtorch.lti.latcfilt`, with
+    :math:`c_m[n] = \sqrt{1 - |k_m[n]|^2}`, which is NaN for
+    :math:`|k_m[n]| > 1`. With constant coefficients, the
+    normalised lattice equals the plain one with rescaled ladder
+    coefficients. With time-varying :attr:`k` the two differ, since the
+    backward signals :math:`\tilde{e}_{m-1}[n - 1]` that step :math:`n` reads
+    were scaled with the coefficients of earlier steps.
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, of
@@ -469,21 +461,22 @@ def latcfilt(
 def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with time-varying FIR lattice filters.
 
-    The lattice has :math:`M` stages with the reflection coefficients
-    :math:`k_1[n], \dots, k_M[n]`. For :math:`m = 1, \dots, M`, each sample
-    runs
+    The :math:`M` stages of the lattice, with the reflection coefficients
+    :math:`k_1[n], \dots, k_M[n]`, carry the forward signals :math:`e_m[n]`
+    and the backward signals :math:`\tilde{e}_m[n]` from :math:`x[n]` to
+    :math:`y[n] = e_M[n]`, where :math:`\bar{k}_m[n]` is the complex conjugate
+    of :math:`k_m[n]`:
 
-    .. math::
-        e_m[n] &= e_{m-1}[n] + k_m[n] \tilde{e}_{m-1}[n - 1], \\
-        \tilde{e}_m[n] &= \bar{k}_m[n] e_{m-1}[n] + \tilde{e}_{m-1}[n - 1],
+    .. image:: /figures/lattice_fir.svg
+        :alt: The FIR lattice: x[n] feeds both the forward and the backward
+            signal of stage 1, and each stage m adds k_m times the delayed
+            backward signal to the forward signal, and conjugate k_m times
+            the forward signal to the delayed backward signal.
 
-    with :math:`e_0[n] = \tilde{e}_0[n] = x[n]`, where :math:`e_m` and
-    :math:`\tilde{e}_m` are the forward and backward signals of stage
-    :math:`m`, :math:`\bar{k}_m[n]` is the complex conjugate of
-    :math:`k_m[n]`, and :math:`y[n] = e_M[n]`. The coefficients of step
-    :math:`n` are used at step :math:`n`, on the backward signals that earlier
-    steps computed with their own coefficients. With constant coefficients,
-    this is :func:`philtorch.lti.latcfir`, which describes the structure.
+    The figure shows the coefficients without their step :math:`n`. The
+    coefficients of step :math:`n` are used at step :math:`n`, on the
+    backward signals that earlier steps computed with their own coefficients.
+    With constant coefficients, this is :func:`philtorch.lti.latcfir`.
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, of
@@ -499,7 +492,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         Tensor or tuple of Tensor: the filtered signals, of shape
         :math:`(B, N)`, and with :attr:`zi`, the final state
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of shape
-        :math:`(B, M)`.
+        :math:`(B, M)`, empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not of dtype

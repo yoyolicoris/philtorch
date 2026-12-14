@@ -738,10 +738,10 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
 
     The reflection coefficients set the denominator, the recursive part, as
     the coefficients :math:`a` of :func:`~philtorch.lti.lfilter` do, and the
-    ladder coefficients set the numerator, as its :math:`b` do. With :math:`M_b > M`, :attr:`k` is
-    extended with zeros to :math:`M_b` stages, each a pure delay, and the
-    denominator remains :math:`A_M(z)`. The all-pole lattice with gain
-    :math:`g` is :math:`v = (g)`.
+    ladder coefficients set the numerator, as its :math:`b` do. With
+    :math:`M_b > M`, :attr:`k` is extended with zeros to :math:`M_b` stages,
+    each a pure delay, and the denominator remains :math:`A_M(z)`. The
+    all-pole lattice with gain :math:`g` is :math:`v = (g)`.
 
     The structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973). :func:`tf2latc` is the inverse.

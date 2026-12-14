@@ -607,53 +607,94 @@ def latcfilt(
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with lattice-ladder filters.
 
-    The lattice has :math:`M` stages with the reflection coefficients
-    :math:`k_1, \dots, k_M`, and its ladder sums the backward signals of the
-    stages with the coefficients :math:`v_0, \dots, v_{M_b}`. For
-    :math:`m = M, \dots, 1`, each sample runs
+    The :math:`M` stages of the lattice, with the reflection coefficients
+    :math:`k_1, \dots, k_M`, carry the forward signals :math:`e_m[n]` and the
+    backward signals :math:`\tilde{e}_m[n]`, and its ladder sums the backward
+    signals with the coefficients :math:`v_0, \dots, v_{M_b}`, where
+    :math:`\bar{k}_m` is the complex conjugate of :math:`k_m`:
 
-    .. math::
-        e_M[n] &= x[n], \\
-        e_{m-1}[n] &= e_m[n] - k_m \tilde{e}_{m-1}[n - 1], \\
-        \tilde{e}_m[n] &= \bar{k}_m e_{m-1}[n] + \tilde{e}_{m-1}[n - 1],
+    .. image:: /figures/lattice_ladder.svg
+        :alt: The lattice-ladder filter: stages M to 1 carry x[n] to e_0[n],
+            each with a branch k_m into the forward signal and a branch
+            conjugate k_m into the backward signal, and the taps v_m sum the
+            backward signals into y[n].
 
-    with :math:`\tilde{e}_0[n] = e_0[n]` and
-
-    .. math::
-        y[n] = \sum_{m=0}^{M_b} v_m \tilde{e}_m[n],
-
-    where :math:`e_m` and :math:`\tilde{e}_m` are the forward and backward
-    signals of stage :math:`m`, and :math:`\bar{k}_m` is the complex conjugate
-    of :math:`k_m`. With :math:`M_b > M`, :math:`k` gets :math:`M_b - M`
-    more stages with zero reflection coefficients, each a delay of one sample,
-    so the lattice has :math:`M' = \max(M, M_b)` stages.
-
-    The transfer function is
+    The figure shows :math:`M_b = M`. With :math:`M_b < M`, the ladder sums
+    the first :math:`M_b + 1` backward signals only. With :math:`M_b > M`,
+    :math:`k` gets :math:`M_b - M` more stages with zero reflection
+    coefficients, each a delay of one sample, so the lattice has
+    :math:`M' = \max(M, M_b)` stages. The structure is that of `Digital
+    lattice and ladder filter synthesis`_ (Gray and Markel, 1973), and its
+    transfer function is
 
     .. math::
         H(z) = \frac{\sum_{m=0}^{M_b} v_m \tilde{A}_m(z)}{A_M(z)},
 
     with the polynomials :math:`A_m(z)` and :math:`\tilde{A}_m(z)` of
     :func:`~philtorch.lti.rc2poly`; :func:`~philtorch.lti.latc2tf` gives its
-    coefficients, to filter with :func:`lfilter`. The all-pole lattice with
-    gain :math:`g` has :math:`v = (g)`, and :math:`H(z) = g / A_M(z)`. The
-    lattice-ladder structure is that of `Digital lattice and ladder filter
-    synthesis`_ (Gray and Markel, 1973). The filter runs as its state-space
-    model, as in `State-space structures of ladder canonical forms`_ (Morf and
-    Lee, 1980), with :func:`state_space`, whose state is the backward signals
-    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`.
+    coefficients, to filter with :func:`lfilter`. With :math:`|k_m| < 1`, the
+    zeros of :math:`A_M(z)` lie inside the unit circle and the filter is
+    stable. The all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
+    :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`.
 
-    With ``normalised=True``, the stages are those of `A normalized digital
-    filter structure`_ (Gray and Markel, 1975), with
-    :math:`c_m = \sqrt{1 - |k_m|^2}`, and need :math:`|k_m| < 1`:
+    The filter runs as its state-space model, as in `State-space structures of
+    ladder canonical forms`_ (Morf and Lee, 1980), with :func:`state_space`.
+    Its state :math:`\mathbf{h}[n]` is the backward signals
+    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`, which give
+    those of step :math:`n` as
 
     .. math::
-        e_{m-1}[n] &= c_m e_m[n] - k_m \tilde{e}_{m-1}[n - 1], \\
-        \tilde{e}_m[n] &= \bar{k}_m e_m[n] + c_m \tilde{e}_{m-1}[n - 1].
+        \begin{bmatrix}
+            \tilde{e}_0[n] \\ \tilde{e}_1[n] \\ \tilde{e}_2[n] \\ \vdots \\
+            \tilde{e}_{M'}[n]
+        \end{bmatrix} = \begin{bmatrix}
+            -k_1 & -k_2 & -k_3 & \cdots & -k_{M'} \\
+            1 - |k_1|^2 & -\bar{k}_1 k_2 & -\bar{k}_1 k_3 & \cdots &
+                -\bar{k}_1 k_{M'} \\
+            0 & 1 - |k_2|^2 & -\bar{k}_2 k_3 & \cdots & -\bar{k}_2 k_{M'} \\
+            \vdots & & \ddots & \ddots & \vdots \\
+            0 & \cdots & & 0 & 1 - |k_{M'}|^2
+        \end{bmatrix} \mathbf{h}[n] + \begin{bmatrix}
+            1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'}
+        \end{bmatrix} x[n],
 
-    Its output is that of the lattice above with the ladder coefficients
-    :math:`s_m v_m`, where :math:`s_m = \prod_{i=m+1}^{M} c_i`, and its
-    backward signals are :math:`s_m` times those of the lattice above.
+    The first :math:`M'` of these backward signals are the next state
+    :math:`\mathbf{h}[n + 1]`, and
+    :math:`y[n] = \sum_{m=0}^{M_b} v_m \tilde{e}_m[n]`.
+
+    With ``normalised=True``, each stage is that of `A normalized digital
+    filter structure`_ (Gray and Markel, 1975), with
+    :math:`c_m = \sqrt{1 - |k_m|^2}`, which is NaN for :math:`|k_m| > 1`:
+
+    .. image:: /figures/lattice_normalised.svg
+        :alt: Stage m of the normalised lattice: the gain c_m on both the
+            forward signal and the delayed backward signal, with the
+            branches k_m and conjugate k_m between them.
+
+    The state-space model becomes
+
+    .. math::
+        \begin{bmatrix}
+            \tilde{e}_0[n] \\ \tilde{e}_1[n] \\ \tilde{e}_2[n] \\ \vdots \\
+            \tilde{e}_{M'}[n]
+        \end{bmatrix} = \begin{bmatrix}
+            -k_1 & -c_1 k_2 & -c_1 c_2 k_3 & \cdots &
+                -c_1 \cdots c_{M'-1} k_{M'} \\
+            c_1 & -\bar{k}_1 k_2 & -\bar{k}_1 c_2 k_3 & \cdots &
+                -\bar{k}_1 c_2 \cdots c_{M'-1} k_{M'} \\
+            0 & c_2 & -\bar{k}_2 k_3 & \cdots &
+                -\bar{k}_2 c_3 \cdots c_{M'-1} k_{M'} \\
+            \vdots & & \ddots & \ddots & \vdots \\
+            0 & \cdots & & 0 & c_{M'}
+        \end{bmatrix} \mathbf{h}[n] + \begin{bmatrix}
+            c_1 c_2 \cdots c_{M'} \\ \bar{k}_1 c_2 \cdots c_{M'} \\
+            \bar{k}_2 c_3 \cdots c_{M'} \\ \vdots \\ \bar{k}_{M'}
+        \end{bmatrix} x[n].
+
+    The normalised lattice with the ladder coefficients :math:`v_m` gives the
+    output of the plain lattice with the ladder coefficients :math:`s_m v_m`,
+    where :math:`s_m = \prod_{i=m+1}^{M'} c_i`, and its backward signals, its
+    state included, are :math:`s_m` times those of the plain lattice.
 
     Filtering runs along the last dimension. :attr:`k`, :attr:`v` and
     :attr:`x` are batched along the first dimension, and coefficients without
@@ -723,26 +764,24 @@ def latcfilt(
 def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with FIR lattice filters.
 
-    The lattice has :math:`M` stages with the reflection coefficients
-    :math:`k_1, \dots, k_M`. For :math:`m = 1, \dots, M`, each sample runs
+    The :math:`M` stages of the lattice, with the reflection coefficients
+    :math:`k_1, \dots, k_M`, carry the forward signals :math:`e_m[n]` and the
+    backward signals :math:`\tilde{e}_m[n]` from :math:`x[n]` to
+    :math:`y[n] = e_M[n]`, where :math:`\bar{k}_m` is the complex conjugate of
+    :math:`k_m`:
 
-    .. math::
-        e_m[n] &= e_{m-1}[n] + k_m \tilde{e}_{m-1}[n - 1], \\
-        \tilde{e}_m[n] &= \bar{k}_m e_{m-1}[n] + \tilde{e}_{m-1}[n - 1],
-
-    with :math:`e_0[n] = \tilde{e}_0[n] = x[n]`, where :math:`e_m` and
-    :math:`\tilde{e}_m` are the forward and backward signals of stage
-    :math:`m`, :math:`\bar{k}_m` is the complex conjugate of :math:`k_m`, and
-    :math:`y[n] = e_M[n]`.
+    .. image:: /figures/lattice_fir.svg
+        :alt: The FIR lattice: x[n] feeds both the forward and the backward
+            signal of stage 1, and each stage m adds k_m times the delayed
+            backward signal to the forward signal, and conjugate k_m times
+            the forward signal to the delayed backward signal.
 
     The transfer function is :math:`H(z) = A_M(z)`, the polynomial of
     :func:`~philtorch.lti.rc2poly`, whose coefficients are 1 followed by
-    ``rc2poly(k)``. With :math:`|k_m| < 1`, its zeros lie inside
-    the unit circle; the backward signal :math:`\tilde{e}_M` has the
-    maximum-phase transfer function :math:`\tilde{A}_M(z)`, the coefficients
-    of :math:`A_M(z)` reversed and conjugated. The output has no gain: for an
-    FIR filter with coefficients ``b``, filter with
-    ``k = poly2rc(b[1:] / b[0])`` and multiply the output by ``b[0]``. The
+    ``rc2poly(k)``; with :math:`|k_m| < 1`, its zeros lie inside the unit
+    circle. The lattice takes no gain: for an FIR filter with coefficients
+    ``b``, filter with ``k = poly2rc(b[1:] / b[0])``
+    (:func:`~philtorch.lti.poly2rc`) and multiply the output by ``b[0]``. The
     structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973).
 
@@ -765,7 +804,8 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of shape
         :math:`(B, M)`, or :math:`(M)` when :attr:`k`, :attr:`x` and
         :attr:`zi` are all unbatched; a shared :attr:`zi` with batched signals
-        still gives one final state per signal.
+        still gives one final state per signal. The final state is empty when
+        :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not of dtype
