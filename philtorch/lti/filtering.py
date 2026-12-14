@@ -658,11 +658,11 @@ def latcfilt(
             (1 - |k_1|^2) v_1 - k_1 v_0 \\
             (1 - |k_2|^2) v_2 - k_2 (v_0 + \bar{k}_1 v_1) \\
             \vdots \\
-            (1 - |k_{M'}|^2) v_{M'} - k_{M'} (v_0 + \bar{k}_1 v_1 + \cdots
-                + \bar{k}_{M'-1} v_{M'-1})
+            (1 - |k_{M'}|^2) v_{M'}
+                - k_{M'} \left(v_0 + \sum_{m=1}^{M'-1} \bar{k}_m v_m\right)
         \end{bmatrix},
 
-        D = v_0 + \bar{k}_1 v_1 + \cdots + \bar{k}_{M'} v_{M'},
+        D = v_0 + \sum_{m=1}^{M'} \bar{k}_m v_m,
 
     with :math:`v_m = 0` for :math:`m > M_b`.
 
@@ -696,13 +696,13 @@ def latcfilt(
             c_1 v_1 - k_1 v_0 \\
             c_2 v_2 - k_2 (c_1 v_0 + \bar{k}_1 v_1) \\
             \vdots \\
-            c_{M'} v_{M'} - k_{M'} (c_1 \cdots c_{M'-1} v_0
-                + c_2 \cdots c_{M'-1} \bar{k}_1 v_1 + \cdots
-                + \bar{k}_{M'-1} v_{M'-1})
+            c_{M'} v_{M'} - k_{M'} \left(v_0 \prod_{i=1}^{M'-1} c_i +
+                \sum_{m=1}^{M'-1} \bar{k}_m v_m \prod_{i=m+1}^{M'-1} c_i
+            \right)
         \end{bmatrix},
 
-        D = c_1 \cdots c_{M'} v_0 + c_2 \cdots c_{M'} \bar{k}_1 v_1 + \cdots
-            + \bar{k}_{M'} v_{M'}.
+        D = v_0 \prod_{i=1}^{M'} c_i
+            + \sum_{m=1}^{M'} \bar{k}_m v_m \prod_{i=m+1}^{M'} c_i.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
