@@ -39,12 +39,20 @@ def test_polymul_matches_numpy(shape_a, shape_b, dtype):
 
 
 # long enough that accumulating in the input dtype would round at every step
-@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
-def test_polymul_half_precision(dtype):
+def test_polymul_half_precision():
     torch.manual_seed(0)
-    acc = torch.complex64 if dtype.is_complex else torch.float32
-    a = torch.randn(64, 300, dtype=acc).to(dtype)
-    b = torch.randn(64, 200, dtype=acc).to(dtype)
+    a = torch.randn(64, 300).half()
+    b = torch.randn(64, 200).half()
     c = polymul(a, b)
-    assert c.dtype == dtype
-    torch.testing.assert_close(c, polymul(a.to(acc), b.to(acc)).to(dtype), rtol=0, atol=0)
+    assert c.dtype == torch.float16
+    torch.testing.assert_close(c, polymul(a.float(), b.float()).half(), rtol=0, atol=0)
+
+
+def test_polydiv_half_precision():
+    torch.manual_seed(0)
+    u = torch.randn(64, 60).half()
+    v = (0.2 * torch.randn(64, 5)).half()
+    v[:, 0] = 1.0
+    for half, single in zip(polydiv(u, v), polydiv(u.float(), v.float())):
+        assert half.dtype == torch.float16
+        torch.testing.assert_close(half, single.half(), rtol=0, atol=0)

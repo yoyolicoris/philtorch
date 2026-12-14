@@ -268,6 +268,7 @@ def _sos2ss(sos: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     return A, B[..., 0], C[..., 0, :], D[..., 0, 0]
 
 
+@_in_accumulation_dtype
 def unique_roots(p: Tensor, tol: float = 1e-3, rtype: str = "min") -> tuple[Tensor, ...]:
     r"""Find the unique roots and their multiplicities.
 

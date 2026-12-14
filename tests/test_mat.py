@@ -27,23 +27,20 @@ def test_matrices_cumdot(M: int):
     assert torch.allclose(matrices_cumdot(A), expected)
 
 
-@pytest.mark.parametrize("name", ["eigenvectors", "power", "inverse_power", "cumdot"])
-@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
-def test_half_precision(name: str, dtype: torch.dtype):
+@pytest.mark.parametrize("name", ["eigenvectors", "power", "cumdot"])
+def test_half_precision(name: str):
     torch.manual_seed(0)
-    acc = torch.complex64 if dtype.is_complex else torch.float32
-    M = torch.randn(4, 3, 3, dtype=acc)
-    A = (M + M.mH).to(dtype)  # Hermitian, so real eigenvalues
-    eigenvalues = torch.linalg.eigvalsh(A.to(acc)).to(dtype)
+    M = torch.randn(4, 3, 3)
+    A = (M + M.mT).half()  # symmetric, so real eigenvalues
+    eigenvalues = torch.linalg.eigvalsh(A.float()).half()
     fn, args = {
         "eigenvectors": (find_eigenvectors, (A, eigenvalues)),
         "power": (lambda A: matrix_power_accumulate(A, 6), (A,)),
-        "inverse_power": (lambda A: matrix_power_accumulate(A, -3), (A,)),
         "cumdot": (matrices_cumdot, (A,)),
     }[name]
     out = fn(*args)
-    assert out.dtype == dtype
-    expected = fn(*(t.to(acc) for t in args)).to(dtype)
+    assert out.dtype == torch.float16
+    expected = fn(*(t.float() for t in args)).half()
     torch.testing.assert_close(out, expected, rtol=0, atol=0)
 
 

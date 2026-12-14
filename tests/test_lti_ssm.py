@@ -709,6 +709,7 @@ def test_diag_state_space_one_output_in_bfloat16():
     torch.testing.assert_close(y.float(), y_ref, rtol=3e-2, atol=3e-2)
 
 
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
 @pytest.mark.parametrize("with_B", [False, True])
 def test_diag_state_space_one_output_in_float16_rounds_the_coefficients_once(with_B):
     # eig, V^{-1} B, C V and their product run in float32 and complex64, and

@@ -395,9 +395,10 @@ def diag_state_space(
     Raises:
         ValueError: if neither :attr:`L` nor :attr:`A` is given, if
             :attr:`V` or :attr:`Vinv` is given without :attr:`L`, if
-            :attr:`A` is given with :attr:`L`, if :attr:`A` is bfloat16,
-            which has no complex dtype for its eigenvalues, if both
-            :attr:`C` and :attr:`out_idx` are given, if :attr:`A`, :attr:`B`,
+            :attr:`A` is given with :attr:`L`, if :attr:`A` is bfloat16
+            (PyTorch has no complex dtype of its precision to compute the
+            eigenvalues in), if both :attr:`C` and :attr:`out_idx` are
+            given, if :attr:`A`, :attr:`B`,
             :attr:`C`, :attr:`D` and :attr:`zi` don't have the dtype and
             device of :attr:`x`, if :attr:`L`, :attr:`V` and :attr:`Vinv`
             don't share a dtype and a device, or have neither the dtype of
@@ -436,7 +437,10 @@ def diag_state_space(
             raise ValueError("V and Vinv need L")
         _check_A(A, x)
         if A.dtype == torch.bfloat16:
-            raise ValueError("A can't be bfloat16, which has no complex dtype for its eigenvalues.")
+            raise ValueError(
+                "A can't be bfloat16: PyTorch has no complex dtype of its precision "
+                "to compute the eigenvalues in."
+            )
         # torch.linalg.eig on CUDA overwrites a transposed input, such as A.mT, in place
         # (pytorch/pytorch#202629, seen in torch 2.13 to 2.15); .contiguous() copies a view.
         L, V = torch.linalg.eig(A.contiguous().to(_accumulation_dtype(A.dtype)))
@@ -628,16 +632,19 @@ def diag_state_space(
             B = unit(0)
 
         # Same dispatch as _ssm_B, but V^{-1} is folded into B before touching x.
+        def folded(B):
+            return to_modal(B).to(dtype).mT
+
         features = x.size(-1)
         match x.dim(), tuple(B.shape):
             case 2, (m,) if m == M:
-                VinvBx = x.unsqueeze(-1) * to_modal(B.reshape(1, M, 1)).to(dtype).mT
+                VinvBx = x.unsqueeze(-1) * folded(B.reshape(1, M, 1))
             case 2, (b, m) if (b, m) == (batch_size, M):
-                VinvBx = x.unsqueeze(-1) * to_modal(B.unsqueeze(-1)).to(dtype).mT
+                VinvBx = x.unsqueeze(-1) * folded(B.unsqueeze(-1))
             case 3, (m, f) if (m, f) == (M, features):
-                VinvBx = x @ to_modal(B.unsqueeze(0)).to(dtype).mT
+                VinvBx = x @ folded(B.unsqueeze(0))
             case 3, (b, m, f) if (b, m, f) == (batch_size, M, features):
-                VinvBx = x @ to_modal(B).to(dtype).mT
+                VinvBx = x @ folded(B)
             case _:
                 raise _ssm_B_shape_error(B, x, batch_size, M)
 

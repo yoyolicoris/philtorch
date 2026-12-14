@@ -7,6 +7,7 @@ from torch import Tensor
 from .utils import _check_shared, _in_accumulation_dtype
 
 
+@_in_accumulation_dtype
 def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     r"""Divide polynomials, returning the quotient and the remainder.
 

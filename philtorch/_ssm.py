@@ -218,6 +218,15 @@ def _unrolled_time_invariant(
     return output[:, :N]
 
 
+@_in_accumulation_dtype
+def _block_products(unrolled_A: Tensor) -> tuple[Tensor, Tensor]:
+    """The products of the blocks' matrices, unrolled_A of shape (..., blocks, block_size, M, M):
+    each block's running products from its last matrix back to its second, and its
+    whole product, which also includes its first."""
+    A_cums = matrices_cumdot(unrolled_A[..., 1:, :, :].flip(-3)).flip(-3)
+    return A_cums, A_cums[..., 0, :, :] @ unrolled_A[..., 0, :, :]
+
+
 def _unrolled_time_varying(
     A: Tensor, zi: Tensor, x: Tensor, block_size: int, out_idx: int | None
 ) -> Tensor:
@@ -233,8 +242,7 @@ def _unrolled_time_varying(
     unrolled_x_flatten = unrolled_x.flatten(2, -1)
     unrolled_A = A.unflatten(-3, (-1, block_size))
 
-    A_cums = matrices_cumdot(unrolled_A[..., 1:, :, :].flip(-3)).flip(-3)
-    A_last_cum = A_cums[..., 0, :, :] @ unrolled_A[..., 0, :, :]
+    A_cums, A_last_cum = _block_products(unrolled_A)
     A_cums_plus_I = torch.cat(
         [
             A_cums,

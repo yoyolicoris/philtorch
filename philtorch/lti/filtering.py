@@ -434,8 +434,10 @@ def lfilter(
             other than that of :attr:`x`, :attr:`b`, a non-empty :attr:`a` or
             :attr:`zi` has a dtype or device other than that of :attr:`x`,
             ``backend`` is ``"diag_ssm"`` and :attr:`x` is neither
-            floating-point nor complex, or :attr:`zi` has states for a pure
-            gain (one coefficient in :attr:`b` and an empty :attr:`a`).
+            floating-point nor complex, or is bfloat16 without the poles
+            ``L`` (PyTorch has no complex dtype of its precision to compute
+            them in), or :attr:`zi` has states for a pure gain (one
+            coefficient in :attr:`b` and an empty :attr:`a`).
         TypeError: if a keyword argument is not one the backend takes, or
             ``unroll_factor`` is not an integer.
 
@@ -1474,6 +1476,11 @@ def _diag_ssm_lfilter(
     # eigenvectors for them, the Vandermonde matrix, unless V or Vinv is given.
     L = kwargs.get("L")
     if L is None:
+        if x.dtype == torch.bfloat16:
+            raise ValueError(
+                "backend='diag_ssm' can't take bfloat16 inputs without the poles L: "
+                "PyTorch has no complex dtype of its precision to compute them in."
+            )
         A = companion(a)
         kwargs["A"] = A if form == "df2" else A.mT
     elif kwargs.get("V") is None and kwargs.get("Vinv") is None:

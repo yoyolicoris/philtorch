@@ -54,7 +54,8 @@ def _squeeze_first_result(
 # The complex dtype of each real one, the precision of each dtype, and the dtype
 # each half precision accumulates in, as maps: torch.compile can't trace
 # dtype.to_complex() and dtype.to_real(). bfloat16's complex dtype is bcomplex32,
-# or, in PyTorch versions without it, complex64.
+# or, in PyTorch versions without it, complex64; there, complex64's precision is
+# float32 only because float32 comes after bfloat16 here and wins in _PRECISION.
 _REAL_DTYPES = (torch.float16, torch.bfloat16, torch.float32, torch.float64)
 _COMPLEX = {d: d.to_complex() for d in _REAL_DTYPES}
 _PRECISION = {**{d: d for d in _COMPLEX}, **{c: d for d, c in _COMPLEX.items()}}
@@ -81,11 +82,10 @@ def _in_accumulation_dtype(fn: Callable) -> Callable:
 
     When its floating-point and complex tensor arguments, alone or in lists and tuples, share a
     half precision, float16 or bfloat16, real or complex, ``fn`` runs on them cast to their
-    accumulation dtypes, and its
-    floating-point and complex results are cast back once: real ones to that precision, complex
-    ones to its complex dtype. Arguments of different precisions reach ``fn`` unchanged, so that
-    its own checks report them; real and complex ones of one half precision are cast, so that
-    an error about them names the accumulation dtypes.
+    accumulation dtypes, and its floating-point and complex results are cast back once: real
+    ones to that precision, complex ones to its complex dtype. Arguments of different
+    precisions reach ``fn`` unchanged, so that its own checks report them; real and complex ones
+    of one half precision are cast, so that an error about them names the accumulation dtypes.
     """
 
     def back(out, half: torch.dtype):
