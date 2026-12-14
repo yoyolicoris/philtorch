@@ -1052,21 +1052,12 @@ _LTI_FILTERING_CASES = [
         "b must have at least one coefficient",
         id="tf2latc-b-empty",
     ),
-    # latcfilt(k, v, x, zi), latcfir(k, x, zi): floating-point or complex tensors, not
-    # complex32, of one dtype and device
+    # latcfilt(k, v, x, zi), latcfir(k, x, zi): floating-point or complex tensors of one
+    # dtype and device
     pytest.param(
         lambda: lti.latcfir(torch.tensor([1, 2]), _ones(5)),
         "k must be floating-point or complex",
         id="latcfir-k-integer",
-    ),
-    pytest.param(
-        lambda: lti.latcfir(
-            torch.ones(2, dtype=torch.complex32), torch.ones(5, dtype=torch.complex32)
-        ),
-        "k must be float16, bfloat16, float32, float64, complex64 or complex128, "
-        "got torch.complex32",
-        id="latcfir-k-complex32",
-        marks=pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental"),
     ),
     pytest.param(
         lambda: lti.latcfir(_ones(3).float(), _ones(5)),

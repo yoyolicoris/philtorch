@@ -483,17 +483,12 @@ def lfilter(
     return _squeeze_first_result(y, squeeze_first)
 
 
-def _check_lattice_types(complex32: bool = True, **named: Tensor) -> None:
-    """Check that the tensors of a lattice function are floating-point or complex, not
-    complex32 unless ``complex32``, and share a dtype and a device."""
+def _check_lattice_types(**named: Tensor) -> None:
+    """Check that the tensors of a lattice function are floating-point or complex and
+    share a dtype and a device."""
     for name, t in named.items():
         if not (t.is_floating_point() or t.is_complex()):
             raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
-        if t.dtype == torch.complex32 and not complex32:
-            raise ValueError(
-                f"{name} must be float16, bfloat16, float32, float64, complex64 or "
-                f"complex128, got {t.dtype}."
-            )
     _check_shared(**named)
 
 
@@ -512,7 +507,7 @@ def _check_lattice_args(
     """
     given = {"k": k, "v": v, "x": x, "zi": zi}
     given = {name: t for name, t in given.items() if t is not None}
-    _check_lattice_types(complex32=False, **given)
+    _check_lattice_types(**given)
     # the number of dimensions of each tensor with its batch dimension
     batched_dim = {name: 3 if time_varying and name in ("k", "v") else 2 for name in given}
     for name, t in given.items():
@@ -719,8 +714,8 @@ def latcfilt(
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
             :math:`(\text{batch}, M)` or :math:`(M)`, of dtype float16,
-            bfloat16, float32, float64, complex64 or complex128. :math:`M`
-            may be 0.
+            bfloat16, float32, float64, complex32, complex64 or complex128.
+            :math:`M` may be 0.
         v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
             :math:`(\text{batch}, M_b + 1)` or :math:`(M_b + 1)`, with any
             :math:`M_b \ge 0`.
@@ -748,10 +743,10 @@ def latcfilt(
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
-            of dtype float16, bfloat16, float32, float64, complex64 or
-            complex128, or doesn't share a dtype and a device with the
-            others, is not 1-D or 2-D, a batched :attr:`k`, :attr:`v` or
-            :attr:`zi` has a batch size other than that of :attr:`x`,
+            floating-point or complex, or doesn't share a dtype and a device
+            with the others, is not 1-D or 2-D, a batched :attr:`k`,
+            :attr:`v` or :attr:`zi` has a batch size other than that of
+            :attr:`x`,
             :attr:`v` has no coefficient, :attr:`zi` has a number of states
             other than :math:`M'`, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
@@ -807,7 +802,8 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
             :math:`(B, M)` or :math:`(M)`, of dtype float16, bfloat16,
-            float32, float64, complex64 or complex128. :math:`M` may be 0.
+            float32, float64, complex32, complex64 or complex128. :math:`M`
+            may be 0.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M-1}[-1]`, of shape
@@ -823,12 +819,11 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         state is empty when :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not of dtype
-            float16, bfloat16, float32, float64, complex64 or complex128, or
-            doesn't share a dtype and a device with the others, is not 1-D or
-            2-D, a batched :attr:`k` or :attr:`zi` has a batch size other than
-            that of :attr:`x`, or :attr:`zi` has a number of states other than
-            :math:`M`.
+        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
+            floating-point or complex, or doesn't share a dtype and a device
+            with the others, is not 1-D or 2-D, a batched :attr:`k` or
+            :attr:`zi` has a batch size other than that of :attr:`x`, or
+            :attr:`zi` has a number of states other than :math:`M`.
 
     Example::
 

@@ -411,7 +411,7 @@ def latcfilt(
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, of
-            dtype float16, bfloat16, float32, float64, complex64 or
+            dtype float16, bfloat16, float32, float64, complex32, complex64 or
             complex128, with :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M`
             may be 0.
         v (Tensor): ladder coefficients, of shape :math:`(B, N, M_b + 1)`,
@@ -435,11 +435,10 @@ def latcfilt(
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
-            of dtype float16, bfloat16, float32, float64, complex64 or
-            complex128, or doesn't share a dtype and a device with the
-            others, has the wrong number of dimensions, the batch sizes of
-            :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` or the numbers of
-            steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
+            floating-point or complex, or doesn't share a dtype and a device
+            with the others, has the wrong number of dimensions, the batch
+            sizes of :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` or the
+            numbers of steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
             :attr:`v` has no coefficient, :attr:`zi` has a number of states
             other than :math:`M'`, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
@@ -486,7 +485,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, of
-            dtype float16, bfloat16, float32, float64, complex64 or
+            dtype float16, bfloat16, float32, float64, complex32, complex64 or
             complex128, with :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M`
             may be 0.
         x (Tensor): input signals, of shape :math:`(B, N)`.
@@ -501,12 +500,12 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         :math:`(B, M)`, empty when :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not of dtype
-            float16, bfloat16, float32, float64, complex64 or complex128, or
-            doesn't share a dtype and a device with the others, has the wrong
-            number of dimensions, the batch sizes of :attr:`k`, :attr:`x` and
-            :attr:`zi` or the numbers of steps of :attr:`k` and :attr:`x`
-            differ, or :attr:`zi` has a number of states other than :math:`M`.
+        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
+            floating-point or complex, or doesn't share a dtype and a device
+            with the others, has the wrong number of dimensions, the batch
+            sizes of :attr:`k`, :attr:`x` and :attr:`zi` or the numbers of
+            steps of :attr:`k` and :attr:`x` differ, or :attr:`zi` has a
+            number of states other than :math:`M`.
 
     Example::
 
