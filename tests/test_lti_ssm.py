@@ -7,7 +7,7 @@ from scipy import signal
 from torch.utils import _pytree as pytree
 from torch.utils._python_dispatch import TorchDispatchMode
 
-from philtorch.lti import diag_state_space, state_space, state_space_recursion
+from philtorch.lti import diag_state_space, pfefilt, state_space, state_space_recursion
 from philtorch.lti.ssm import _ssm_B, _ssm_C_D
 from philtorch.mat import companion
 
@@ -707,6 +707,30 @@ def test_diag_state_space_one_output_in_bfloat16():
     # bfloat16 states, rounded at every step
     y_ref = _pfe_reference(torch.diag(L.float()), x.float(), None, C.float(), None, None, True)
     torch.testing.assert_close(y.float(), y_ref, rtol=3e-2, atol=3e-2)
+
+
+@pytest.mark.parametrize("with_D", [False, True])
+def test_diag_state_space_one_output_in_float16_rounds_the_coefficients_once(with_D):
+    # eig, V^{-1} B, C V and their product run in float32 and complex64, and
+    # round once to complex32 for pfefilt, which runs on the float16 signal
+    given, _, _ = _pfe_model("A_real", batched=False)
+    A = given["A"].half()
+    x, C = torch.randn(_PFE_BATCH, _PFE_N).half(), torch.randn(_PFE_M).half()
+    D = torch.randn(()).half() if with_D else None
+
+    y = diag_state_space(x, A=A, C=C, D=D)
+
+    L, V = torch.linalg.eig(A.float())
+    e0 = torch.zeros(_PFE_M, dtype=L.dtype)
+    e0[0] = 1
+    r = (C.to(L.dtype) @ V) * torch.linalg.solve(V, e0)
+    # a real filter lists one pole of each conjugate pair, with real residues
+    # for the real poles
+    keep = L.imag >= 0
+    r, p = r[keep].to(torch.complex32), L[keep].to(torch.complex32)
+    r = torch.where(p.imag == 0, r.real.to(r.dtype), r)
+    y_ref = pfefilt(r, p, x.new_zeros(()) if D is None else D, x)
+    torch.testing.assert_close(y, y_ref, rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("system", ["A_real", "LVinv_complex"])
