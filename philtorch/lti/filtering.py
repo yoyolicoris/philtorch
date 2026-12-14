@@ -384,11 +384,6 @@ def lfilter(
              = \frac{b_0 + b_1 z^{-1} + \cdots + b_{M_b} z^{-M_b}}
                     {1 + a_1 z^{-1} + \cdots + a_{M_a} z^{-M_a}}.
 
-    Filtering runs along the last dimension. :attr:`b`, :attr:`a` and
-    :attr:`x` are batched along the first dimension, and coefficients without
-    one are shared by every signal. If all inputs are unbatched, so are the
-    outputs.
-
     Args:
         b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
             shape :math:`(B, M_b + 1)` or :math:`(M_b + 1)`.
@@ -659,11 +654,16 @@ def latcfilt(
             1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'-1}
         \end{bmatrix},
 
-        C_i = (1 - |k_i|^2) v_i - k_i d_{i-1}, \quad D = d_{M'},
+        C = \begin{bmatrix}
+            (1 - |k_1|^2) v_1 - k_1 v_0 \\
+            (1 - |k_2|^2) v_2 - k_2 (v_0 + \bar{k}_1 v_1) \\
+            \vdots \\
+            (1 - |k_{M'}|^2) v_{M'} - k_{M'} (v_0 + \bar{k}_1 v_1 + \cdots
+                + \bar{k}_{M'-1} v_{M'-1})
+        \end{bmatrix}^\top, \quad
+        D = v_0 + \bar{k}_1 v_1 + \cdots + \bar{k}_{M'} v_{M'},
 
-    for :math:`i = 1, \dots, M'`, where :math:`d_0 = v_0`,
-    :math:`d_i = d_{i-1} + \bar{k}_i v_i` and :math:`v_i = 0` for
-    :math:`i > M_b`.
+    with :math:`v_m = 0` for :math:`m > M_b`.
 
     With ``normalised=True``, each stage is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
@@ -691,9 +691,17 @@ def latcfilt(
             \bar{k}_2 c_3 \cdots c_{M'} \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
         \end{bmatrix},
 
-        C_i = c_i v_i - k_i d_{i-1}, \quad D = d_{M'},
+        C = \begin{bmatrix}
+            c_1 v_1 - k_1 v_0 \\
+            c_2 v_2 - k_2 (c_1 v_0 + \bar{k}_1 v_1) \\
+            \vdots \\
+            c_{M'} v_{M'} - k_{M'} (c_1 \cdots c_{M'-1} v_0
+                + c_2 \cdots c_{M'-1} \bar{k}_1 v_1 + \cdots
+                + \bar{k}_{M'-1} v_{M'-1})
+        \end{bmatrix}^\top,
 
-    with :math:`d_0 = v_0` and :math:`d_i = c_i d_{i-1} + \bar{k}_i v_i`.
+        D = c_1 \cdots c_{M'} v_0 + c_2 \cdots c_{M'} \bar{k}_1 v_1 + \cdots
+            + \bar{k}_{M'} v_{M'}.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
