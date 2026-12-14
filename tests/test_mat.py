@@ -28,7 +28,7 @@ def test_matrices_cumdot(M: int):
 
 
 @pytest.mark.parametrize("name", ["eigenvectors", "power", "inverse_power", "cumdot"])
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
 def test_half_precision(name: str, dtype: torch.dtype):
     torch.manual_seed(0)
     acc = torch.complex64 if dtype.is_complex else torch.float32

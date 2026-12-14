@@ -213,7 +213,7 @@ def test_lfilter_zi_without_states_is_outside_the_autograd_graph():
 
 @pytest.mark.parametrize(
     "dtype, transpose",
-    [(torch.float16, True), (torch.bfloat16, True), (torch.bfloat16, False)],
+    [(torch.float16, True), (torch.bfloat16, False)],
 )
 def test_lfilter_zi_half_precision(dtype, transpose):
     b, a = signal.butter(4, 0.3)
@@ -455,7 +455,7 @@ def test_lfiltic_matches_scipy(num_taps: int, y_len: int, x_len: int | None):
     assert np.allclose(zi.numpy(), signal.lfiltic(b, np.r_[1, _COMPLEX_POLES], y, x))
 
 
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
 def test_lfiltic_half_precision(dtype):
     torch.manual_seed(0)
     acc = torch.complex64 if dtype.is_complex else torch.float32

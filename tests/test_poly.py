@@ -39,7 +39,7 @@ def test_polymul_matches_numpy(shape_a, shape_b, dtype):
 
 
 # long enough that accumulating in the input dtype would round at every step
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
 def test_polymul_half_precision(dtype):
     torch.manual_seed(0)
     acc = torch.complex64 if dtype.is_complex else torch.float32

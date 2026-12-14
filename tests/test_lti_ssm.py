@@ -713,6 +713,7 @@ def test_diag_state_space_one_output_in_bfloat16():
 def test_diag_state_space_one_output_in_float16_rounds_the_coefficients_once(with_B):
     # eig, V^{-1} B, C V and their product run in float32 and complex64, and
     # round once to complex32 for pfefilt, which runs on the float16 signal
+    torch.manual_seed(2)  # a signal on which rounding the coefficients twice changes y
     given, _, _ = _pfe_model("A_real", batched=False)
     A = given["A"].half()
     x, C = torch.randn(_PFE_BATCH, _PFE_N).half(), torch.randn(_PFE_M).half()

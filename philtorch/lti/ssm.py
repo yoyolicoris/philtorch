@@ -495,7 +495,8 @@ def diag_state_space(
 
     # V^{-1} t and V t for stacks of columns t with three dimensions, and c V
     # for the rows of C. The missing one of V and Vinv is never inverted: solve
-    # applies it. to_modal takes a coefficient in acc and gives acc.
+    # applies it. to_modal casts a coefficient to acc, times_V takes one in acc,
+    # and both give acc.
     def to_modal(t):
         t = t.to(acc)
         return Vinv_acc @ t if Vinv is not None else torch.linalg.solve(V_acc, t)
@@ -504,8 +505,7 @@ def diag_state_space(
         return V @ t if V is not None else torch.linalg.solve(Vinv, t)
 
     def times_V(c):
-        c = c.to(acc)
-        # c is of shape (M,), (B, M), (P, M) or (B, P, M); a (B, M) c with a
+        # c, in acc, is of shape (M,), (B, M), (P, M) or (B, P, M); a (B, M) c with a
         # batched V is a row per signal, as _ssm_C_D reads it.
         batched = (Vinv if V is None else V).dim() == 3
         one_row = c.dim() == 1 or (batched and c.dim() == 2 and c.size(0) == batch_size)
