@@ -641,30 +641,29 @@ def latcfilt(
     stable. The all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
     :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`.
 
-    The filter runs as its state-space model, as in `State-space structures of
-    ladder canonical forms`_ (Morf and Lee, 1980), with :func:`state_space`.
-    Its state :math:`\mathbf{h}[n]` is the backward signals
-    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`, which give
-    those of step :math:`n` as
+    The filter runs as the state-space model of :func:`state_space`, as in
+    `State-space structures of ladder canonical forms`_ (Morf and Lee, 1980),
+    with the backward signals
+    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]` as its state
+    and
 
     .. math::
-        \begin{bmatrix}
-            \tilde{e}_0[n] \\ \tilde{e}_1[n] \\ \tilde{e}_2[n] \\ \vdots \\
-            \tilde{e}_{M'}[n]
-        \end{bmatrix} = \begin{bmatrix}
+        A = \begin{bmatrix}
             -k_1 & -k_2 & -k_3 & \cdots & -k_{M'} \\
             1 - |k_1|^2 & -\bar{k}_1 k_2 & -\bar{k}_1 k_3 & \cdots &
                 -\bar{k}_1 k_{M'} \\
             0 & 1 - |k_2|^2 & -\bar{k}_2 k_3 & \cdots & -\bar{k}_2 k_{M'} \\
-            \vdots & & \ddots & \ddots & \vdots \\
-            0 & \cdots & & 0 & 1 - |k_{M'}|^2
-        \end{bmatrix} \mathbf{h}[n] + \begin{bmatrix}
-            1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'}
-        \end{bmatrix} x[n].
+            \vdots & \ddots & \ddots & \ddots & \vdots \\
+            0 & \cdots & 0 & 1 - |k_{M'-1}|^2 & -\bar{k}_{M'-1} k_{M'}
+        \end{bmatrix}, \quad B = \begin{bmatrix}
+            1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'-1}
+        \end{bmatrix},
 
-    The first :math:`M'` of these backward signals are the next state
-    :math:`\mathbf{h}[n + 1]`, and
-    :math:`y[n] = \sum_{m=0}^{M_b} v_m \tilde{e}_m[n]`.
+        C_i = (1 - |k_i|^2) v_i - k_i d_{i-1}, \quad D = d_{M'},
+
+    for :math:`i = 1, \dots, M'`, where :math:`d_0 = v_0`,
+    :math:`d_i = d_{i-1} + \bar{k}_i v_i` and :math:`v_i = 0` for
+    :math:`i > M_b`.
 
     With ``normalised=True``, each stage is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
@@ -675,35 +674,26 @@ def latcfilt(
             forward signal and the delayed backward signal, with the
             branches -k_m and conjugate k_m between them.
 
-    The state-space model becomes
+    and the model is
 
     .. math::
-        \begin{bmatrix}
-            \tilde{e}_0[n] \\ \tilde{e}_1[n] \\ \tilde{e}_2[n] \\ \vdots \\
-            \tilde{e}_{M'}[n]
-        \end{bmatrix} = \begin{bmatrix}
+        A = \begin{bmatrix}
             -k_1 & -c_1 k_2 & -c_1 c_2 k_3 & \cdots &
                 -c_1 \cdots c_{M'-1} k_{M'} \\
             c_1 & -\bar{k}_1 k_2 & -\bar{k}_1 c_2 k_3 & \cdots &
                 -\bar{k}_1 c_2 \cdots c_{M'-1} k_{M'} \\
             0 & c_2 & -\bar{k}_2 k_3 & \cdots &
                 -\bar{k}_2 c_3 \cdots c_{M'-1} k_{M'} \\
-            \vdots & & \ddots & \ddots & \vdots \\
-            0 & \cdots & & 0 & c_{M'}
-        \end{bmatrix} \mathbf{h}[n] + \begin{bmatrix}
+            \vdots & \ddots & \ddots & \ddots & \vdots \\
+            0 & \cdots & 0 & c_{M'-1} & -\bar{k}_{M'-1} k_{M'}
+        \end{bmatrix}, \quad B = \begin{bmatrix}
             c_1 c_2 \cdots c_{M'} \\ \bar{k}_1 c_2 \cdots c_{M'} \\
-            \bar{k}_2 c_3 \cdots c_{M'} \\ \vdots \\ \bar{k}_{M'}
-        \end{bmatrix} x[n].
+            \bar{k}_2 c_3 \cdots c_{M'} \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
+        \end{bmatrix},
 
-    The normalised lattice with the ladder coefficients :math:`v_m` gives the
-    output of the plain lattice with the ladder coefficients :math:`s_m v_m`,
-    where :math:`s_m = \prod_{i=m+1}^{M'} c_i`, and its backward signals, its
-    state included, are :math:`s_m` times those of the plain lattice.
+        C_i = c_i v_i - k_i d_{i-1}, \quad D = d_{M'},
 
-    Filtering runs along the last dimension. :attr:`k`, :attr:`v` and
-    :attr:`x` are batched along the first dimension, and coefficients without
-    one are shared by every signal. If all inputs are unbatched, so are the
-    outputs.
+    with :math:`d_0 = v_0` and :math:`d_i = c_i d_{i-1} + \bar{k}_i v_i`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
@@ -788,10 +778,6 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     (:func:`~philtorch.lti.poly2rc`) and multiply the output by ``b[0]``. The
     structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973).
-
-    Filtering runs along the last dimension. :attr:`k` and :attr:`x` are
-    batched along the first dimension, and a :attr:`k` without one is shared
-    by every signal. If all inputs are unbatched, so are the outputs.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
