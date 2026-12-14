@@ -121,6 +121,7 @@ def _group_roots(
     return label, group // M, group % M, multiplicity
 
 
+@_in_accumulation_dtype
 def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tensor]:
     r"""Convert second-order sections to transfer function coefficients.
 
@@ -193,6 +194,7 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     return both[..., 0, :], both[..., 1, 1:]
 
 
+@_in_accumulation_dtype
 def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     r"""Convert second-order sections to one state-space model.
 
@@ -1095,6 +1097,7 @@ def sos2pfe(
     return r, unique, g, row, multiplicity
 
 
+@_in_accumulation_dtype
 def cascade_ss(
     A: Sequence[Tensor], B: Sequence[Tensor], C: Sequence[Tensor], D: Sequence[Tensor]
 ) -> tuple[Tensor, Tensor, Tensor, Tensor]:

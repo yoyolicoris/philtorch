@@ -25,6 +25,7 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from .mat import matrices_cumdot, matrix_power_accumulate
+from .utils import _in_accumulation_dtype
 
 
 def from_lti(A: Tensor) -> Tensor:
@@ -378,6 +379,7 @@ def pad_coefficients(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
     return b, a
 
 
+@_in_accumulation_dtype
 def direct_form(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """The state-space terms of the direct forms II of b and a, for any leading
     axes, such as (B, T) for time-varying coefficients.

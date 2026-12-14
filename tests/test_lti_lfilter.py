@@ -3,6 +3,7 @@ import pytest
 import torch
 from scipy import signal
 
+from philtorch import _ssm
 from philtorch.lti import filtfilt, fir, lfilter, lfilter_zi, lfiltic
 from philtorch.mat import vandermonde
 
@@ -464,6 +465,20 @@ def test_lfiltic_half_precision(dtype):
     assert zi.dtype == dtype
     expected = lfiltic(b.to(acc), a.to(acc), y.to(acc), x.to(acc)).to(dtype)
     torch.testing.assert_close(zi, expected, rtol=0, atol=0)
+
+
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
+def test_direct_form_in_half_precision_is_the_single_precision_result_cast_back(dtype):
+    torch.manual_seed(0)
+    full = torch.complex64 if dtype.is_complex else torch.float32
+    # b has more coefficients than a, so that both are padded
+    b, a = (torch.randn(3, n, dtype=full).to(dtype) for n in (9, 5))
+    half = _ssm.direct_form(b, a)
+    single = _ssm.direct_form(b.to(full), a.to(full))
+    assert [t.dtype for t in half] == [dtype] * 4
+    for h, s in zip(half, single):
+        torch.testing.assert_close(h, s.to(dtype), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("form", ["df1", "tdf1"])

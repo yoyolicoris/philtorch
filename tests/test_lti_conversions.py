@@ -694,7 +694,7 @@ def test_partial_fraction_conversions_in_half_precision_are_single_precision_res
     out = dtype.to_complex()
 
     def rand(*shape):
-        return torch.randn(*shape, dtype=full).to(dtype)
+        return torch.randn(shape, dtype=full).to(dtype)
 
     def check(half, single, dtypes):
         assert [t.dtype for t in half] == dtypes
@@ -714,6 +714,40 @@ def test_partial_fraction_conversions_in_half_precision_are_single_precision_res
     half, single = sos2pfe(sos, batch_index=index), sos2pfe(sos.to(full), batch_index=index)
     check(half[:3], single[:3], [out, out, dtype])
     torch.testing.assert_close(half[4], single[4])
+
+
+def _half_and_single(dtype, shape):
+    """A random tensor of the half dtype and the single-precision tensor equal to it."""
+    full = torch.complex64 if dtype == torch.complex32 else torch.float32
+    half = torch.randn(shape, dtype=full).to(dtype)
+    return half, half.to(full)
+
+
+def _assert_single_precision_cast_back(half, single, dtype):
+    assert [t.dtype for t in half] == [dtype] * len(single)
+    for h, s in zip(half, single):
+        torch.testing.assert_close(h, s.to(dtype), atol=0, rtol=0)
+
+
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.parametrize("convert", [sos2tf, sos2ss])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
+def test_sos_conversions_in_half_precision_are_single_precision_results_cast_back(convert, dtype):
+    torch.manual_seed(0)
+    sos, sos_single = _half_and_single(dtype, (7, 5))
+    _assert_single_precision_cast_back(convert(sos), convert(sos_single), dtype)
+
+
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
+def test_cascade_ss_in_half_precision_is_the_single_precision_result_cast_back(dtype):
+    torch.manual_seed(0)
+    K, M = 6, 3
+    shapes = ((M, M), (M,), (M,), ())
+    models = [[_half_and_single(dtype, shape) for shape in shapes] for _ in range(K)]
+    half = cascade_ss(*([m[i][0] for m in models] for i in range(4)))
+    single = cascade_ss(*([m[i][1] for m in models] for i in range(4)))
+    _assert_single_precision_cast_back(half, single, dtype)
 
 
 def test_lattice_conversions_of_an_empty_batch_are_outside_the_autograd_graph():
