@@ -102,7 +102,7 @@ Filter equations follow Julius O. Smith's *Introduction to Digital Filters with 
 | `F(z)`, `f_i` | the FIR part of an expansion, and its coefficients |
 | `r_i`, `p_i`, `j_i` | residues, poles and powers of a partial fraction expansion, one entry per term, as in `residuez` |
 | `U`, `m_i`, `r_{ij}` | the number of poles of an expansion listed once each, their multiplicities, and the residue of pole `i` at power `j`, as in `pfefilt` |
-| `k_m`, `v_m`; `m` | the reflection and ladder coefficients of a lattice, and the index of its stages, `m = 0, ..., M`, as in `latc2tf` |
+| `k_m`, `v_m`; `m` | the reflection and ladder coefficients of a lattice, and the index of its stages: `k_1, ..., k_M` and `v_0, ..., v_{M_b}`, as in `latcfilt` |
 | `A_m(z)`, `\tilde{A}_m(z)` | the polynomial of stage `m` of a lattice and its backward polynomial `z^{-m} \overline{A_m(1 / \bar{z})}`, as in `rc2poly` |
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of stage `m` of a lattice, as in `latcfilt` |
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder, as in `latcfilt` |

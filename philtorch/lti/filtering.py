@@ -553,7 +553,7 @@ def _lattice_model(
     k, v = k.to(acc), v.to(acc)
     M, L = k.size(-1), v.size(-1)
     r = F.pad(k.conj(), (1, 0), value=1)
-    # -r_j k_l, negated on k, the smaller factor
+    # -r_j k_l, negating k, which has fewer entries than the product
     kk = r[..., :, None] * k.neg()[..., None, :]
     if normalised:
         c = (1 - _abs_squared(k)).sqrt()
