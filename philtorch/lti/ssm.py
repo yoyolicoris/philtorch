@@ -444,6 +444,7 @@ def diag_state_space(
         # torch.linalg.eig on CUDA overwrites a transposed input, such as A.mT, in place
         # (pytorch/pytorch#202629, seen in torch 2.13 to 2.15); .contiguous() copies a view.
         L, V = torch.linalg.eig(A.contiguous().to(_accumulation_dtype(A.dtype)))
+        # _COMPLEX maps the real dtypes only: a complex A keeps its dtype.
         dtype = _COMPLEX.get(A.dtype, A.dtype)
         M = A.size(-1)
     elif A is not None:

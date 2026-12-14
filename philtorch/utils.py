@@ -90,8 +90,8 @@ def _in_accumulation_dtype(fn: Callable) -> Callable:
     """
 
     def back(out, half: torch.dtype):
-        if isinstance(out, tuple):
-            return tuple(back(t, half) for t in out)
+        if isinstance(out, (list, tuple)):
+            return type(out)(back(t, half) for t in out)
         if not _is_inexact(out):
             return out
         return out.to(_COMPLEX[half] if out.is_complex() else half)
