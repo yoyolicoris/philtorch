@@ -585,6 +585,9 @@ def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tenso
     ``k`` is of shape (B, N, M), or (B, 1, M) for constant coefficients, ``x`` of
     shape (B, N) and ``zi`` of shape (B, M).
     """
+    dtype, acc = x.dtype, _accumulation_dtype(x.dtype)
+    k, x = k.to(acc), x.to(acc)
+    zi = None if zi is None else zi.to(acc)
     # without stages the output is a new tensor, as the stages' outputs are
     forward = backward = x if k.size(-1) else x.clone()
     final = [x.new_empty(x.size(0), 0)]
@@ -595,7 +598,7 @@ def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tenso
         delayed = stored[:, :-1]
         km = k[..., m]
         forward, backward = forward.addcmul(km, delayed), delayed.addcmul(km.conj(), forward)
-    return forward, torch.cat(final, 1)
+    return forward.to(dtype), torch.cat(final, 1).to(dtype)
 
 
 def latcfilt(
