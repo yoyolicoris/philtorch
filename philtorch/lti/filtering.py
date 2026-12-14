@@ -654,13 +654,14 @@ def latcfilt(
             1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'-1}
         \end{bmatrix},
 
-        C = \begin{bmatrix}
+        C^\top = \begin{bmatrix}
             (1 - |k_1|^2) v_1 - k_1 v_0 \\
             (1 - |k_2|^2) v_2 - k_2 (v_0 + \bar{k}_1 v_1) \\
             \vdots \\
             (1 - |k_{M'}|^2) v_{M'} - k_{M'} (v_0 + \bar{k}_1 v_1 + \cdots
                 + \bar{k}_{M'-1} v_{M'-1})
-        \end{bmatrix}^\top, \quad
+        \end{bmatrix},
+
         D = v_0 + \bar{k}_1 v_1 + \cdots + \bar{k}_{M'} v_{M'},
 
     with :math:`v_m = 0` for :math:`m > M_b`.
@@ -691,14 +692,14 @@ def latcfilt(
             \bar{k}_2 c_3 \cdots c_{M'} \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
         \end{bmatrix},
 
-        C = \begin{bmatrix}
+        C^\top = \begin{bmatrix}
             c_1 v_1 - k_1 v_0 \\
             c_2 v_2 - k_2 (c_1 v_0 + \bar{k}_1 v_1) \\
             \vdots \\
             c_{M'} v_{M'} - k_{M'} (c_1 \cdots c_{M'-1} v_0
                 + c_2 \cdots c_{M'-1} \bar{k}_1 v_1 + \cdots
                 + \bar{k}_{M'-1} v_{M'-1})
-        \end{bmatrix}^\top,
+        \end{bmatrix},
 
         D = c_1 \cdots c_{M'} v_0 + c_2 \cdots c_{M'} \bar{k}_1 v_1 + \cdots
             + \bar{k}_{M'} v_{M'}.
