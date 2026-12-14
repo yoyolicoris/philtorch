@@ -680,16 +680,16 @@ def latcfilt(
     .. math::
         A = \begin{bmatrix}
             -k_1 & -c_1 k_2 & -c_1 c_2 k_3 & \cdots &
-                -c_1 \cdots c_{M'-1} k_{M'} \\
+                -k_{M'} \prod_{i=1}^{M'-1} c_i \\[2pt]
             c_1 & -\bar{k}_1 k_2 & -\bar{k}_1 c_2 k_3 & \cdots &
-                -\bar{k}_1 c_2 \cdots c_{M'-1} k_{M'} \\
+                -\bar{k}_1 k_{M'} \prod_{i=2}^{M'-1} c_i \\[2pt]
             0 & c_2 & -\bar{k}_2 k_3 & \cdots &
-                -\bar{k}_2 c_3 \cdots c_{M'-1} k_{M'} \\
+                -\bar{k}_2 k_{M'} \prod_{i=3}^{M'-1} c_i \\
             \vdots & \ddots & \ddots & \ddots & \vdots \\
             0 & \cdots & 0 & c_{M'-1} & -\bar{k}_{M'-1} k_{M'}
         \end{bmatrix}, \quad B = \begin{bmatrix}
-            c_1 c_2 \cdots c_{M'} \\ \bar{k}_1 c_2 \cdots c_{M'} \\
-            \bar{k}_2 c_3 \cdots c_{M'} \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
+            \prod_{i=1}^{M'} c_i \\[2pt] \bar{k}_1 \prod_{i=2}^{M'} c_i \\[2pt]
+            \bar{k}_2 \prod_{i=3}^{M'} c_i \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
         \end{bmatrix},
 
         C^\top = \begin{bmatrix}
