@@ -417,12 +417,13 @@ def lfilter(
             :math:`M_b - M_a + 1` samples instead. Both give the same output.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of the shape of
-        :attr:`x`, and with :attr:`zi`, the final state, of shape
-        :math:`(B, M)`, or :math:`(M)` when :attr:`b`, :attr:`a`, :attr:`x`
-        and :attr:`zi` are all unbatched; a shared :attr:`zi` with batched
-        signals still gives one final state per signal, empty for a pure
-        gain. A real filter gives real outputs with either backend.
+        Tensor or tuple of Tensor: the filtered signals, of shape
+        :math:`(B, N)`, and with :attr:`zi`, the final state, of shape
+        :math:`(B, M)`, or :math:`(N)` and :math:`(M)` when :attr:`b`,
+        :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched; a shared
+        :attr:`zi` with batched signals still gives one final state per
+        signal, empty for a pure gain. A real filter gives real outputs with
+        either backend.
 
     Raises:
         ValueError: if :attr:`form` or :attr:`backend` is unknown,
@@ -512,15 +513,16 @@ def _check_lattice_args(
     given = {"k": k, "v": v, "x": x, "zi": zi}
     given = {name: t for name, t in given.items() if t is not None}
     _check_lattice_types(complex32=False, **given)
-    batched = {name: 3 if time_varying and name in ("k", "v") else 2 for name in given}
+    # the number of dimensions of each tensor with its batch dimension
+    batched_dim = {name: 3 if time_varying and name in ("k", "v") else 2 for name in given}
     for name, t in given.items():
-        dims = range(batched[name] if time_varying else 1, batched[name] + 1)
+        dims = range(batched_dim[name] if time_varying else 1, batched_dim[name] + 1)
         if t.dim() not in dims:
             shape = tuple(t.shape)
             raise ValueError(f"{name} must be {' or '.join(f'{d}D' for d in dims)}, got {shape}.")
     batch = x.size(0) if x.dim() == 2 else 1
     for name, t in given.items():
-        if t.dim() == batched[name] and t.size(0) != batch:
+        if t.dim() == batched_dim[name] and t.size(0) != batch:
             raise ValueError(
                 f"Batch size of {name} must match batch size of x, "
                 f"got {name}: {t.size(0)}, x: {batch}"
@@ -655,6 +657,7 @@ def latcfilt(
             1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'-1}
         \end{bmatrix},
 
+    .. math::
         C^\top = \begin{bmatrix}
             (1 - |k_1|^2) v_1 - k_1 v_0 \\
             (1 - |k_2|^2) v_2 - k_2 (v_0 + \bar{k}_1 v_1) \\
@@ -663,6 +666,7 @@ def latcfilt(
                 - k_{M'} \left(v_0 + \sum_{m=1}^{M'-1} \bar{k}_m v_m\right)
         \end{bmatrix},
 
+    .. math::
         D = v_0 + \sum_{m=1}^{M'} \bar{k}_m v_m,
 
     with :math:`v_m = 0` for :math:`m > M_b`.
@@ -695,6 +699,7 @@ def latcfilt(
             \bar{k}_2 \prod_{i=3}^{M'} c_i \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
         \end{bmatrix},
 
+    .. math::
         C^\top = \begin{bmatrix}
             c_1 v_1 - k_1 v_0 \\
             c_2 v_2 - k_2 (c_1 v_0 + \bar{k}_1 v_1) \\
@@ -704,6 +709,7 @@ def latcfilt(
             \right)
         \end{bmatrix},
 
+    .. math::
         D = v_0 \prod_{i=1}^{M'} c_i
             + \sum_{m=1}^{M'} \bar{k}_m v_m \prod_{i=m+1}^{M'} c_i.
 
@@ -731,13 +737,14 @@ def latcfilt(
             Default: ``None``.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of the shape of
-        :attr:`x`, and with :attr:`zi`, the final state
+        Tensor or tuple of Tensor: the filtered signals, of shape
+        :math:`(\text{batch}, N)`, and with :attr:`zi`, the final state
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of shape
-        :math:`(\text{batch}, M')`, or :math:`(M')` when :attr:`k`, :attr:`v`,
-        :attr:`x` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
-        batched signals still gives one final state per signal. The final
-        state is empty when :math:`M' = 0`, where the filter is a gain.
+        :math:`(\text{batch}, M')`, or :math:`(N)` and :math:`(M')` when
+        :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` are all unbatched; a
+        shared :attr:`zi` with batched signals still gives one final state
+        per signal. The final state is empty when :math:`M' = 0`, where the
+        filter is a gain.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
@@ -807,13 +814,13 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
             :math:`(B, M)` or :math:`(M)`. Default: ``None``, all zero.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of the shape of
-        :attr:`x`, and with :attr:`zi`, the final state
+        Tensor or tuple of Tensor: the filtered signals, of shape
+        :math:`(B, N)`, and with :attr:`zi`, the final state
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of shape
-        :math:`(B, M)`, or :math:`(M)` when :attr:`k`, :attr:`x` and
-        :attr:`zi` are all unbatched; a shared :attr:`zi` with batched signals
-        still gives one final state per signal. The final state is empty when
-        :math:`M = 0`.
+        :math:`(B, M)`, or :math:`(N)` and :math:`(M)` when :attr:`k`,
+        :attr:`x` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
+        batched signals still gives one final state per signal. The final
+        state is empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not of dtype

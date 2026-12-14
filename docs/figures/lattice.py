@@ -26,11 +26,11 @@ schemdraw.config(fontsize=11, lw=1.25, font="serif")
 # Serif maths, and SVGs that only change when the drawing does.
 matplotlib.rcParams.update({"mathtext.fontset": "cm", "svg.hashsalt": "philtorch"})
 
-PITCH = 6.8  # distance between the starts of adjacent stages
+PITCH = 7.2  # distance between the starts of adjacent stages
 GAP = 2.4  # extra distance across the dashed gap
 ROW = 3.0  # distance between the forward and the backward path
 LADDER = 2.6  # distance from the backward path to the ladder
-WIDTH = 1.1  # the width of a box
+WIDTH = 1.4  # the width of a box
 WIRE = 0.7  # length of an input or output wire
 TRIANGLE = 0.16  # half the size of a gain triangle
 WIDTH_FIT = 28.5  # the widest drawing that the default figure fits at full size
@@ -49,8 +49,8 @@ def bwd(m, delay=False):
     return rf"$\tilde{{e}}_{{{m}}}[n{'-1' if delay else ''}]$"
 
 
-def box(label, width=WIDTH):
-    return dsp.Box(w=width, h=0.8).label(label)
+def box(label):
+    return dsp.Box(w=WIDTH, h=0.8).label(label)
 
 
 def add_centred(d, element, x, y):
@@ -130,7 +130,7 @@ def draw_ladder(n=""):
     """
     wide = LPV_SHIFT if n else 0
     d = schemdraw.Drawing(show=False)
-    adders, taps, delay = 2.0, 4.4, 5.8  # from the start of a stage
+    adders, taps, delay = 2.0, 4.4, 5.9  # from the start of a stage
     starts = [1.2, 1.2 + PITCH + GAP, 1.2 + 2 * PITCH + GAP]
     end = starts[-1] + PITCH  # where the forward path turns down
     # Where each stage's backward input comes from.
@@ -178,7 +178,7 @@ def draw_normalised(n=""):
     for i, ((m, below), x0) in enumerate(zip(STAGES, starts)):
         ft, bt = tap(d, x0 + left, ROW), tap(d, x0 + right, 0)
         f, b = adder(d, x0 + right, ROW), adder(d, x0 + left, 0)
-        z = add_centred(d, box(DELAY, 1.4), x0 + delay, 0)
+        z = add_centred(d, box(DELAY), x0 + delay, 0)
         node = tap(d, x0, 0)  # the backward signal of stage m leaves here
 
         label = "$x[n]=e_M[n]$" if i == 0 else None
@@ -206,8 +206,8 @@ def draw_fir(n=""):
     """
     wide = LPV_SHIFT if n else 0
     d = schemdraw.Drawing(show=False)
-    delay, taps, adders = 1.2, 2.6, 4.6  # from the start of a stage
-    starts = [1.0, 1.0 + PITCH, 1.0 + 2 * PITCH + GAP]
+    delay, taps, adders = 1.4, 2.9, 4.9  # from the start of a stage
+    starts = [1.2, 1.2 + PITCH, 1.2 + 2 * PITCH + GAP]
 
     wire(d, (-WIRE, ROW / 2), (0, ROW / 2), "$x[n]$", "left", head=False)
     wire(d, (0, 0), (0, ROW), head=False)
@@ -220,7 +220,7 @@ def draw_fir(n=""):
 
         wire(d, below, z.W, bwd(previous), "bottom", dashed=last)
         wire(d, z.E, bt.center, head=False)
-        tag(d, (z.E.x + bt.center.x) / 2, -0.95, bwd(previous, True))
+        tag(d, (z.E.x + bt.center.x) / 2, -1.1, bwd(previous, True))
         gain(d, bt.center, f.S, f"$k_{{{m}}}{n}$", 0.3, (-1.0 - wide, 0))
         if last:  # the backward signal of the last stage is not needed
             wire(d, top, f.W, fwd(previous), dashed=True)
