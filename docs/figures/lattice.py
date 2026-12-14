@@ -1,11 +1,13 @@
 """Draw the lattice filters of ``philtorch.lti``.
 
-Writes three signal-flow diagrams next to this file, in the symbols of the
+Writes signal-flow diagrams next to this file, in the symbols of the
 lattice-ladder figures of Morf and Lee: ``lattice_ladder.svg`` (``latcfilt``),
 ``lattice_normalised.svg`` (one stage of the normalised lattice) and
-``lattice_fir.svg`` (``latcfir``). Stages ``M``, ``2`` and ``1`` are drawn, with
-a dashed gap for those left out. Every adder sums its inputs: a subtraction is
-a negative gain. Run it after changing a diagram, and commit the SVGs::
+``lattice_fir.svg`` (``latcfir``), each also as ``lattice_<name>_lpv.svg`` with
+time-varying coefficients such as :math:`k_m[n]`. Stages ``M``, ``2`` and ``1``
+are drawn, with a dashed gap for those left out. Every adder sums its inputs: a
+subtraction is a negative gain. Run it after changing a diagram, and commit the
+SVGs::
 
     pixi exec --spec schemdraw --spec matplotlib-base python docs/figures/lattice.py
 """
@@ -31,6 +33,7 @@ LADDER = 2.6  # distance from the backward path to the ladder
 WIDTH = 1.1  # the width of a box
 WIRE = 0.7  # length of an input or output wire
 TRIANGLE = 0.16  # half the size of a gain triangle
+LPV_SHIFT = 0.45  # how far a label moves from its triangle for the extra "[n]"
 
 DELAY = r"$z^{-1}$"
 # The stages that are drawn, each with the index of its backward input.
@@ -99,8 +102,12 @@ def gain(d, start, stop, label, along, aside, head=True):
     tag(d, cx + aside[0], cy + aside[1], label)
 
 
-def draw_ladder():
-    """The lattice-ladder: the stages M, 2, 1 from the left, then the ladder."""
+def draw_ladder(n=""):
+    """The lattice-ladder: the stages M, 2, 1 from the left, then the ladder.
+
+    ``n`` is appended to the coefficients: ``"[n]"`` for time-varying ones.
+    """
+    wide = LPV_SHIFT if n else 0
     d = schemdraw.Drawing(show=False)
     adders, taps, delay = 2.0, 4.4, 5.8  # from the start of a stage
     starts = [1.2, 1.2 + PITCH + GAP, 1.2 + 2 * PITCH + GAP]
@@ -125,8 +132,8 @@ def draw_ladder():
         wire(d, bt.center, b.E)
         wire(d, b.W, node.center, head=False)
         tag(d, x0 + 1.05, -0.4, bwd(m))
-        gain(d, bt.center, f.S, f"$-k_{{{m}}}$", 0.3, (1.4, 0))
-        gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}$", 0.3, (1.1, 0))
+        gain(d, bt.center, f.S, f"$-k_{{{m}}}{n}$", 0.3, (1.4 + wide, wide / 2))
+        gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}{n}$", 0.3, (1.1 + wide, 0))
     wire(d, top, (end, ROW), head=False)
     wire(d, (end, ROW), (end, 0), head=False)
     tag(d, end + 0.3, ROW / 2, bwd(0) + "$=$" + fwd(0), "left")
@@ -135,18 +142,22 @@ def draw_ladder():
     # The nodes, from the left, that feed the ladder; the sums are below them.
     nodes = [*starts, end]
     sums = [adder(d, x, -LADDER) for x in nodes[1:]]
-    gain(d, (nodes[0], 0), (nodes[0], -LADDER), "$v_{M}$", 0.5, (0.8, -0.15), head=False)
+    gain(d, (nodes[0], 0), (nodes[0], -LADDER), f"$v_{{M}}{n}$", 0.5, (0.8 + wide, -0.15), False)
     wire(d, (nodes[0], -LADDER), sums[0].W, dashed=True)
     for i, (s, v) in enumerate(zip(sums, ["2", "1", "0"])):
-        gain(d, (s.center.x, 0), s.N, f"$v_{{{v}}}$", 0.5, (0.8, -0.15))
+        gain(d, (s.center.x, 0), s.N, f"$v_{{{v}}}{n}$", 0.5, (0.8 + wide, -0.15))
         if i:
             wire(d, sums[i - 1].E, s.W)
     wire(d, sums[-1].E, (sums[-1].E.x + WIRE, -LADDER), "$y[n]$", "right")
     return d
 
 
-def draw_normalised():
-    """One stage of the normalised lattice: a rotation of the two inputs."""
+def draw_normalised(n=""):
+    """One stage of the normalised lattice: a rotation of the two inputs.
+
+    ``n`` is appended to the coefficients, as in ``draw_ladder``.
+    """
+    wide = LPV_SHIFT if n else 0
     d = schemdraw.Drawing(show=False)
     left, right = 2.0, 6.6  # the x of the left and of the right adder
     top, bottom = adder(d, right, ROW), adder(d, left, 0)
@@ -154,20 +165,24 @@ def draw_normalised():
     z = add_centred(d, box(DELAY), right + 2.0, 0)
 
     wire(d, (0, ROW), ft.center, fwd("m"), head=False)
-    gain(d, ft.center, top.W, "$c_m$", 0.5, (0, 0.45))
+    gain(d, ft.center, top.W, f"$c_m{n}$", 0.5, (0, 0.45))
     wire(d, top.E, (right + WIRE * 2, ROW), fwd("m-1"))
     wire(d, (z.E.x + WIRE * 2, 0), z.E, bwd("m-1"))
     wire(d, z.W, bt.center, head=False)
     tag(d, (z.W.x + bt.center.x) / 2, -0.8, bwd("m-1", True))
-    gain(d, bt.center, bottom.E, "$c_m$", 0.5, (0, -0.45))
+    gain(d, bt.center, bottom.E, f"$c_m{n}$", 0.5, (0, -0.45))
     wire(d, bottom.W, (0, 0), bwd("m"), "top")
-    gain(d, ft.center, bottom.N, r"$\bar{k}_m$", 0.5, (-0.55, 0))
-    gain(d, bt.center, top.S, "$-k_m$", 0.5, (0.75, 0))
+    gain(d, ft.center, bottom.N, rf"$\bar{{k}}_m{n}$", 0.5, (-0.55 - wide, 0))
+    gain(d, bt.center, top.S, f"$-k_m{n}$", 0.5, (0.75 + wide, 0))
     return d
 
 
-def draw_fir():
-    """The FIR lattice: the stages 1, 2, M from the left."""
+def draw_fir(n=""):
+    """The FIR lattice: the stages 1, 2, M from the left.
+
+    ``n`` is appended to the coefficients, as in ``draw_ladder``.
+    """
+    wide = LPV_SHIFT if n else 0
     d = schemdraw.Drawing(show=False)
     delay, taps, adders = 1.2, 2.6, 4.6  # from the start of a stage
     starts = [1.0, 1.0 + PITCH, 1.0 + 2 * PITCH + GAP]
@@ -184,7 +199,7 @@ def draw_fir():
         wire(d, below, z.W, bwd(previous), "bottom", dashed=last)
         wire(d, z.E, bt.center, head=False)
         tag(d, (z.E.x + bt.center.x) / 2, -0.95, bwd(previous, True))
-        gain(d, bt.center, f.S, f"$k_{{{m}}}$", 0.3, (-1.0, 0))
+        gain(d, bt.center, f.S, f"$k_{{{m}}}{n}$", 0.3, (-1.0 - wide, 0))
         if last:  # the backward signal of the last stage is not needed
             wire(d, top, f.W, fwd(previous), dashed=True)
         else:
@@ -193,7 +208,7 @@ def draw_fir():
             wire(d, ft.center, f.W)
             b = adder(d, x0 + adders, 0)
             wire(d, bt.center, b.W)
-            gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}$", 0.3, (-1.0, 0))
+            gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}{n}$", 0.3, (-1.0 - wide, 0))
             below = b.E
         top = f.E
     wire(d, top, (top.x + WIRE * 3, ROW), "$y[n]=e_M[n]$", "right")
@@ -202,15 +217,13 @@ def draw_fir():
 
 if __name__ == "__main__":
     here = Path(__file__).parent
-    for name, draw in {
-        "ladder": draw_ladder,
-        "normalised": draw_normalised,
-        "fir": draw_fir,
-    }.items():
-        draw().draw(show=False).fig.savefig(
-            here / f"lattice_{name}.svg",
-            bbox_inches="tight",
-            pad_inches=0.02,
-            transparent=True,
-            metadata={"Date": None},
-        )
+    figures = {"ladder": draw_ladder, "normalised": draw_normalised, "fir": draw_fir}
+    for suffix, n in {"": "", "_lpv": "[n]"}.items():
+        for name, draw in figures.items():
+            draw(n).draw(show=False).fig.savefig(
+                here / f"lattice_{name}{suffix}.svg",
+                bbox_inches="tight",
+                pad_inches=0.02,
+                transparent=True,
+                metadata={"Date": None},
+            )

@@ -70,14 +70,6 @@ def test_lpv_latcfilt_matches_reference(dtype, normalised, Mb):
     torch.testing.assert_close(zf, zf_ref)
 
 
-def test_lti_latcfilt_matches_lfilter():
-    B, N, M = 3, 40, 4
-    k = _reflection(B, M, dtype=F64)
-    v = torch.randn(B, M + 1, dtype=F64)
-    x = torch.randn(B, N, dtype=F64)
-    torch.testing.assert_close(lti.latcfilt(k, v, x), lti.lfilter(*lti.latc2tf(k, v), x))
-
-
 @pytest.mark.parametrize("normalised", [False, True])
 def test_lti_latcfilt_matches_reference(normalised):
     B, N, M, L = 3, 40, 3, 6

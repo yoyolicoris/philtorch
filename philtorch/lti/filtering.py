@@ -589,7 +589,8 @@ def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tenso
     for m in range(k.size(-1)):
         past = x.new_zeros(x.size(0), 1) if zi is None else zi[:, m : m + 1]
         stored = torch.cat([past, backward], 1)
-        final.append(stored[:, -1:])
+        # a copy, so that the stage's buffer is freed after the stage
+        final.append(stored[:, -1:].clone())
         delayed = stored[:, :-1]
         km = k[..., m]
         forward, backward = forward.addcmul(km, delayed), delayed.addcmul(km.conj(), forward)
@@ -704,18 +705,24 @@ def latcfilt(
         D = v_0 \prod_{i=1}^{M'} c_i
             + \sum_{m=1}^{M'} \bar{k}_m v_m \prod_{i=m+1}^{M'} c_i.
 
+    Its transfer function is that of the plain lattice with the ladder
+    coefficients :math:`v_m \prod_{i=m+1}^{M'} c_i`.
+
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(B, M)` or :math:`(M)`, of dtype float16, bfloat16,
-            float32, float64, complex64 or complex128. :math:`M` may be 0.
+            :math:`(\text{batch}, M)` or :math:`(M)`, of dtype float16,
+            bfloat16, float32, float64, complex64 or complex128. :math:`M`
+            may be 0.
         v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
-            :math:`(B, M_b + 1)` or :math:`(M_b + 1)`, with any
+            :math:`(\text{batch}, M_b + 1)` or :math:`(M_b + 1)`, with any
             :math:`M_b \ge 0`.
-        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
+        x (Tensor): input signals, of shape :math:`(\text{batch}, N)` or
+            :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M'-1}[-1]` (of the
             normalised lattice with ``normalised=True``), of shape
-            :math:`(B, M')` or :math:`(M')`. Default: ``None``, all zero.
+            :math:`(\text{batch}, M')` or :math:`(M')`. Default: ``None``,
+            all zero.
         normalised (bool, optional): run the normalised lattice.
             Default: ``False``.
         unroll_factor (int, optional): see :func:`state_space`.
@@ -725,7 +732,7 @@ def latcfilt(
         Tensor or tuple of Tensor: the filtered signals, of the shape of
         :attr:`x`, and with :attr:`zi`, the final state
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of shape
-        :math:`(B, M')`, or :math:`(M')` when :attr:`k`, :attr:`v`,
+        :math:`(\text{batch}, M')`, or :math:`(M')` when :attr:`k`, :attr:`v`,
         :attr:`x` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
         batched signals still gives one final state per signal. The final
         state is empty when :math:`M' = 0`, where the filter is a gain.

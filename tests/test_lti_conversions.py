@@ -9,6 +9,7 @@ from philtorch.lti import (
     cascade_ss,
     invresz,
     latc2tf,
+    latcfilt,
     pfefilt,
     poly2rc,
     rc2poly,
@@ -602,30 +603,6 @@ def _random_k(*lead: int, M: int, dtype: torch.dtype) -> torch.Tensor:
     return k.to(dtype)
 
 
-def _lattice_ladder_impulse(k: torch.Tensor, v: torch.Tensor, N: int) -> torch.Tensor:
-    """The first N samples of the impulse response of a lattice-ladder filter, run sample by sample.
-
-    f_{m-1}[n] = f_m[n] - k_m g_{m-1}[n-1], g_m[n] = conj(k_m) f_{m-1}[n] + g_{m-1}[n-1],
-    and y[n] = sum_m v_m g_m[n], with f_S[n] = x[n]. The stages number S = max(M, len(v) - 1):
-    zeros pad k, and v.
-    """
-    S = max(k.numel(), v.numel() - 1)
-    k = torch.cat([k, k.new_zeros(S - k.numel())])
-    v = torch.cat([v, v.new_zeros(S + 1 - v.numel())])
-    g_prev = torch.zeros(S + 1, dtype=k.dtype)
-    y = []
-    for n in range(N):
-        f = k.new_tensor(1.0 if n == 0 else 0.0)
-        g = torch.zeros_like(g_prev)
-        for m in range(S, 0, -1):
-            f = f - k[m - 1] * g_prev[m - 1]
-            g[m] = k[m - 1].conj() * f + g_prev[m - 1]
-        g[0] = f
-        y.append((v * g).sum())
-        g_prev = g
-    return torch.stack(y)
-
-
 @pytest.mark.parametrize(("dtype", "batched"), [(torch.complex128, False), (F64, True)])
 def test_rc2poly_and_poly2rc_are_inverse(dtype, batched):
     torch.manual_seed(0)
@@ -635,17 +612,16 @@ def test_rc2poly_and_poly2rc_are_inverse(dtype, batched):
 
 # a one-tap all-pole v, a short v, a full v and a long v, for M = 4
 @pytest.mark.parametrize("L", [1, 3, 5, 7])
-def test_latc2tf_matches_the_lattice_recursion(L):
+def test_latc2tf_matches_latcfilt(L):
     torch.manual_seed(0)
     M, N = 4, 30
     k = _random_k(M=M, dtype=torch.complex128)
     v = torch.randn(L, dtype=torch.complex128)
     b, a = latc2tf(k, v)
     assert (b.shape, a.shape) == ((L,), (M,))
-    x = np.zeros(N)
-    x[0] = 1.0
-    y = signal.lfilter(b.numpy(), np.r_[1.0, a.numpy()], x)
-    np.testing.assert_allclose(y, _lattice_ladder_impulse(k, v, N).numpy(), atol=1e-10)
+    x = torch.randn(N, dtype=torch.complex128)
+    y = signal.lfilter(b.numpy(), np.r_[1.0, a.numpy()], x.numpy())
+    np.testing.assert_allclose(y, latcfilt(k, v, x).numpy(), atol=1e-10)
 
 
 # a short v, a full v and a long v, for M = 4

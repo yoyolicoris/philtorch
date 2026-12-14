@@ -373,35 +373,38 @@ def latcfilt(
     backward signals with the coefficients :math:`v_0[n], \dots, v_{M_b}[n]`,
     where :math:`\bar{k}_m[n]` is the complex conjugate of :math:`k_m[n]`:
 
-    .. image:: /figures/lattice_ladder.svg
+    .. image:: /figures/lattice_ladder_lpv.svg
         :alt: The lattice-ladder filter: stages M to 1 carry x[n] to e_0[n],
-            each with a branch -k_m into the forward signal and a branch
-            conjugate k_m into the backward signal, and the taps v_m sum the
-            backward signals into y[n].
+            each with a branch -k_m[n] into the forward signal and a branch
+            conjugate k_m[n] into the backward signal, and the taps v_m[n] sum
+            the backward signals into y[n].
 
-    The figure shows :math:`M_b = M`, and the coefficients without their step
-    :math:`n`. With :math:`M_b < M`, the ladder sums the first
-    :math:`M_b + 1` backward signals only. With :math:`M_b > M`, :math:`k`
-    gets :math:`M_b - M` more stages with zero reflection coefficients, each a
-    delay of one sample, so the lattice has :math:`M' = \max(M, M_b)` stages.
-    The structure is that of `Digital
-    lattice and ladder filter synthesis`_ (Gray and Markel, 1973), run as its
-    state-space model, as in `State-space structures of ladder canonical
-    forms`_ (Morf and Lee, 1980), with :func:`state_space`. The model is that
-    of :func:`philtorch.lti.latcfilt`, with the coefficients of step :math:`n`
-    at step :math:`n`: they act on the state :math:`\mathbf{h}[n]`, the
+    The figure shows :math:`M_b = M`; otherwise the lattice has
+    :math:`M' = \max(M, M_b)` stages, as :func:`philtorch.lti.latcfilt`
+    explains. The structure is that of `Digital lattice and ladder filter
+    synthesis`_ (Gray and Markel, 1973), run as the state-space model of
+    :func:`state_space`, as in `State-space structures of ladder canonical
+    forms`_ (Morf and Lee, 1980). Its matrices at step :math:`n` are those of
+    :func:`philtorch.lti.latcfilt`, with :math:`k_m[n]` and :math:`v_m[n]`
+    in place of :math:`k_m` and :math:`v_m`. They act on the state, the
     backward signals :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`,
     which earlier steps computed with their own coefficients.
 
     With ``normalised=True``, each stage is that of `A normalized digital
-    filter structure`_ (Gray and Markel, 1975), drawn in
-    :func:`philtorch.lti.latcfilt`, with
+    filter structure`_ (Gray and Markel, 1975), with
     :math:`c_m[n] = \sqrt{1 - |k_m[n]|^2}`, which is NaN for
-    :math:`|k_m[n]| > 1`. With constant coefficients, the
-    normalised lattice equals the plain one with rescaled ladder
-    coefficients. With time-varying :attr:`k` the two differ, since the
-    backward signals :math:`\tilde{e}_{m-1}[n - 1]` that step :math:`n` reads
-    were scaled with the coefficients of earlier steps.
+    :math:`|k_m[n]| > 1`:
+
+    .. image:: /figures/lattice_normalised_lpv.svg
+        :alt: Stage m of the normalised lattice: the gain c_m[n] on both the
+            forward signal and the delayed backward signal, with the
+            branches -k_m[n] and conjugate k_m[n] between them.
+
+    Its matrices at step :math:`n` are again those of
+    :func:`philtorch.lti.latcfilt`. With constant coefficients, the normalised
+    lattice equals the plain one with rescaled ladder coefficients; with
+    time-varying :attr:`k` the two differ, since the backward signals that
+    step :math:`n` reads were scaled with the coefficients of earlier steps.
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, of
@@ -431,8 +434,9 @@ def latcfilt(
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
             of dtype float16, bfloat16, float32, float64, complex64 or
             complex128, or doesn't share a dtype and a device with the
-            others, has the wrong number of dimensions, the batch sizes or the
-            numbers of steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
+            others, has the wrong number of dimensions, the batch sizes of
+            :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` or the numbers of
+            steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
             :attr:`v` has no coefficient, :attr:`zi` has a number of states
             other than :math:`M'`, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
@@ -467,14 +471,13 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     :math:`y[n] = e_M[n]`, where :math:`\bar{k}_m[n]` is the complex conjugate
     of :math:`k_m[n]`:
 
-    .. image:: /figures/lattice_fir.svg
+    .. image:: /figures/lattice_fir_lpv.svg
         :alt: The FIR lattice: x[n] feeds both the forward and the backward
-            signal of stage 1, and each stage m adds k_m times the delayed
-            backward signal to the forward signal, and conjugate k_m times
+            signal of stage 1, and each stage m adds k_m[n] times the delayed
+            backward signal to the forward signal, and conjugate k_m[n] times
             the forward signal to the delayed backward signal.
 
-    The figure shows the coefficients without their step :math:`n`. The
-    coefficients of step :math:`n` are used at step :math:`n`, on the
+    The coefficients of step :math:`n` are used at step :math:`n`, on the
     backward signals that earlier steps computed with their own coefficients.
     With constant coefficients, this is :func:`philtorch.lti.latcfir`.
 
@@ -498,9 +501,9 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not of dtype
             float16, bfloat16, float32, float64, complex64 or complex128, or
             doesn't share a dtype and a device with the others, has the wrong
-            number of dimensions, the batch sizes or the numbers of steps of
-            :attr:`k` and :attr:`x` differ, or :attr:`zi` has a number of
-            states other than :math:`M`.
+            number of dimensions, the batch sizes of :attr:`k`, :attr:`x` and
+            :attr:`zi` or the numbers of steps of :attr:`k` and :attr:`x`
+            differ, or :attr:`zi` has a number of states other than :math:`M`.
 
     Example::
 
