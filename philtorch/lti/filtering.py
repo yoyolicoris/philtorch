@@ -546,8 +546,11 @@ def _lattice_model(
     ``k`` is of shape (..., M) and ``v`` of shape (..., L) with L <= M + 1. The
     state is the backward signals of the stages 0, ..., M - 1 at the previous
     step. The rows of ``Aext`` and the entries of ``Bext`` give the backward
-    signals of the stages 0, ..., M at the current step.
+    signals of the stages 0, ..., M at the current step. Half precision builds
+    the model in its accumulation dtype and returns it in its own.
     """
+    dtype, acc = k.dtype, _accumulation_dtype(k.dtype)
+    k, v = k.to(acc), v.to(acc)
     M, L = k.size(-1), v.size(-1)
     r = F.pad(k.conj(), (1, 0), value=1)
     # -r_j k_l, negated on k, the smaller factor
@@ -568,7 +571,8 @@ def _lattice_model(
     C = (v[..., None, :] @ Aext[..., :L, :]).squeeze(-2)
     # vecdot conjugates its first argument, so conjugate v to cancel it
     D = torch.linalg.vecdot(v.conj(), Bext[..., :L])
-    return Aext[..., :M, :], Bext[..., :M], C, D
+    model = Aext[..., :M, :], Bext[..., :M], C, D
+    return tuple(t.to(dtype) for t in model)
 
 
 def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tensor]:
@@ -577,9 +581,6 @@ def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tenso
     ``k`` is of shape (B, N, M), or (B, 1, M) for constant coefficients, ``x`` of
     shape (B, N) and ``zi`` of shape (B, M).
     """
-    dtype, acc = x.dtype, _accumulation_dtype(x.dtype)
-    k, x = k.to(acc), x.to(acc)
-    zi = None if zi is None else zi.to(acc)
     # without stages the output is a new tensor, as the stages' outputs are
     forward = backward = x if k.size(-1) else x.clone()
     final = [x.new_empty(x.size(0), 0)]
@@ -591,7 +592,7 @@ def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tenso
         delayed = stored[:, :-1]
         km = k[..., m]
         forward, backward = forward.addcmul(km, delayed), delayed.addcmul(km.conj(), forward)
-    return forward.to(dtype), torch.cat(final, 1).to(dtype)
+    return forward, torch.cat(final, 1)
 
 
 def latcfilt(

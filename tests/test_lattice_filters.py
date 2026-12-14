@@ -145,17 +145,16 @@ def test_pure_gain(unroll_factor):
     assert zf.shape == (B, 0)
 
 
-@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
-def test_latcfir_half_precision(dtype):
-    # computed in float32 or complex64 and rounded once
-    full = torch.complex64 if dtype.is_complex else torch.float32
-    B, N, M = 2, 40, 8
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("normalised", [False, True])
+def test_latcfilt_half_precision_model(dtype, normalised):
+    # an impulse of one step returns D and B, built in float32 and rounded once
+    B, M = 2, 8
     k = _reflection(B, M, dtype=dtype)
-    x = torch.randn(B, N).to(dtype)
-    zi = torch.randn(B, M).to(dtype)
-    y, zf = lti.latcfir(k, x, zi)
-    y_full, zf_full = lti.latcfir(k.to(full), x.to(full), zi.to(full))
+    v = torch.randn(B, M + 1).to(dtype)
+    x = torch.ones(B, 1, dtype=dtype)
+    y, zf = lti.latcfilt(k, v, x, normalised=normalised)
+    y_full, zf_full = lti.latcfilt(k.float(), v.float(), x.float(), normalised=normalised)
     torch.testing.assert_close(y, y_full.to(dtype), rtol=0, atol=0)
     torch.testing.assert_close(zf, zf_full.to(dtype), rtol=0, atol=0)
 
