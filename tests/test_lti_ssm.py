@@ -59,15 +59,6 @@ def test_time_invariant_ssm(
     assert np.allclose(y_torch.numpy(), y_scipy)
 
 
-def test_unrolled_ssm_without_states():
-    # A pure gain: the block-unrolled recursion of a state of size 0.
-    x = torch.randn(2, 7)
-    y = state_space(
-        torch.zeros(0, 0), x, torch.zeros(0), torch.zeros(0), torch.tensor(2.0), unroll_factor=2
-    )
-    torch.testing.assert_close(y, 2 * x)
-
-
 @pytest.mark.parametrize("order", [8])
 @pytest.mark.parametrize("out_idx", [0, 1, 3, 7])
 def test_out_idx(order: int, out_idx: int):

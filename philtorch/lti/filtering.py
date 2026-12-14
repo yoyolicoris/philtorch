@@ -565,7 +565,8 @@ def _lattice_model(
         # P[j, l] is the product of c_i for i = j + 1, ..., l
         upper = torch.ones(M + 1, M, dtype=torch.bool, device=k.device).triu()
         P = F.pad(c[..., None, :].where(upper, 1).cumprod(-1), (1, 0), value=1)
-        Aext = torch.triu(kk * P[..., :M]).diagonal_scatter(c, -1, -2, -1)
+        # c in kk's dtype: a real c scattered into a complex kk has no backward
+        Aext = torch.triu(kk * P[..., :M]).diagonal_scatter(c.to(kk.dtype), -1, -2, -1)
         Bext = r * P[..., M]
     else:
         # -|k_j|^2 on the subdiagonal, raised to 1 - |k_j|^2
@@ -615,7 +616,7 @@ def latcfilt(
 
     .. image:: /figures/lattice_ladder.svg
         :alt: The lattice-ladder filter: stages M to 1 carry x[n] to e_0[n],
-            each with a branch k_m into the forward signal and a branch
+            each with a branch -k_m into the forward signal and a branch
             conjugate k_m into the backward signal, and the taps v_m sum the
             backward signals into y[n].
 
@@ -656,7 +657,7 @@ def latcfilt(
             0 & \cdots & & 0 & 1 - |k_{M'}|^2
         \end{bmatrix} \mathbf{h}[n] + \begin{bmatrix}
             1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'}
-        \end{bmatrix} x[n],
+        \end{bmatrix} x[n].
 
     The first :math:`M'` of these backward signals are the next state
     :math:`\mathbf{h}[n + 1]`, and
@@ -669,7 +670,7 @@ def latcfilt(
     .. image:: /figures/lattice_normalised.svg
         :alt: Stage m of the normalised lattice: the gain c_m on both the
             forward signal and the delayed backward signal, with the
-            branches k_m and conjugate k_m between them.
+            branches -k_m and conjugate k_m between them.
 
     The state-space model becomes
 

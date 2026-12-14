@@ -729,51 +729,11 @@ z
     </g>
    </g>
    <g id="text_10">
-    <!-- $k_m$ -->
-    <g transform="translate(295.719966 91.309397) scale(0.11 -0.11)">
-     <use xlink:href="#Cmmi10-3e" transform="translate(0 0.609375)"/>
-     <use xlink:href="#Cmmi10-45" transform="translate(52.001953 -14.390587) scale(0.7)"/>
-    </g>
-   </g>
-   <g id="text_11">
-    <!-- + -->
-    <g transform="translate(261.974817 14.359374) scale(0.11 -0.11)">
-     <defs>
-      <path id="DejaVuSerif-e" d="M 2931 4013 
-L 2931 2259 
-L 4684 2259 
-L 4684 1753 
-L 2931 1753 
-L 2931 0 
-L 2431 0 
-L 2431 1753 
-L 678 1753 
-L 678 2259 
-L 2431 2259 
-L 2431 4013 
-L 2931 4013 
-z
-" transform="scale(0.015625)"/>
-     </defs>
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_12">
-    <!-- $-$ -->
-    <g transform="translate(290.088561 42.175969) scale(0.11 -0.11)">
-     <use xlink:href="#Cmsy10-11"/>
-    </g>
-   </g>
-   <g id="text_13">
-    <!-- + -->
-    <g transform="translate(109.102779 163.26071) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_14">
-    <!-- + -->
-    <g transform="translate(107.117428 131.495092) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
+    <!-- $-k_m$ -->
+    <g transform="translate(299.42637 91.309397) scale(0.11 -0.11)">
+     <use xlink:href="#Cmsy10-11" transform="translate(0 0.609375)"/>
+     <use xlink:href="#Cmmi10-3e" transform="translate(77.685547 0.609375)"/>
+     <use xlink:href="#Cmmi10-45" transform="translate(129.6875 -14.390587) scale(0.7)"/>
     </g>
    </g>
    <g id="patch_15">

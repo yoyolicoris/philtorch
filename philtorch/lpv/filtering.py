@@ -375,7 +375,7 @@ def latcfilt(
 
     .. image:: /figures/lattice_ladder.svg
         :alt: The lattice-ladder filter: stages M to 1 carry x[n] to e_0[n],
-            each with a branch k_m into the forward signal and a branch
+            each with a branch -k_m into the forward signal and a branch
             conjugate k_m into the backward signal, and the taps v_m sum the
             backward signals into y[n].
 

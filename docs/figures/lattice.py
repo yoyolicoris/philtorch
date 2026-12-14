@@ -4,8 +4,8 @@ Writes three signal-flow diagrams next to this file, in the symbols of the
 lattice-ladder figures of Morf and Lee: ``lattice_ladder.svg`` (``latcfilt``),
 ``lattice_normalised.svg`` (one stage of the normalised lattice) and
 ``lattice_fir.svg`` (``latcfir``). Stages ``M``, ``2`` and ``1`` are drawn, with
-a dashed gap for those left out. Run it after changing a diagram, and commit
-the SVGs::
+a dashed gap for those left out. Every adder sums its inputs: a subtraction is
+a negative gain. Run it after changing a diagram, and commit the SVGs::
 
     pixi exec --spec schemdraw --spec matplotlib-base python docs/figures/lattice.py
 """
@@ -75,11 +75,6 @@ def tag(d, x, y, label, halign="center"):
     return d.add(elm.Label().at((x, y)).label(label, halign=halign))
 
 
-def sign(d, node, dx, dy, symbol):
-    """Mark the sign of an adder's input, ``(dx, dy)`` from its centre."""
-    tag(d, node.center.x + dx, node.center.y + dy, symbol)
-
-
 def gain(d, start, stop, label, along, aside, head=True):
     """Add a wire with a gain triangle a fraction ``along`` of it, labelled
     at ``aside``, a shift from the triangle's centre."""
@@ -121,20 +116,17 @@ def draw_ladder():
         node = tap(d, x0, 0)  # the backward signal of stage m leaves here
 
         wire(d, top, f.W, "$x[n]=e_M[n]$" if i == 0 else None, "left", dashed=i == 1)
-        wire(d, f.E, ft.center, fwd(below), head=False)
+        wire(d, f.E, ft.center, head=False)
+        tag(d, ft.center.x + 0.3, ROW + 0.45, fwd(below), "left")
         top = ft.center
         wire(d, inputs[i], z.E, dashed=i == 0)
         wire(d, z.W, bt.center, head=False)
-        tag(d, (z.W.x + bt.center.x) / 2, -0.8, bwd(below, True))
+        tag(d, (z.W.x + bt.center.x) / 2, -1.05, bwd(below, True))
         wire(d, bt.center, b.E)
         wire(d, b.W, node.center, head=False)
-        tag(d, x0 + 0.6, 0.4, bwd(m))
-        gain(d, bt.center, f.S, f"$k_{{{m}}}$", 0.3, (0.8, 0))
-        gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}$", 0.3, (0.8, 0))
-        sign(d, f, -0.4, 0.4, "+")
-        sign(d, f, -0.4, -0.4, "$-$")
-        sign(d, b, 0.4, -0.4, "+")
-        sign(d, b, -0.4, 0.4, "+")
+        tag(d, x0 + 1.05, -0.4, bwd(m))
+        gain(d, bt.center, f.S, f"$-k_{{{m}}}$", 0.3, (1.4, 0))
+        gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}$", 0.3, (1.1, 0))
     wire(d, top, (end, ROW), head=False)
     wire(d, (end, ROW), (end, 0), head=False)
     tag(d, end + 0.3, ROW / 2, bwd(0) + "$=$" + fwd(0), "left")
@@ -143,10 +135,10 @@ def draw_ladder():
     # The nodes, from the left, that feed the ladder; the sums are below them.
     nodes = [*starts, end]
     sums = [adder(d, x, -LADDER) for x in nodes[1:]]
-    gain(d, (nodes[0], 0), (nodes[0], -LADDER), "$v_{M}$", 0.5, (0.6, 0), head=False)
+    gain(d, (nodes[0], 0), (nodes[0], -LADDER), "$v_{M}$", 0.5, (0.8, -0.15), head=False)
     wire(d, (nodes[0], -LADDER), sums[0].W, dashed=True)
     for i, (s, v) in enumerate(zip(sums, ["2", "1", "0"])):
-        gain(d, (s.center.x, 0), s.N, f"$v_{{{v}}}$", 0.5, (0.6, 0))
+        gain(d, (s.center.x, 0), s.N, f"$v_{{{v}}}$", 0.5, (0.8, -0.15))
         if i:
             wire(d, sums[i - 1].E, s.W)
     wire(d, sums[-1].E, (sums[-1].E.x + WIRE, -LADDER), "$y[n]$", "right")
@@ -170,11 +162,7 @@ def draw_normalised():
     gain(d, bt.center, bottom.E, "$c_m$", 0.5, (0, -0.45))
     wire(d, bottom.W, (0, 0), bwd("m"), "top")
     gain(d, ft.center, bottom.N, r"$\bar{k}_m$", 0.5, (-0.55, 0))
-    gain(d, bt.center, top.S, "$k_m$", 0.5, (0.55, 0))
-    sign(d, top, -0.35, 0.35, "+")
-    sign(d, top, 0.35, -0.4, "$-$")
-    sign(d, bottom, 0.4, -0.4, "+")
-    sign(d, bottom, 0.35, 0.4, "+")
+    gain(d, bt.center, top.S, "$-k_m$", 0.5, (0.75, 0))
     return d
 
 
@@ -196,9 +184,7 @@ def draw_fir():
         wire(d, below, z.W, bwd(previous), "bottom", dashed=last)
         wire(d, z.E, bt.center, head=False)
         tag(d, (z.E.x + bt.center.x) / 2, -0.95, bwd(previous, True))
-        gain(d, bt.center, f.S, f"$k_{{{m}}}$", 0.3, (-0.75, 0))
-        sign(d, f, -0.4, 0.4, "+")
-        sign(d, f, 0.4, -0.4, "+")
+        gain(d, bt.center, f.S, f"$k_{{{m}}}$", 0.3, (-1.0, 0))
         if last:  # the backward signal of the last stage is not needed
             wire(d, top, f.W, fwd(previous), dashed=True)
         else:
@@ -207,9 +193,7 @@ def draw_fir():
             wire(d, ft.center, f.W)
             b = adder(d, x0 + adders, 0)
             wire(d, bt.center, b.W)
-            gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}$", 0.3, (-0.75, 0))
-            sign(d, b, -0.4, -0.4, "+")
-            sign(d, b, 0.4, 0.4, "+")
+            gain(d, ft.center, b.N, rf"$\bar{{k}}_{{{m}}}$", 0.3, (-1.0, 0))
             below = b.E
         top = f.E
     wire(d, top, (top.x + WIRE * 3, ROW), "$y[n]=e_M[n]$", "right")

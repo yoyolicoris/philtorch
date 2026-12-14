@@ -826,7 +826,7 @@ z
    </g>
    <g id="text_5">
     <!-- $k_{1}$ -->
-    <g transform="translate(87.544165 54.128995) scale(0.11 -0.11)">
+    <g transform="translate(83.286959 54.128995) scale(0.11 -0.11)">
      <defs>
       <path id="Cmmi10-3e" d="M 341 116 
 Q 341 153 347 172 
@@ -893,35 +893,6 @@ z
     </g>
    </g>
    <g id="text_6">
-    <!-- + -->
-    <g transform="translate(117.850781 10.958875) scale(0.11 -0.11)">
-     <defs>
-      <path id="DejaVuSerif-e" d="M 2931 4013 
-L 2931 2259 
-L 4684 2259 
-L 4684 1753 
-L 2931 1753 
-L 2931 0 
-L 2431 0 
-L 2431 1753 
-L 678 1753 
-L 678 2259 
-L 2431 2259 
-L 2431 4013 
-L 2931 4013 
-z
-" transform="scale(0.015625)"/>
-     </defs>
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_7">
-    <!-- + -->
-    <g transform="translate(131.473841 24.581935) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_8">
     <!-- $e_{0}[n]$ -->
     <g transform="translate(53.792517 12.244324) scale(0.11 -0.11)">
      <use xlink:href="#Cmmi10-3"/>
@@ -931,9 +902,9 @@ z
      <use xlink:href="#Cmr10-48" transform="translate(174.900103 0)"/>
     </g>
    </g>
-   <g id="text_9">
+   <g id="text_7">
     <!-- $\bar{k}_{1}$ -->
-    <g transform="translate(90.09555 35.302331) scale(0.11 -0.11)">
+    <g transform="translate(85.838344 35.302331) scale(0.11 -0.11)">
      <defs>
       <path id="Cmr10-83" d="M 441 3553 
 L 441 3775 
@@ -948,19 +919,7 @@ z
      <use xlink:href="#Cmr10-64" transform="translate(56.006244 -14.359337) scale(0.7)"/>
     </g>
    </g>
-   <g id="text_10">
-    <!-- + -->
-    <g transform="translate(120.622166 78.439795) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_11">
-    <!-- + -->
-    <g transform="translate(134.245226 64.816735) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_12">
+   <g id="text_8">
     <!-- $z^{-1}$ -->
     <g transform="translate(179.150055 72.513681) scale(0.11 -0.11)">
      <use xlink:href="#Cmmi10-46" transform="translate(0 0.084203)"/>
@@ -968,7 +927,7 @@ z
      <use xlink:href="#Cmr10-64" transform="translate(112.12444 41.373437) scale(0.7)"/>
     </g>
    </g>
-   <g id="text_13">
+   <g id="text_9">
     <!-- $\tilde{e}_{1}[n]$ -->
     <g transform="translate(144.251009 80.290887) scale(0.11 -0.11)">
      <use xlink:href="#Cmr10-4b" transform="translate(4.324219 -0.484375)"/>
@@ -979,7 +938,7 @@ z
      <use xlink:href="#Cmr10-48" transform="translate(178.904394 0)"/>
     </g>
    </g>
-   <g id="text_14">
+   <g id="text_10">
     <!-- $\tilde{e}_{1}[n-1]$ -->
     <g transform="translate(185.246042 85.008182) scale(0.11 -0.11)">
      <use xlink:href="#Cmr10-4b" transform="translate(4.324219 -0.484375)"/>
@@ -992,9 +951,9 @@ z
      <use xlink:href="#Cmr10-48" transform="translate(346.590055 0)"/>
     </g>
    </g>
-   <g id="text_15">
+   <g id="text_11">
     <!-- $k_{2}$ -->
-    <g transform="translate(203.340174 54.128995) scale(0.11 -0.11)">
+    <g transform="translate(199.082968 54.128995) scale(0.11 -0.11)">
      <defs>
       <path id="Cmr10-31" d="M 319 0 
 L 319 172 
@@ -1042,19 +1001,7 @@ z
      <use xlink:href="#Cmr10-31" transform="translate(52.001953 -14.390587) scale(0.7)"/>
     </g>
    </g>
-   <g id="text_16">
-    <!-- + -->
-    <g transform="translate(233.64679 10.958875) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_17">
-    <!-- + -->
-    <g transform="translate(247.26985 24.581935) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_18">
+   <g id="text_12">
     <!-- $e_{1}[n]$ -->
     <g transform="translate(161.074113 12.244324) scale(0.11 -0.11)">
      <use xlink:href="#Cmmi10-3"/>
@@ -1064,27 +1011,15 @@ z
      <use xlink:href="#Cmr10-48" transform="translate(174.900103 0)"/>
     </g>
    </g>
-   <g id="text_19">
+   <g id="text_13">
     <!-- $\bar{k}_{2}$ -->
-    <g transform="translate(205.891559 35.302331) scale(0.11 -0.11)">
+    <g transform="translate(201.634353 35.302331) scale(0.11 -0.11)">
      <use xlink:href="#Cmr10-83" transform="translate(7.109863 27.015625)"/>
      <use xlink:href="#Cmmi10-3e" transform="translate(0 0.640625)"/>
      <use xlink:href="#Cmr10-31" transform="translate(56.006244 -14.359337) scale(0.7)"/>
     </g>
    </g>
-   <g id="text_20">
-    <!-- + -->
-    <g transform="translate(236.418175 78.439795) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_21">
-    <!-- + -->
-    <g transform="translate(250.041234 64.816735) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_22">
+   <g id="text_14">
     <!-- $z^{-1}$ -->
     <g transform="translate(335.815244 72.513681) scale(0.11 -0.11)">
      <use xlink:href="#Cmmi10-46" transform="translate(0 0.084203)"/>
@@ -1092,7 +1027,7 @@ z
      <use xlink:href="#Cmr10-64" transform="translate(112.12444 41.373437) scale(0.7)"/>
     </g>
    </g>
-   <g id="text_23">
+   <g id="text_15">
     <!-- $\tilde{e}_{M-1}[n]$ -->
     <g transform="translate(272.231608 80.290887) scale(0.11 -0.11)">
      <defs>
@@ -1165,7 +1100,7 @@ z
      <use xlink:href="#Cmr10-48" transform="translate(329.199396 0)"/>
     </g>
    </g>
-   <g id="text_24">
+   <g id="text_16">
     <!-- $\tilde{e}_{M-1}[n-1]$ -->
     <g transform="translate(333.661231 85.008182) scale(0.11 -0.11)">
      <use xlink:href="#Cmr10-4b" transform="translate(4.324219 -0.484375)"/>
@@ -1180,26 +1115,14 @@ z
      <use xlink:href="#Cmr10-48" transform="translate(496.885057 0)"/>
     </g>
    </g>
-   <g id="text_25">
+   <g id="text_17">
     <!-- $k_{M}$ -->
-    <g transform="translate(358.190363 54.128995) scale(0.11 -0.11)">
+    <g transform="translate(353.933157 54.128995) scale(0.11 -0.11)">
      <use xlink:href="#Cmmi10-3e" transform="translate(0 0.609375)"/>
      <use xlink:href="#Cmmi10-2d" transform="translate(52.001953 -14.390587) scale(0.7)"/>
     </g>
    </g>
-   <g id="text_26">
-    <!-- + -->
-    <g transform="translate(390.311978 10.958875) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_27">
-    <!-- + -->
-    <g transform="translate(403.935038 24.581935) scale(0.11 -0.11)">
-     <use xlink:href="#DejaVuSerif-e"/>
-    </g>
-   </g>
-   <g id="text_28">
+   <g id="text_18">
     <!-- $e_{M-1}[n]$ -->
     <g transform="translate(304.380654 9.69) scale(0.11 -0.11)">
      <use xlink:href="#Cmmi10-3"/>
@@ -1211,7 +1134,7 @@ z
      <use xlink:href="#Cmr10-48" transform="translate(325.195105 0)"/>
     </g>
    </g>
-   <g id="text_29">
+   <g id="text_19">
     <!-- $y[n]=e_M[n]$ -->
     <g transform="translate(442.997428 19.447206) scale(0.11 -0.11)">
      <defs>
