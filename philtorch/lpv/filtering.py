@@ -368,10 +368,11 @@ def latcfilt(
     r"""Filter signals with time-varying lattice-ladder filters.
 
     The :math:`M` stages of the lattice, with the reflection coefficients
-    :math:`k_1[n], \dots, k_M[n]`, carry the forward signals :math:`e_m[n]`
-    and the backward signals :math:`\tilde{e}_m[n]`, and its ladder sums the
-    backward signals with the coefficients :math:`v_0[n], \dots, v_{M_b}[n]`,
-    where :math:`\bar{k}_m[n]` is the complex conjugate of :math:`k_m[n]`:
+    :math:`k_1[n], \dots, k_M[n]`, carry the forward signals :math:`e_m[n]`,
+    from :math:`e_M[n] = x[n]` to :math:`e_0[n]`, and the backward signals
+    :math:`\tilde{e}_m[n]`, and its ladder sums the backward signals with the
+    coefficients :math:`v_0[n], \dots, v_{M_b}[n]`, where
+    :math:`\bar{k}_m[n]` is the complex conjugate of :math:`k_m[n]`:
 
     .. image:: /figures/lattice_ladder_lpv.svg
         :alt: The lattice-ladder filter: stages M to 1 carry x[n] to e_0[n],
@@ -382,7 +383,7 @@ def latcfilt(
     The figure shows :math:`M_b = M`; otherwise the lattice has
     :math:`M' = \max(M, M_b)` stages, as :func:`philtorch.lti.latcfilt`
     explains. The structure is that of `Digital lattice and ladder filter
-    synthesis`_ (Gray and Markel, 1973), run as the state-space model of
+    synthesis`_ (Gray and Markel, 1973). It runs as the state-space model of
     :func:`state_space`, as in `State-space structures of ladder canonical
     forms`_ (Morf and Lee, 1980). Its matrices at step :math:`n` are those of
     :func:`philtorch.lti.latcfilt`, with :math:`k_m[n]` and :math:`v_m[n]`
@@ -403,11 +404,9 @@ def latcfilt(
             into the forward signal; the taps v_m[n] sum the backward
             signals.
 
-    Its matrices at step :math:`n` are again those of
-    :func:`philtorch.lti.latcfilt`. With constant coefficients, the normalised
-    lattice equals the plain one with rescaled ladder coefficients; with
-    time-varying :attr:`k` the two differ, since the backward signals that
-    step :math:`n` reads were scaled with the coefficients of earlier steps.
+    With constant coefficients, the normalised lattice equals the plain one
+    with rescaled ladder coefficients; with time-varying :attr:`k` the two
+    differ, since the state was scaled at earlier steps.
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with

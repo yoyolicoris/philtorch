@@ -650,13 +650,12 @@ def rc2poly(k: Tensor) -> Tensor:
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(M)` or :math:`(B, M)`, floating-point or complex.
+            :math:`(M)` or :math:`(B, M)`.
 
     Returns:
         Tensor: the denominator coefficients :math:`a_1, \dots, a_M` of
         :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`, without the
-        leading 1, of :attr:`k`'s shape, dtype and device, empty when
-        :math:`M = 0`.
+        leading 1, of :attr:`k`'s shape, empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`k` is not 1-D or 2-D, or is not floating-point
@@ -691,18 +690,17 @@ def poly2rc(a: Tensor) -> Tensor:
     where :math:`a^{(m)}_m` is the last coefficient of :math:`A_m(z)`, and
     :math:`\tilde{A}_m(z)` is as in :func:`rc2poly`, whose inverse this is.
     It returns the reflection coefficients :math:`k_1, \dots, k_M` of the
-    lattice with the polynomial :math:`A_M(z)`: the denominator of the
-    feedback lattice of :func:`latcfilt`, and the transfer function of the FIR
+    lattices whose polynomial is :math:`A_M(z)`, the denominator of the
+    feedback lattice of :func:`latcfilt` and the transfer function of the FIR
     lattice of :func:`latcfir`.
 
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
-            the leading 1, of shape :math:`(M)` or :math:`(B, M)`,
-            floating-point or complex.
+            the leading 1, of shape :math:`(M)` or :math:`(B, M)`.
 
     Returns:
-        Tensor: the reflection coefficients, of :attr:`a`'s shape, dtype and
-        device, empty when :math:`M = 0`.
+        Tensor: the reflection coefficients, of :attr:`a`'s shape, empty when
+        :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`a` is not 1-D or 2-D, or is not floating-point
@@ -748,25 +746,25 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(M)` or :math:`(B, M)`, floating-point or complex.
+            :math:`(M)` or :math:`(B, M)`.
         v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
             :math:`(M_b + 1)` or :math:`(B, M_b + 1)`, with any
-            :math:`M_b \ge 0`, of :attr:`k`'s dtype and device. Batched
-            :attr:`k` and :attr:`v` have the same batch size, and an unbatched
-            one is shared by the batch.
+            :math:`M_b \ge 0`. An unbatched one of :attr:`k` and :attr:`v`
+            is shared by the batch.
 
     Returns:
         tuple of Tensor: the numerator :math:`b` and the denominator :math:`a`
         without its leading 1, in ascending powers of :math:`z^{-1}` as
-        :func:`~philtorch.lti.lfilter` takes them, of :attr:`k`'s dtype and
-        device, of shapes :math:`(M_b + 1)` and :math:`(M)`, with a leading
-        :math:`B` when :attr:`k` or :attr:`v` is batched. :math:`a` is empty
-        when :math:`M = 0`.
+        :func:`~philtorch.lti.lfilter` takes them, of shapes
+        :math:`(M_b + 1)` and :math:`(M)`, with a leading :math:`B` when
+        :attr:`k` or :attr:`v` is batched. :math:`a` is empty when
+        :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D, is not
-            floating-point or complex, or their batch sizes, dtypes or devices
-            differ; if :attr:`v` has no coefficient.
+            floating-point or complex, their dtypes or devices differ, or both
+            are batched with different batch sizes; if :attr:`v` has no
+            coefficient.
 
     Note:
         Unlike MATLAB's ``latc2tf``, which chooses the FIR or the all-pole
@@ -806,45 +804,43 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
 def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
     r"""Convert transfer function coefficients to a lattice-ladder filter.
 
-    This is the inverse of :func:`latc2tf`, which defines the structure, up to
-    the zeros that end :math:`k` when :math:`M_b > M`. The stage polynomials
-    are those of :func:`rc2poly`. For :math:`B(z) = b_0 + b_1 z^{-1} + \cdots +
-    b_{M_b} z^{-M_b}` and :math:`A(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`,
-    it finds the reflection coefficients :math:`k_1, \dots, k_{\max(M, M_b)}`
-    and the ladder coefficients :math:`v_0, \dots, v_{M_b}` of the
-    lattice-ladder whose transfer function is :math:`B(z) / A(z)`. With
-    :math:`M_b > M`, the last :math:`M_b - M` reflection coefficients are zero.
+    This is the inverse of :func:`latc2tf`, which defines the structure.
+    For :math:`B(z) = b_0 + b_1 z^{-1} + \cdots + b_{M_b} z^{-M_b}` and
+    :math:`A(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`, it finds the
+    reflection coefficients :math:`k_1, \dots, k_{\max(M, M_b)}` and the
+    ladder coefficients :math:`v_0, \dots, v_{M_b}` of the lattice-ladder
+    whose transfer function is :math:`B(z) / A(z)`. With :math:`M_b > M`, the
+    last :math:`M_b - M` reflection coefficients are zero.
 
     The all-pole lattice of :math:`g / A(z)` has :math:`b = (g)`. For the FIR
     lattice of an FIR filter :attr:`b`, which has no feedback, use
-    ``poly2rc(b[1:] / b[0])`` for its reflection coefficients, and the gain
-    ``b[0]``.
+    ``poly2rc(b[1:] / b[0])`` for its reflection coefficients, and multiply
+    its output by ``b[0]``.
 
     Args:
         b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
             shape :math:`(M_b + 1)` or :math:`(B, M_b + 1)`, with any
-            :math:`M_b \ge 0`, floating-point or complex.
+            :math:`M_b \ge 0`.
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
-            the leading 1, of shape :math:`(M)` or :math:`(B, M)`, of
-            :attr:`b`'s dtype and device. Batched :attr:`b` and :attr:`a` have
-            the same batch size, and an unbatched one is shared by the batch.
+            the leading 1, of shape :math:`(M)` or :math:`(B, M)`. An
+            unbatched one of :attr:`b` and :attr:`a` is shared by the batch.
 
     Returns:
         tuple of Tensor: the reflection coefficients :math:`k` and the ladder
-        coefficients :math:`v`, of :attr:`b`'s dtype and device, of shapes
-        :math:`(\max(M, M_b))` and :math:`(M_b + 1)`, with a leading :math:`B`
-        when :attr:`b` or :attr:`a` is batched.
+        coefficients :math:`v`, of shapes :math:`(\max(M, M_b))` and
+        :math:`(M_b + 1)`, with a leading :math:`B` when :attr:`b` or
+        :attr:`a` is batched.
 
     Raises:
         ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
-            floating-point or complex, or their batch sizes, dtypes or devices
-            differ; if :attr:`b` has no coefficient.
+            floating-point or complex, their dtypes or devices differ, or both
+            are batched with different batch sizes; if :attr:`b` has no
+            coefficient.
 
     Note:
         Unlike MATLAB's ``tf2latc``, which chooses the FIR or the all-pole
         lattice by an option or a numerator of 1, :attr:`a` is always given,
-        and every structure with feedback is a lattice-ladder. The FIR
-        lattice's conversions are :func:`rc2poly` and :func:`poly2rc`. For
+        and every structure with feedback is a lattice-ladder. For
         :math:`|k_m| = 1`, see :func:`poly2rc`.
 
     Example::

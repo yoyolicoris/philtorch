@@ -606,9 +606,10 @@ def latcfilt(
     r"""Filter signals with lattice-ladder filters.
 
     The :math:`M` stages of the lattice, with the reflection coefficients
-    :math:`k_1, \dots, k_M`, carry the forward signals :math:`e_m[n]` and the
-    backward signals :math:`\tilde{e}_m[n]`, and its ladder sums the backward
-    signals with the coefficients :math:`v_0, \dots, v_{M_b}`, where
+    :math:`k_1, \dots, k_M`, carry the forward signals :math:`e_m[n]`, from
+    :math:`e_M[n] = x[n]` to :math:`e_0[n]`, and the backward signals
+    :math:`\tilde{e}_m[n]`, and its ladder sums the backward signals with the
+    coefficients :math:`v_0, \dots, v_{M_b}`, where
     :math:`\bar{k}_m` is the complex conjugate of :math:`k_m`:
 
     .. image:: /figures/lattice_ladder.svg
@@ -745,9 +746,8 @@ def latcfilt(
             floating-point or complex, or doesn't share a dtype and a device
             with the others, is not 1-D or 2-D, a batched :attr:`k`,
             :attr:`v` or :attr:`zi` has a batch size other than that of
-            :attr:`x`,
-            :attr:`v` has no coefficient, :attr:`zi` has a number of states
-            other than :math:`M'`, or ``unroll_factor`` is below 1.
+            :attr:`x`, :attr:`v` has no coefficient, :attr:`zi` has a number
+            of states other than :math:`M'`, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
 
     Example::
