@@ -57,13 +57,13 @@ def _lattice(k, x, v=None, zi=None, normalised=False):
 
 @pytest.mark.parametrize("dtype", [F64, C128])
 @pytest.mark.parametrize("normalised", [False, True])
-@pytest.mark.parametrize("L", [1, 4, 6], ids=["short", "full", "long"])
-def test_lpv_latcfilt_matches_reference(dtype, normalised, L):
+@pytest.mark.parametrize("Mb", [0, 5], ids=["short", "long"])
+def test_lpv_latcfilt_matches_reference(dtype, normalised, Mb):
     B, N, M = 3, 40, 3
     k = _reflection(B, N, M, dtype=dtype)
-    v = torch.randn(B, N, L, dtype=dtype)
+    v = torch.randn(B, N, Mb + 1, dtype=dtype)
     x = torch.randn(B, N, dtype=dtype)
-    zi = torch.randn(B, max(M, L - 1), dtype=dtype)
+    zi = torch.randn(B, max(M, Mb), dtype=dtype)
     y, zf = lpv.latcfilt(k, v, x, zi, normalised=normalised)
     y_ref, zf_ref = _lattice(k, x, v, zi, normalised)
     torch.testing.assert_close(y, y_ref)
@@ -137,17 +137,17 @@ def test_unroll_factor_matches_default(unroll_factor):
     )
 
 
-@pytest.mark.parametrize("normalised", [False, True])
-def test_pure_gain(normalised):
+@pytest.mark.parametrize("unroll_factor", [None, 1, 3])
+def test_pure_gain(unroll_factor):
     B, N = 2, 5
     x = torch.randn(B, N, dtype=F64)
     v = torch.randn(B, 1, dtype=F64)
     empty = x.new_empty(B, 0)
-    y, zf = lti.latcfilt(x.new_empty(B, 0), v, x, empty, normalised=normalised)
+    y, zf = lti.latcfilt(x.new_empty(B, 0), v, x, empty, unroll_factor=unroll_factor)
     torch.testing.assert_close(y, v * x)
     assert zf.shape == (B, 0)
     y, zf = lpv.latcfilt(
-        x.new_empty(B, N, 0), v.unsqueeze(1).expand(B, N, 1), x, empty, normalised=normalised
+        x.new_empty(B, N, 0), v.unsqueeze(1).expand(B, N, 1), x, empty, unroll_factor=unroll_factor
     )
     torch.testing.assert_close(y, v * x)
     assert zf.shape == (B, 0)
@@ -159,6 +159,7 @@ def test_fir_without_stages():
     empty = x.new_empty(B, 0)
     for y, zf in (lti.latcfir(empty, x, empty), lpv.latcfir(x.new_empty(B, N, 0), x, empty)):
         torch.testing.assert_close(y, x)
+        assert y is not x
         assert zf.shape == (B, 0)
 
 

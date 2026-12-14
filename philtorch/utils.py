@@ -93,6 +93,11 @@ _FLOATING_DTYPES = (
 )
 
 
+def _abs_squared(t: Tensor) -> Tensor:
+    """``|t|^2``, computed without ``abs``, whose second derivative vanishes at 0."""
+    return torch.view_as_real(t).square().sum(-1) if t.is_complex() else t.square()
+
+
 def _dtype_names(dtypes: tuple[torch.dtype, ...]) -> str:
     """The names of ``dtypes`` for an error message: "float16, bfloat16 and float32"."""
     names = [str(dtype).removeprefix("torch.") for dtype in dtypes]

@@ -11,7 +11,13 @@ from torch import Tensor
 from .. import _ssm
 from ..mat import companion, vandermonde
 from ..poly import polydiv
-from ..utils import _accumulation_dtype, _check_shared, _squeeze_first_result, chain_functions
+from ..utils import (
+    _abs_squared,
+    _accumulation_dtype,
+    _check_shared,
+    _squeeze_first_result,
+    chain_functions,
+)
 from .recur import linear_recurrence
 from .ssm import diag_state_space, state_space, state_space_recursion
 
@@ -481,20 +487,63 @@ def lfilter(
     return _squeeze_first_result(y, squeeze_first)
 
 
-def _check_lattice_types(**named: Tensor | None) -> None:
-    """Check that the tensors of a lattice filter are floating-point or complex
-    and share a dtype and a device."""
+def _check_lattice_types(complex32: bool = True, **named: Tensor) -> None:
+    """Check that the tensors of a lattice function are floating-point or complex, not
+    complex32 unless ``complex32``, and share a dtype and a device."""
     for name, t in named.items():
-        if t is not None and not (t.is_floating_point() or t.is_complex()):
+        if not (t.is_floating_point() or t.is_complex()):
             raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
+        if t.dtype == torch.complex32 and not complex32:
+            raise ValueError(
+                f"{name} must be float16, bfloat16, float32, float64, complex64 or "
+                f"complex128, got {t.dtype}."
+            )
     _check_shared(**named)
 
 
-def _stage_gain(k: Tensor) -> Tensor:
-    """The gains c_m = sqrt(1 - |k_m|^2) of the stages of a normalised lattice."""
-    # |k_m|^2 without abs, whose second derivative vanishes at k_m = 0
-    k2 = torch.view_as_real(k).square().sum(-1) if k.is_complex() else k.square()
-    return (1 - k2).sqrt()
+def _check_lattice_args(
+    time_varying: bool,
+    k: Tensor,
+    x: Tensor,
+    v: Tensor | None = None,
+    zi: Tensor | None = None,
+) -> Tensor:
+    """Check the arguments of a lattice filter and return ``k`` padded with zeros to the
+    M' = max(M, M_b) stages of the lattice, M' = M without the ladder ``v``.
+
+    The time-invariant filters take 1-D or 2-D tensors, the time-varying ones 3-D ``k`` and
+    ``v`` and 2-D ``x`` and ``zi``.
+    """
+    given = {"k": k, "v": v, "x": x, "zi": zi}
+    given = {name: t for name, t in given.items() if t is not None}
+    _check_lattice_types(complex32=False, **given)
+    batched = {name: 3 if time_varying and name in ("k", "v") else 2 for name in given}
+    for name, t in given.items():
+        dims = range(batched[name] if time_varying else 1, batched[name] + 1)
+        if t.dim() not in dims:
+            shape = tuple(t.shape)
+            raise ValueError(f"{name} must be {' or '.join(f'{d}D' for d in dims)}, got {shape}.")
+    batch = x.size(0) if x.dim() == 2 else 1
+    for name, t in given.items():
+        if t.dim() == batched[name] and t.size(0) != batch:
+            raise ValueError(
+                f"Batch size of {name} must match batch size of x, "
+                f"got {name}: {t.size(0)}, x: {batch}"
+            )
+    if time_varying:
+        steps = {name: t.size(1) for name, t in given.items() if name != "zi"}
+        if len(set(steps.values())) > 1:
+            names = list(steps)
+            raise ValueError(
+                f"{', '.join(names[:-1])} and {names[-1]} must have the same number of steps, "
+                f"got {', '.join(f'{name}: {n}' for name, n in steps.items())}"
+            )
+    if v is not None and v.size(-1) == 0:
+        raise ValueError("v must have at least one coefficient.")
+    M = k.size(-1) if v is None else max(k.size(-1), v.size(-1) - 1)
+    if zi is not None and zi.size(-1) != M:
+        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
+    return F.pad(k, (0, M - k.size(-1)))
 
 
 def _lattice_model(
@@ -509,21 +558,24 @@ def _lattice_model(
     """
     M, L = k.size(-1), v.size(-1)
     r = F.pad(k.conj(), (1, 0), value=1)
-    kk = r[..., :, None] * k[..., None, :]
+    # -r_j k_l, negated on k, the smaller factor
+    kk = r[..., :, None] * k.neg()[..., None, :]
     if normalised:
-        c = _stage_gain(k)
+        c = (1 - _abs_squared(k)).sqrt()
         # P[j, l] is the product of c_i for i = j + 1, ..., l
         upper = torch.ones(M + 1, M, dtype=torch.bool, device=k.device).triu()
         P = F.pad(c[..., None, :].where(upper, 1).cumprod(-1), (1, 0), value=1)
-        Aext = torch.triu(-kk * P[..., :M]) + torch.diag_embed(c, -1)[..., :, :M]
+        Aext = torch.triu(kk * P[..., :M]).diagonal_scatter(c, -1, -2, -1)
         Bext = r * P[..., M]
     else:
-        Aext = torch.triu(-kk, -1) + F.pad(
-            torch.eye(M, dtype=k.dtype, device=k.device), (0, 0, 1, 0)
-        )
+        # -|k_j|^2 on the subdiagonal, raised to 1 - |k_j|^2
+        Aext = torch.triu(kk, -1)
+        Aext.diagonal(-1, -2, -1).add_(1)
         Bext = r
     C = (v[..., None, :] @ Aext[..., :L, :]).squeeze(-2)
-    return Aext[..., :M, :], Bext[..., :M], C, (v * Bext[..., :L]).sum(-1)
+    # vecdot conjugates its first argument, so conjugate v to cancel it
+    D = torch.linalg.vecdot(v.conj(), Bext[..., :L])
+    return Aext[..., :M, :], Bext[..., :M], C, D
 
 
 def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tensor]:
@@ -532,7 +584,8 @@ def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tenso
     ``k`` is of shape (B, N, M), or (B, 1, M) for constant coefficients, ``x`` of
     shape (B, N) and ``zi`` of shape (B, M).
     """
-    forward = backward = x
+    # without stages the output is a new tensor, as the stages' outputs are
+    forward = backward = x if k.size(-1) else x.clone()
     final = [x.new_empty(x.size(0), 0)]
     for m in range(k.size(-1)):
         past = x.new_zeros(x.size(0), 1) if zi is None else zi[:, m : m + 1]
@@ -540,7 +593,7 @@ def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tenso
         final.append(stored[:, -1:])
         delayed = stored[:, :-1]
         km = k[..., m]
-        forward, backward = forward + km * delayed, km.conj() * forward + delayed
+        forward, backward = forward.addcmul(km, delayed), delayed.addcmul(km.conj(), forward)
     return forward, torch.cat(final, 1)
 
 
@@ -556,7 +609,7 @@ def latcfilt(
 
     The lattice has :math:`M` stages with the reflection coefficients
     :math:`k_1, \dots, k_M`, and its ladder sums the backward signals of the
-    stages with the coefficients :math:`v_0, \dots, v_{L-1}`. For
+    stages with the coefficients :math:`v_0, \dots, v_{M_b}`. For
     :math:`m = M, \dots, 1`, each sample runs
 
     .. math::
@@ -567,17 +620,18 @@ def latcfilt(
     with :math:`\tilde{e}_0[n] = e_0[n]` and
 
     .. math::
-        y[n] = \sum_{m=0}^{L-1} v_m \tilde{e}_m[n],
+        y[n] = \sum_{m=0}^{M_b} v_m \tilde{e}_m[n],
 
     where :math:`e_m` and :math:`\tilde{e}_m` are the forward and backward
-    signals of stage :math:`m`. With :math:`L > M + 1`, :math:`k` gets
-    :math:`L - 1 - M` more stages with zero reflection coefficients, each a
-    delay of one sample, and the recursion runs with :math:`L - 1` stages.
+    signals of stage :math:`m`, and :math:`\bar{k}_m` is the complex conjugate
+    of :math:`k_m`. With :math:`M_b > M`, :math:`k` gets :math:`M_b - M`
+    more stages with zero reflection coefficients, each a delay of one sample,
+    so the lattice has :math:`M' = \max(M, M_b)` stages.
 
-    With constant :attr:`k`, the transfer function is
+    The transfer function is
 
     .. math::
-        H(z) = \frac{\sum_{m=0}^{L-1} v_m \tilde{A}_m(z)}{A_M(z)},
+        H(z) = \frac{\sum_{m=0}^{M_b} v_m \tilde{A}_m(z)}{A_M(z)},
 
     with the polynomials :math:`A_m(z)` and :math:`\tilde{A}_m(z)` of
     :func:`~philtorch.lti.rc2poly`; :func:`~philtorch.lti.latc2tf` gives its
@@ -587,7 +641,7 @@ def latcfilt(
     synthesis`_ (Gray and Markel, 1973). The filter runs as its state-space
     model, as in `State-space structures of ladder canonical forms`_ (Morf and
     Lee, 1980), with :func:`state_space`, whose state is the backward signals
-    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M-1}[n - 1]`.
+    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`.
 
     With ``normalised=True``, the stages are those of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
@@ -597,9 +651,9 @@ def latcfilt(
         e_{m-1}[n] &= c_m e_m[n] - k_m \tilde{e}_{m-1}[n - 1], \\
         \tilde{e}_m[n] &= \bar{k}_m e_m[n] + c_m \tilde{e}_{m-1}[n - 1].
 
-    With constant :attr:`k`, this is the lattice above with :math:`v_m` and
-    the backward signals :math:`\tilde{e}_m` scaled by
-    :math:`s_m = \prod_{i=m+1}^{M} c_i`.
+    Its output is that of the lattice above with the ladder coefficients
+    :math:`s_m v_m`, where :math:`s_m = \prod_{i=m+1}^{M} c_i`, and its
+    backward signals are :math:`s_m` times those of the lattice above.
 
     Filtering runs along the last dimension. :attr:`k`, :attr:`v` and
     :attr:`x` are batched along the first dimension, and coefficients without
@@ -608,16 +662,16 @@ def latcfilt(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(B, M)` or :math:`(M)`, floating-point or complex.
-            :math:`M` may be 0.
-        v (Tensor): ladder coefficients :math:`v_0, \dots, v_{L-1}`, of shape
-            :math:`(B, L)` or :math:`(L)`, with :math:`L \ge 1`.
+            :math:`(B, M)` or :math:`(M)`, of dtype float16, bfloat16,
+            float32, float64, complex64 or complex128. :math:`M` may be 0.
+        v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
+            :math:`(B, M_b + 1)` or :math:`(M_b + 1)`, with any
+            :math:`M_b \ge 0`.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
-            :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M'-1}[-1]`, those of
-            the normalised lattice with ``normalised=True``, of shape
-            :math:`(B, M')` or :math:`(M')`, where :math:`M' = \max(M, L - 1)`
-            is the number of stages. Default: ``None``, all zero.
+            :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M'-1}[-1]` (of the
+            normalised lattice with ``normalised=True``), of shape
+            :math:`(B, M')` or :math:`(M')`. Default: ``None``, all zero.
         normalised (bool, optional): run the normalised lattice.
             Default: ``False``.
         unroll_factor (int, optional): see :func:`state_space`.
@@ -629,16 +683,17 @@ def latcfilt(
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of shape
         :math:`(B, M')`, or :math:`(M')` when :attr:`k`, :attr:`v`,
         :attr:`x` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
-        batched signals still gives one final state per signal. It is empty
-        when :math:`M' = 0`, a pure gain.
+        batched signals still gives one final state per signal. The final
+        state is empty when :math:`M' = 0`, where the filter is a gain.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, or doesn't share a dtype and a device
-            with the others, is not 1-D or 2-D, a batched :attr:`k`,
-            :attr:`v` or :attr:`zi` has a batch size other than that of
-            :attr:`x`, :attr:`v` has no coefficient, :attr:`zi` has a number
-            of states other than :math:`M'`, or ``unroll_factor`` is below 1.
+            of dtype float16, bfloat16, float32, float64, complex64 or
+            complex128, or doesn't share a dtype and a device with the
+            others, is not 1-D or 2-D, a batched :attr:`k`, :attr:`v` or
+            :attr:`zi` has a batch size other than that of :attr:`x`,
+            :attr:`v` has no coefficient, :attr:`zi` has a number of states
+            other than :math:`M'`, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
 
     Example::
@@ -656,46 +711,12 @@ def latcfilt(
     .. _State-space structures of ladder canonical forms:
         https://doi.org/10.1109/CDC.1980.271997
     """
-    _check_lattice_types(k=k, v=v, x=x, zi=zi)
-    for name, t in (("k", k), ("v", v), ("x", x), ("zi", zi)):
-        if t is not None and t.dim() not in (1, 2):
-            raise ValueError(f"{name} must be 1D or 2D, got {tuple(t.shape)}.")
     squeeze_first = all(t is None or t.dim() == 1 for t in (k, v, x, zi))
+    k = _check_lattice_args(False, k, x, v, zi)
     if x.dim() == 1:
         x = x.unsqueeze(0)
-    for name, t in (("k", k), ("v", v), ("zi", zi)):
-        if t is not None and t.dim() == 2 and t.size(0) != x.size(0):
-            raise ValueError(
-                f"Batch size of {name} must match batch size of x, "
-                f"got {name}: {t.size(0)}, x: {x.size(0)}"
-            )
-    if v.size(-1) == 0:
-        raise ValueError("v must have at least one coefficient.")
-    M = max(k.size(-1), v.size(-1) - 1)
-    if zi is not None and zi.size(-1) != M:
-        raise ValueError(
-            f"zi must have max(M, L - 1) = {M} states for M = {k.size(-1)} and "
-            f"L = {v.size(-1)}, got {zi.size(-1)}."
-        )
-    k = F.pad(k, (0, M - k.size(-1)))
-
-    if M == 0:
-        # A pure gain has no state, so state_space would not check unroll_factor.
-        _check_unroll_factor({"unroll_factor": unroll_factor})
-        y = v[..., :1] * x
-        out = y if zi is None else (y, zi.expand(y.size(0), 0))
-        return _squeeze_first_result(out, squeeze_first)
-
-    if normalised:
-        # The normalised lattice is the plain one with scaled v and states.
-        s = F.pad(_stage_gain(k).flip(-1).cumprod(-1).flip(-1), (0, 1), value=1)
-        v = v * s[..., : v.size(-1)]
-        if zi is not None:
-            zi = zi / s[..., :M]
-    A, B, C, D = _lattice_model(k, v)
+    A, B, C, D = _lattice_model(k, v, normalised)
     out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
-    if normalised and zi is not None:
-        out = out[0], out[1] * s[..., :M]
     return _squeeze_first_result(out, squeeze_first)
 
 
@@ -711,15 +732,18 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     with :math:`e_0[n] = \tilde{e}_0[n] = x[n]`, where :math:`e_m` and
     :math:`\tilde{e}_m` are the forward and backward signals of stage
-    :math:`m`, and :math:`y[n] = e_M[n]`.
+    :math:`m`, :math:`\bar{k}_m` is the complex conjugate of :math:`k_m`, and
+    :math:`y[n] = e_M[n]`.
 
-    With constant :attr:`k`, the transfer function is :math:`H(z) = A_M(z)`,
-    the polynomial of :func:`~philtorch.lti.rc2poly` with its leading 1, the
-    ``b`` that :func:`~philtorch.lti.latc2tf` gives, to filter with
-    :func:`lfilter`. The backward signal :math:`\tilde{e}_M`, with the
-    maximum-phase transfer function :math:`\tilde{A}_M(z)`, has the
-    coefficients of :math:`A_M` reversed and conjugated: ``b.flip(-1).conj()``.
-    The structure is that of `Digital lattice and ladder filter synthesis`_
+    The transfer function is :math:`H(z) = A_M(z)`, the polynomial of
+    :func:`~philtorch.lti.rc2poly`, whose coefficients are 1 followed by
+    ``rc2poly(k)``. With :math:`|k_m| < 1`, its zeros lie inside
+    the unit circle; the backward signal :math:`\tilde{e}_M` has the
+    maximum-phase transfer function :math:`\tilde{A}_M(z)`, the coefficients
+    of :math:`A_M(z)` reversed and conjugated. The output has no gain: for an
+    FIR filter with coefficients ``b``, filter with
+    ``k = poly2rc(b[1:] / b[0])`` and multiply the output by ``b[0]``. The
+    structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973).
 
     Filtering runs along the last dimension. :attr:`k` and :attr:`x` are
@@ -728,8 +752,8 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(B, M)` or :math:`(M)`, floating-point or complex.
-            :math:`M` may be 0.
+            :math:`(B, M)` or :math:`(M)`, of dtype float16, bfloat16,
+            float32, float64, complex64 or complex128. :math:`M` may be 0.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M-1}[-1]`, of shape
@@ -744,11 +768,12 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         still gives one final state per signal.
 
     Raises:
-        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, or doesn't share a dtype and a device
-            with the others, is not 1-D or 2-D, a batched :attr:`k` or
-            :attr:`zi` has a batch size other than that of :attr:`x`, or
-            :attr:`zi` has a number of states other than :math:`M`.
+        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not of dtype
+            float16, bfloat16, float32, float64, complex64 or complex128, or
+            doesn't share a dtype and a device with the others, is not 1-D or
+            2-D, a batched :attr:`k` or :attr:`zi` has a batch size other than
+            that of :attr:`x`, or :attr:`zi` has a number of states other than
+            :math:`M`.
 
     Example::
 
@@ -761,22 +786,11 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     .. _Digital lattice and ladder filter synthesis:
         https://doi.org/10.1109/TAU.1973.1162522
     """
-    _check_lattice_types(k=k, x=x, zi=zi)
-    for name, t in (("k", k), ("x", x), ("zi", zi)):
-        if t is not None and t.dim() not in (1, 2):
-            raise ValueError(f"{name} must be 1D or 2D, got {tuple(t.shape)}.")
     squeeze_first = all(t is None or t.dim() == 1 for t in (k, x, zi))
+    _check_lattice_args(False, k, x, zi=zi)
     if x.dim() == 1:
         x = x.unsqueeze(0)
-    for name, t in (("k", k), ("zi", zi)):
-        if t is not None and t.dim() == 2 and t.size(0) != x.size(0):
-            raise ValueError(
-                f"Batch size of {name} must match batch size of x, "
-                f"got {name}: {t.size(0)}, x: {x.size(0)}"
-            )
     if zi is not None:
-        if zi.size(-1) != k.size(-1):
-            raise ValueError(f"zi must have M = {k.size(-1)} states, got {zi.size(-1)}.")
         zi = zi.expand(x.size(0), -1)
     out = _fir_lattice(torch.atleast_2d(k)[:, None], x, zi)
     return _squeeze_first_result(out if zi is not None else out[0], squeeze_first)

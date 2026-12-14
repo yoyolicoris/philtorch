@@ -17,8 +17,8 @@ from torch import Tensor
 from .. import _ssm
 from ..mat import _confluent_vandermonde, companion
 from ..poly import polymul
-from ..utils import _accumulation_dtype, _check_shared
-from .filtering import _check_sos, _sections_by_row
+from ..utils import _abs_squared, _accumulation_dtype, _check_shared
+from .filtering import _check_lattice_types, _check_sos, _sections_by_row
 
 _RTYPES = ("max", "maximum", "min", "minimum", "avg", "mean")
 
@@ -573,10 +573,7 @@ def _lattice_inputs(**named: Tensor) -> tuple[list[Tensor], torch.dtype, bool]:
     Returns them in their accumulation dtype, their shared dtype, and whether any was batched.
     """
     tensors, batched = _as_batch(**named)
-    for name, t in named.items():
-        if not (t.is_floating_point() or t.is_complex()):
-            raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
-    _check_shared(**named)
+    _check_lattice_types(**named)
     dtype = tensors[0].dtype
     acc = _accumulation_dtype(dtype)
     return [t.to(acc) for t in tensors], dtype, batched
@@ -628,9 +625,7 @@ def _step_down(a: Tensor, b: Tensor | None = None) -> tuple[Tensor, Tensor | Non
             b = (b - vs[-1] * backward)[:, :m]
         km = A[:, m : m + 1].clone()
         ks.append(km)
-        # |k_m|^2 without abs, whose second derivative vanishes at k_m = 0
-        km2 = torch.view_as_real(km).square().sum(-1) if km.is_complex() else km.square()
-        A = ((A - km * backward) / (1 - km2))[:, :m]
+        A = ((A - km * backward) / (1 - _abs_squared(km)))[:, :m]
     k = torch.cat([a.new_empty(a.size(0), 0), *ks[::-1]], -1)
     return k, None if b is None else torch.cat([b, *vs[::-1]], -1)
 
@@ -668,7 +663,8 @@ def rc2poly(k: Tensor) -> Tensor:
             or complex.
 
     Note:
-        This is MATLAB's ``rc2poly``.
+        This is MATLAB's ``rc2poly``, without the leading 1 that MATLAB
+        returns.
 
     Example::
 
@@ -695,9 +691,9 @@ def poly2rc(a: Tensor) -> Tensor:
     where :math:`a^{(m)}_m` is the last coefficient of :math:`A_m(z)`, and
     :math:`\tilde{A}_m(z)` is as in :func:`rc2poly`, whose inverse this is.
     It returns the reflection coefficients :math:`k_1, \dots, k_M` of the
-    lattice whose :math:`A_M(z)` this is: the denominator of the feedback
-    lattice of :func:`latcfilt`, and the transfer function of the FIR lattice
-    of :func:`latcfir`.
+    lattice with the polynomial :math:`A_M(z)`: the denominator of the
+    feedback lattice of :func:`latcfilt`, and the transfer function of the FIR
+    lattice of :func:`latcfir`.
 
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
@@ -740,9 +736,9 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     .. math::
         H(z) = \frac{\sum_{m=0}^{M_b} v_m \tilde{A}_m(z)}{A_M(z)}.
 
-    The reflection coefficients make the recursion, as :attr:`a` does for
-    :func:`~philtorch.lti.lfilter`, and the ladder coefficients the
-    feedforward taps, as :attr:`b` does. With :math:`M_b > M`, :attr:`k` is
+    The reflection coefficients set the denominator, the recursive part, as
+    the coefficients :math:`a` of :func:`~philtorch.lti.lfilter` do, and the
+    ladder coefficients set the numerator, as its :math:`b` do. With :math:`M_b > M`, :attr:`k` is
     extended with zeros to :math:`M_b` stages, each a pure delay, and the
     denominator remains :math:`A_M(z)`. The all-pole lattice with gain
     :math:`g` is :math:`v = (g)`.
@@ -810,8 +806,9 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
 def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
     r"""Convert transfer function coefficients to a lattice-ladder filter.
 
-    This is the inverse of :func:`latc2tf`, which defines the structure and the
-    stage polynomials. For :math:`B(z) = b_0 + b_1 z^{-1} + \cdots +
+    This is the inverse of :func:`latc2tf`, which defines the structure, up to
+    the zeros that end :math:`k` when :math:`M_b > M`. The stage polynomials
+    are those of :func:`rc2poly`. For :math:`B(z) = b_0 + b_1 z^{-1} + \cdots +
     b_{M_b} z^{-M_b}` and :math:`A(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`,
     it finds the reflection coefficients :math:`k_1, \dots, k_{\max(M, M_b)}`
     and the ladder coefficients :math:`v_0, \dots, v_{M_b}` of the

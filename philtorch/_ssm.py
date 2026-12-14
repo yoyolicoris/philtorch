@@ -206,7 +206,11 @@ def _unrolled_time_invariant(
 
     # concat the first M - 1 outputs with the last one
     if out_idx is None:
-        output = torch.cat([output, initials[:, 1:, :]], dim=2).unflatten(2, (-1, M)).flatten(1, 2)
+        output = (
+            torch.cat([output, initials[:, 1:, :]], dim=2)
+            .unflatten(2, (block_size, M))
+            .flatten(1, 2)
+        )
     else:
         output = torch.cat([output, initials[:, 1:, out_idx, None]], dim=2).flatten(1, 2)
     # if we padded the input, we need to remove the padding from the output
