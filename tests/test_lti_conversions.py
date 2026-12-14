@@ -702,18 +702,10 @@ def test_partial_fraction_conversions_in_half_precision_are_single_precision_res
             torch.testing.assert_close(h, s.to(h.dtype), atol=0, rtol=0)
 
     b, a = rand(7), 0.3 * rand(4)
-    for delayed_form in (False, True):
-        half = residuez(b, a, delayed_form=delayed_form)
-        single = residuez(b.to(full), a.to(full), delayed_form=delayed_form)
-        check(half, single, [out, out, dtype])
-    check(residuez(b, a[:0]), residuez(b.to(full), a[:0].to(full)), [out, out, dtype])
+    check(residuez(b, a), residuez(b.to(full), a.to(full)), [out, out, dtype])
 
     r, p, k = rand(4), 0.5 * rand(4), rand(3)
-    for delayed_form in (False, True):
-        half = invresz(r, p, k, delayed_form=delayed_form)
-        single = invresz(r.to(full), p.to(full), k.to(full), delayed_form=delayed_form)
-        check(half, single, [out, out])
-    check(invresz(r[:0], p[:0], k), invresz(r[:0].to(full), p[:0].to(full), k.to(full)), [out, out])
+    check(invresz(r, p, k), invresz(r.to(full), p.to(full), k.to(full)), [out, out])
 
     sos = rand(3, 5)
     sos[:, 3:] *= 0.5

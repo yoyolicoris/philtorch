@@ -6,7 +6,7 @@ import torch
 from torch import Tensor
 
 from .. import _ssm
-from ..utils import _accumulation_dtype, _check_shared
+from ..utils import _COMPLEX, _accumulation_dtype, _check_shared
 from .recur import linear_recurrence
 
 
@@ -437,7 +437,7 @@ def diag_state_space(
         # torch.linalg.eig on CUDA overwrites a transposed input, such as A.mT, in place
         # (pytorch/pytorch#202629, seen in torch 2.13 to 2.15); .contiguous() copies a view.
         L, V = torch.linalg.eig(A.contiguous().to(_accumulation_dtype(A.dtype)))
-        dtype = A.dtype.to_complex()
+        dtype = _COMPLEX.get(A.dtype, A.dtype)
         M = A.size(-1)
     elif A is not None:
         raise ValueError("A takes no L: its eigendecomposition gives the eigenvalues.")
@@ -490,16 +490,15 @@ def diag_state_space(
     # decomposition as given or as eig computed it in acc; the results are
     # rounded once to dtype, which the decomposition is rounded to as well.
     acc = _accumulation_dtype(L.dtype)
-    L_acc, V_acc, Vinv_acc = (t if t is None else t.to(acc) for t in (L, V, Vinv))
+    V_acc, Vinv_acc = (t if t is None else t.to(acc) for t in (V, Vinv))
     L, V, Vinv = (t if t is None else t.to(dtype) for t in (L, V, Vinv))
 
     # V^{-1} t and V t for stacks of columns t with three dimensions, and c V
     # for the rows of C. The missing one of V and Vinv is never inverted: solve
-    # applies it. Coefficients are taken in acc and give acc; signals are not.
-    def to_modal(t, coefficient=False):
-        v, v_inv = (V_acc, Vinv_acc) if coefficient else (V, Vinv)
-        t = t.to(acc) if coefficient else t
-        return v_inv @ t if v_inv is not None else torch.linalg.solve(v, t)
+    # applies it. to_modal takes a coefficient in acc and gives acc.
+    def to_modal(t):
+        t = t.to(acc)
+        return Vinv_acc @ t if Vinv is not None else torch.linalg.solve(V_acc, t)
 
     def from_modal(t):
         return V @ t if V is not None else torch.linalg.solve(Vinv, t)
@@ -517,7 +516,7 @@ def diag_state_space(
         return rows.squeeze(-2) if one_row else rows
 
     def unit(i):
-        e = L_acc.new_zeros(M)
+        e = L.new_zeros(M, dtype=acc)
         e[i].fill_(1)  # e[i] = 1 would copy from the host and synchronize
         return e
 
@@ -538,16 +537,16 @@ def diag_state_space(
             raise _ssm_B_shape_error(B, x, batch_size, M)
 
         # A diagonal model without B drives every state, otherwise the first.
-        B_hat = B.to(acc) if B is not None else L_acc.new_ones(M) if identity else unit(0)
+        B_hat = B.to(acc) if B is not None else L.new_ones(M, dtype=acc) if identity else unit(0)
         if not identity:
-            B_hat = to_modal(B_hat.reshape(-1, M, 1), coefficient=True).squeeze(-1)
+            B_hat = to_modal(B_hat.reshape(-1, M, 1)).squeeze(-1)
         if zi is not None:
             # The sections s = q / Bh of the modes q, from q[0] = V^{-1} zi. A
             # mode that B can't reach, or barely (a subnormal Bh), has no
             # section to carry its initial state: s0 isn't finite.
             Bh = B_hat.broadcast_to(batch_size, M).flatten()
             q0 = _ssm.initial_state(x, zi, M)[0].to(acc)
-            q0 = q0 if identity else to_modal(q0.unsqueeze(-1), coefficient=True).squeeze(-1)
+            q0 = q0 if identity else to_modal(q0.unsqueeze(-1)).squeeze(-1)
             s0, Bh = (q0.flatten() / Bh).to(dtype), Bh.to(dtype)
         if zi is None or bool(torch.isfinite(s0).all()):
             from .filtering import pfefilt  # it imports this module
@@ -611,7 +610,7 @@ def diag_state_space(
     x_orig, zi_orig = x, zi
     x, zi, B = (t if t is None else t.to(L.dtype) for t in (x, zi, B))
 
-    Vinvzi = zi if identity else to_modal(zi.unsqueeze(-1), coefficient=True).squeeze(-1).to(dtype)
+    Vinvzi = zi if identity else to_modal(zi.unsqueeze(-1)).squeeze(-1).to(dtype)
 
     if identity:
         if B is None and x.dim() == 2:  # every state is driven by x
@@ -619,25 +618,22 @@ def diag_state_space(
         else:
             VinvBx = _ssm_B(B, x, batch_size, M)
     elif B is None and x.dim() == 3:  # x drives the states
-        VinvBx = to_modal(x.mT).mT
+        VinvBx = (Vinv @ x.mT if Vinv is not None else torch.linalg.solve(V, x.mT)).mT
     else:
         if B is None:  # a 2-D x drives the first state
             B = unit(0)
-
-        def Vinv_B(B):
-            return to_modal(B, coefficient=True).to(dtype)
 
         # Same dispatch as _ssm_B, but V^{-1} is folded into B before touching x.
         features = x.size(-1)
         match x.dim(), tuple(B.shape):
             case 2, (m,) if m == M:
-                VinvBx = x.unsqueeze(-1) * Vinv_B(B.reshape(1, M, 1)).mT
+                VinvBx = x.unsqueeze(-1) * to_modal(B.reshape(1, M, 1)).to(dtype).mT
             case 2, (b, m) if (b, m) == (batch_size, M):
-                VinvBx = x.unsqueeze(-1) * Vinv_B(B.unsqueeze(-1)).mT
+                VinvBx = x.unsqueeze(-1) * to_modal(B.unsqueeze(-1)).to(dtype).mT
             case 3, (m, f) if (m, f) == (M, features):
-                VinvBx = x @ Vinv_B(B.unsqueeze(0)).mT
+                VinvBx = x @ to_modal(B.unsqueeze(0)).to(dtype).mT
             case 3, (b, m, f) if (b, m, f) == (batch_size, M, features):
-                VinvBx = x @ Vinv_B(B).mT
+                VinvBx = x @ to_modal(B).to(dtype).mT
             case _:
                 raise _ssm_B_shape_error(B, x, batch_size, M)
 

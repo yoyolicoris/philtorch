@@ -217,8 +217,7 @@ def test_sosfilt_zi_half_precision(dtype):
     sos = torch.from_numpy(_BUTTER_SOS).to(dtype)
     zi = sosfilt_zi(sos)
     assert zi.dtype == dtype
-    eps = torch.finfo(dtype).eps
-    torch.testing.assert_close(zi.double(), sosfilt_zi(sos.double()), rtol=eps, atol=eps)
+    torch.testing.assert_close(zi, sosfilt_zi(sos.float()).to(dtype), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])

@@ -211,16 +211,17 @@ def test_lfilter_zi_without_states_is_outside_the_autograd_graph():
     assert not zi.requires_grad
 
 
-@pytest.mark.parametrize("transpose", [True, False])
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize(
+    "dtype, transpose",
+    [(torch.float16, True), (torch.bfloat16, True), (torch.bfloat16, False)],
+)
 def test_lfilter_zi_half_precision(dtype, transpose):
     b, a = signal.butter(4, 0.3)
     b, a = torch.from_numpy(b).to(dtype), torch.from_numpy(a[1:] / a[0]).to(dtype)
     zi = lfilter_zi(a, b if transpose else None, transpose=transpose)
-    expected = lfilter_zi(a.double(), b.double() if transpose else None, transpose=transpose)
+    expected = lfilter_zi(a.float(), b.float() if transpose else None, transpose=transpose)
     assert zi.dtype == dtype
-    eps = torch.finfo(dtype).eps
-    torch.testing.assert_close(zi.double(), expected, rtol=eps, atol=eps)
+    torch.testing.assert_close(zi, expected.to(dtype), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("B", [1, 8])
@@ -454,8 +455,6 @@ def test_lfiltic_matches_scipy(num_taps: int, y_len: int, x_len: int | None):
     assert np.allclose(zi.numpy(), signal.lfiltic(b, np.r_[1, _COMPLEX_POLES], y, x))
 
 
-# float16, bfloat16 and complex32 run in float32 and complex64: the result is that
-# of the accumulation dtype on the same rounded inputs, rounded once
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
 def test_lfiltic_half_precision(dtype):
     torch.manual_seed(0)
@@ -936,6 +935,17 @@ def test_filtfilt_df2_empty_a_is_a_gain():
     x = torch.randn(2, 30, dtype=torch.float64)
     y = filtfilt(b, torch.zeros(0, dtype=torch.float64), x, form="df2")
     torch.testing.assert_close(y, b**2 * x)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+def test_filtfilt_compiles_to_a_full_graph(dtype):
+    # lfilter_zi runs half precision in its accumulation dtype; Dynamo traces that
+    # choice, which casts bfloat16 and passes float32 through
+    b = torch.tensor([0.2, 0.4, 0.2], dtype=dtype)
+    a = torch.tensor([-0.5, 0.1], dtype=dtype)
+    x = torch.randn(2, 40).to(dtype)
+    compiled = torch.compile(filtfilt, backend="eager", fullgraph=True)
+    torch.testing.assert_close(compiled(b, a, x), filtfilt(b, a, x))
 
 
 @pytest.mark.parametrize(

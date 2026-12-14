@@ -59,6 +59,13 @@ def _accumulation_dtype(dtype: torch.dtype) -> torch.dtype:
     return torch.float32 if dtype in (torch.float16, torch.bfloat16) else dtype
 
 
+# The complex dtype of each real one, and the precision of each dtype, as maps:
+# torch.compile can't trace dtype.to_complex() and dtype.to_real().
+_REAL_DTYPES = (torch.float16, torch.bfloat16, torch.float32, torch.float64)
+_COMPLEX = {d: d.to_complex() for d in _REAL_DTYPES}
+_PRECISION = {**{d: d for d in _COMPLEX}, **{c: d for d, c in _COMPLEX.items()}}
+
+
 def _is_inexact(t: object) -> bool:
     return isinstance(t, Tensor) and (t.is_floating_point() or t.is_complex())
 
@@ -69,8 +76,9 @@ def _in_accumulation_dtype(fn: Callable) -> Callable:
     When its floating-point and complex tensor arguments share a half precision, float16 or
     bfloat16, real or complex, ``fn`` runs on them cast to their accumulation dtypes, and its
     floating-point and complex results are cast back once: real ones to that precision, complex
-    ones to its complex dtype. Other arguments, mixed precisions included, reach ``fn``
-    unchanged, so that its own checks report them.
+    ones to its complex dtype. Arguments of different precisions reach ``fn`` unchanged, so that
+    its own checks report them; real and complex ones of one half precision are cast, so that
+    an error about them names the accumulation dtypes.
     """
 
     def back(out, half: torch.dtype):
@@ -78,14 +86,14 @@ def _in_accumulation_dtype(fn: Callable) -> Callable:
             return tuple(back(t, half) for t in out)
         if not _is_inexact(out):
             return out
-        return out.to(half.to_complex() if out.is_complex() else half)
+        return out.to(_COMPLEX[half] if out.is_complex() else half)
 
     def up(t):
         return t.to(_accumulation_dtype(t.dtype)) if _is_inexact(t) else t
 
     @wraps(fn)
     def wrapper(*args, **kwargs):
-        precisions = {t.dtype.to_real() for t in (*args, *kwargs.values()) if _is_inexact(t)}
+        precisions = {_PRECISION.get(t.dtype) for t in (*args, *kwargs.values()) if _is_inexact(t)}
         half = precisions.pop() if len(precisions) == 1 else None
         if half not in (torch.float16, torch.bfloat16):
             return fn(*args, **kwargs)

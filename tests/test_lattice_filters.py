@@ -149,6 +149,7 @@ def test_pure_gain(unroll_factor):
 @pytest.mark.parametrize("normalised", [False, True])
 def test_latcfilt_half_precision_model(dtype, normalised):
     # an impulse of one step returns D and B, built in float32 and rounded once
+    torch.manual_seed(0)
     B, M = 2, 8
     k = _reflection(B, M, dtype=dtype)
     v = torch.randn(B, M + 1).to(dtype)

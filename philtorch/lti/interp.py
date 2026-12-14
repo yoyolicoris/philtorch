@@ -14,7 +14,6 @@ from .._ops import (
     _resample_setup_context,
     _tap_columns,
 )
-from ..utils import _accumulation_dtype
 from .delay import _as_int
 from .recur import linear_recurrence
 
@@ -81,37 +80,33 @@ def _cubic_coeff(x: Tensor, parallel_form: bool, scipy_padding: bool) -> Tensor:
         # one sample reflects to a constant signal, whose coefficients are its
         # samples, as the B-splines sum to 1; its reflection has no period
         return x.clone()
-    # the pole and the gains computed from it are coefficients: they are
-    # evaluated in the accumulation dtype and rounded once, to x's
-    acc = _accumulation_dtype(x.dtype)
-    r_acc = torch.tensor(3**0.5 - 2, device=x.device, dtype=acc)
-    r = r_acc.to(x.dtype)
+    r = torch.tensor(3**0.5 - 2, device=x.device, dtype=x.dtype)
 
     if scipy_padding:
         # in scipy, a sequence [1, 2, 3] is mirrored to [3, 2, 1, 1, 2, 3, 3, 2, 1]
-        powers = r_acc ** torch.arange(x.shape[-1], device=x.device, dtype=acc)
-        causal_zi = x @ powers.to(x.dtype)
+        powers = r ** torch.arange(x.shape[-1], device=x.device, dtype=x.dtype)
+        causal_zi = x @ powers
     else:
         # while in torch reflect padding, [1, 2, 3] is padded to [2, 1, 2, 3, 2],
         # a signal of period P = 2L - 2: the state before x[0] sums one period,
         # x[1], ..., x[L - 1], x[L - 2], ..., x[0], over all periods
         period = torch.cat([x[..., 1:], x[..., :-1].flip(-1)], dim=-1)
-        powers = r_acc ** torch.arange(period.shape[-1], device=x.device, dtype=acc)
-        causal_zi = period @ powers.to(x.dtype) / (1 - r_acc ** period.shape[-1]).to(x.dtype)
+        powers = r ** torch.arange(period.shape[-1], device=x.device, dtype=x.dtype)
+        causal_zi = period @ powers / (1 - r ** period.shape[-1])
 
     if parallel_form:
         mirrored_x = torch.cat([x, x.flip(-1) if scipy_padding else x[..., :-1].flip(-1)], dim=-1)
 
         h = linear_recurrence(r, causal_zi, mirrored_x)
         causal_h, anticausal_h = h[..., : x.shape[-1]], h[..., -x.shape[-1] :].flip(-1)
-        c = (-6 * r_acc / (1 - r_acc * r_acc)).to(x.dtype) * (causal_h + anticausal_h - x)
+        c = -6 * r / (1 - r * r) * (causal_h + anticausal_h - x)
     else:
         # causal inverse filtering
         h = linear_recurrence(r, causal_zi, x)
         if scipy_padding:
-            zi = (r_acc / (r_acc - 1)).to(x.dtype) * h[..., -1]
+            zi = r / (r - 1) * h[..., -1]
         else:
-            zi = (-r_acc / (1 - r_acc * r_acc)).to(x.dtype) * (2 * h[..., -1] - x[..., -1])
+            zi = -r / (1 - r * r) * (2 * h[..., -1] - x[..., -1])
 
         # anticausal inverse filtering
         c_flip = linear_recurrence(r, zi, h[..., :-1].flip(-1) * -r).flip(-1)

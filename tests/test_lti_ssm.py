@@ -709,27 +709,27 @@ def test_diag_state_space_one_output_in_bfloat16():
     torch.testing.assert_close(y.float(), y_ref, rtol=3e-2, atol=3e-2)
 
 
-@pytest.mark.parametrize("with_D", [False, True])
-def test_diag_state_space_one_output_in_float16_rounds_the_coefficients_once(with_D):
+@pytest.mark.parametrize("with_B", [False, True])
+def test_diag_state_space_one_output_in_float16_rounds_the_coefficients_once(with_B):
     # eig, V^{-1} B, C V and their product run in float32 and complex64, and
     # round once to complex32 for pfefilt, which runs on the float16 signal
     given, _, _ = _pfe_model("A_real", batched=False)
     A = given["A"].half()
     x, C = torch.randn(_PFE_BATCH, _PFE_N).half(), torch.randn(_PFE_M).half()
-    D = torch.randn(()).half() if with_D else None
+    B = torch.randn(_PFE_M).half() if with_B else None
 
-    y = diag_state_space(x, A=A, C=C, D=D)
+    y = diag_state_space(x, A=A, B=B, C=C)
 
     L, V = torch.linalg.eig(A.float())
-    e0 = torch.zeros(_PFE_M, dtype=L.dtype)
-    e0[0] = 1
-    r = (C.to(L.dtype) @ V) * torch.linalg.solve(V, e0)
+    # without B, the model drives its first state
+    B = torch.eye(_PFE_M)[0] if B is None else B.float()
+    r = (C.to(L.dtype) @ V) * torch.linalg.solve(V, B.to(L.dtype))
     # a real filter lists one pole of each conjugate pair, with real residues
     # for the real poles
     keep = L.imag >= 0
     r, p = r[keep].to(torch.complex32), L[keep].to(torch.complex32)
     r = torch.where(p.imag == 0, r.real.to(r.dtype), r)
-    y_ref = pfefilt(r, p, x.new_zeros(()) if D is None else D, x)
+    y_ref = pfefilt(r, p, x.new_zeros(()), x)
     torch.testing.assert_close(y, y_ref, rtol=0, atol=0)
 
 

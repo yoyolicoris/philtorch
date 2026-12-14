@@ -260,7 +260,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         gain = b.sum(-1, keepdim=True) / dc
         zi = (b[..., 1:] - gain * a).flip(-1).cumsum(-1).flip(-1)
     # a state with no entries is a fresh tensor, outside the autograd graph
-    return a.new_empty(zi.shape) if zi.numel() == 0 else zi.to(a.dtype, copy=not transpose)
+    return a.new_empty(zi.shape) if zi.numel() == 0 else zi if transpose else zi.clone()
 
 
 def fir(

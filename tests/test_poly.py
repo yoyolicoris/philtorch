@@ -38,14 +38,13 @@ def test_polymul_matches_numpy(shape_a, shape_b, dtype):
         np.testing.assert_allclose(c.reshape(-1, c.size(-1))[row].numpy(), np.polymul(x, y))
 
 
-# float16, bfloat16 and complex32 run in float32 and complex64: the result is that
-# of the accumulation dtype on the same rounded inputs, rounded once
+# long enough that accumulating in the input dtype would round at every step
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
 def test_polymul_half_precision(dtype):
     torch.manual_seed(0)
     acc = torch.complex64 if dtype.is_complex else torch.float32
-    a = torch.randn(3, 9, dtype=acc).to(dtype)
-    b = torch.randn(3, 11, dtype=acc).to(dtype)
+    a = torch.randn(64, 300, dtype=acc).to(dtype)
+    b = torch.randn(64, 200, dtype=acc).to(dtype)
     c = polymul(a, b)
     assert c.dtype == dtype
     torch.testing.assert_close(c, polymul(a.to(acc), b.to(acc)).to(dtype), rtol=0, atol=0)

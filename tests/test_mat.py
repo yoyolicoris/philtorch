@@ -27,8 +27,6 @@ def test_matrices_cumdot(M: int):
     assert torch.allclose(matrices_cumdot(A), expected)
 
 
-# float16, bfloat16 and complex32 run in float32 and complex64: the result is that
-# of the accumulation dtype on the same rounded inputs, rounded once
 @pytest.mark.parametrize("name", ["eigenvectors", "power", "inverse_power", "cumdot"])
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
 def test_half_precision(name: str, dtype: torch.dtype):
