@@ -13,6 +13,8 @@ Filtering
    :nosignatures:
 
    lfilter
+   latcfilt
+   latcfir
    fir
    allpole
 

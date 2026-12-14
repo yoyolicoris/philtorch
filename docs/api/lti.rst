@@ -13,6 +13,8 @@ Filtering
    :nosignatures:
 
    lfilter
+   latcfilt
+   latcfir
    lfiltic
    lfilter_zi
    filtfilt
