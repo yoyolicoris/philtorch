@@ -83,7 +83,7 @@ PyTorch's conventions fix a docstring's form. Its content follows these rules.
   - It doesn't state a limitation that no argument avoids.
   - It doesn't repeat Args, Returns, Raises, the main text, or a package convention.
   - A docstring has at most one `Note:` block.
-- **Say it once.** When functions share a point, state it on one of them and refer to it from the others: "as in :func:`sosfilt`". Examples of a shared point are an argument's layout or a precision caveat.
+- **Say it once.** When functions share a point, state it on one of them and refer to it from the others: "as in :func:`sosfilt`". Examples of a shared point are an argument's layout or a precision caveat. Within a docstring too: Args don't restate what Raises checks, such as the dtypes, a shared dtype and device, or matching batch sizes, and give what Raises can't, such as shapes, meaning and sharing. The main text states each point once.
 - **Every argument explained.** After any edit, including a trim, read the docstring as a first-time user would. Every argument should say what it does, every pronoun should have an antecedent, and every citation should have its target. Leave no sentence fragments.
 - **Consistent with neighbours.** Use the notation and structure of the docstrings of related functions. Check them before writing.
 
