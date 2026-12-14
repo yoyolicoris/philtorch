@@ -17,7 +17,7 @@ from torch import Tensor
 from .. import _ssm
 from ..mat import _confluent_vandermonde, companion
 from ..poly import polymul
-from ..utils import _abs_squared, _accumulation_dtype, _check_shared
+from ..utils import _abs_squared, _check_shared, _in_accumulation_dtype
 from .filtering import _check_lattice_types, _check_sos, _sections_by_row
 
 _RTYPES = ("max", "maximum", "min", "minimum", "avg", "mean")
@@ -328,6 +328,7 @@ def unique_roots(p: Tensor, tol: float = 1e-3, rtype: str = "min") -> tuple[Tens
     return (unique, multiplicity, batch_index) if batched else (unique, multiplicity)
 
 
+@_in_accumulation_dtype
 def residuez(
     b: Tensor, a: Tensor, tol: float = 1e-3, rtype: str = "avg", delayed_form: bool = False
 ) -> tuple[Tensor, Tensor, Tensor]:
@@ -463,6 +464,7 @@ def residuez(
     return (r, p, k) if batched else (r[0], p[0], k[0])
 
 
+@_in_accumulation_dtype
 def invresz(
     r: Tensor,
     p: Tensor,
@@ -567,25 +569,23 @@ def invresz(
     return (b, a) if batched else (b[0], a[0])
 
 
-def _lattice_inputs(**named: Tensor) -> tuple[list[Tensor], torch.dtype, bool]:
+def _lattice_inputs(**named: Tensor) -> tuple[list[Tensor], bool]:
     """Check the arguments of a lattice conversion and make them 2-D.
 
-    Returns them in their accumulation dtype, their shared dtype, and whether any was batched.
+    Returns them and whether any was batched.
     """
     tensors, batched = _as_batch(**named)
     _check_lattice_types(**named)
-    dtype = tensors[0].dtype
-    acc = _accumulation_dtype(dtype)
-    return [t.to(acc) for t in tensors], dtype, batched
+    return tensors, batched
 
 
-def _lattice_output(t: Tensor, dtype: torch.dtype, batched: bool) -> Tensor:
-    """Cast a result to the inputs' dtype, and drop its batch dimension if no input had one.
+def _lattice_output(t: Tensor, batched: bool) -> Tensor:
+    """Drop a result's batch dimension if no input had one.
 
     A result with no elements is built anew, outside the autograd graph.
     """
     t = t if batched else t[0]
-    return t.new_empty(t.shape, dtype=dtype) if t.numel() == 0 else t.to(dtype)
+    return t.new_empty(t.shape) if t.numel() == 0 else t
 
 
 def _step_up(k: Tensor, v: Tensor | None = None) -> tuple[Tensor, Tensor | None]:
@@ -630,6 +630,7 @@ def _step_down(a: Tensor, b: Tensor | None = None) -> tuple[Tensor, Tensor | Non
     return k, None if b is None else torch.cat([b, *vs[::-1]], -1)
 
 
+@_in_accumulation_dtype
 def rc2poly(k: Tensor) -> Tensor:
     r"""Convert reflection coefficients to a denominator polynomial.
 
@@ -672,10 +673,11 @@ def rc2poly(k: Tensor) -> Tensor:
         >>> rc2poly(torch.tensor([0.5, 0.25]))
         tensor([0.6250, 0.2500])
     """
-    (k,), dtype, batched = _lattice_inputs(k=k)
-    return _lattice_output(_step_up(k)[0][:, 1:], dtype, batched)
+    (k,), batched = _lattice_inputs(k=k)
+    return _lattice_output(_step_up(k)[0][:, 1:], batched)
 
 
+@_in_accumulation_dtype
 def poly2rc(a: Tensor) -> Tensor:
     r"""Convert a denominator polynomial to reflection coefficients.
 
@@ -718,10 +720,11 @@ def poly2rc(a: Tensor) -> Tensor:
         >>> poly2rc(a)
         tensor([ 0.3090,  0.9801,  0.0031,  0.0081, -0.0082])
     """
-    (a,), dtype, batched = _lattice_inputs(a=a)
-    return _lattice_output(_step_down(a)[0], dtype, batched)
+    (a,), batched = _lattice_inputs(a=a)
+    return _lattice_output(_step_down(a)[0], batched)
 
 
+@_in_accumulation_dtype
 def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     r"""Convert a lattice-ladder filter to transfer function coefficients.
 
@@ -793,14 +796,15 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     .. _Digital lattice and ladder filter synthesis:
         https://doi.org/10.1109/TAU.1973.1162522
     """
-    (k, v), dtype, batched = _lattice_inputs(k=k, v=v)
+    (k, v), batched = _lattice_inputs(k=k, v=v)
     if v.size(-1) == 0:
         raise ValueError("v must have at least one coefficient.")
     A, b = _step_up(k, v)
     a = A[:, 1 : k.size(-1) + 1]
-    return _lattice_output(b, dtype, batched), _lattice_output(a, dtype, batched)
+    return _lattice_output(b, batched), _lattice_output(a, batched)
 
 
+@_in_accumulation_dtype
 def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
     r"""Convert transfer function coefficients to a lattice-ladder filter.
 
@@ -861,13 +865,14 @@ def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
         >>> v
         tensor([2.])
     """
-    (b, a), dtype, batched = _lattice_inputs(b=b, a=a)
+    (b, a), batched = _lattice_inputs(b=b, a=a)
     if b.size(-1) == 0:
         raise ValueError("b must have at least one coefficient.")
     k, v = _step_down(F.pad(a, (0, max(b.size(-1) - 1 - a.size(-1), 0))), b)
-    return _lattice_output(k, dtype, batched), _lattice_output(v, dtype, batched)
+    return _lattice_output(k, batched), _lattice_output(v, batched)
 
 
+@_in_accumulation_dtype
 def sos2pfe(
     sos: Tensor,
     tol: float | None = None,
@@ -927,7 +932,8 @@ def sos2pfe(
         tol (float, optional): the distance within which two poles are
             considered equal. ``None`` means :math:`10 \sqrt{\epsilon}`,
             :math:`\epsilon` being the machine epsilon of :attr:`sos`'s
-            dtype, enough to merge a double root that rounding splits.
+            precision, or float32's for float16 and bfloat16, enough to merge
+            a double root that rounding splits.
             Default: ``None``.
         rtype (str, optional): how to choose the pole of a group of equal poles,
             as in :func:`unique_roots`, up to the conjugate symmetry of a real
@@ -957,9 +963,9 @@ def sos2pfe(
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it
-            has no section, it is float16 or bfloat16, :attr:`rtype` is
-            unknown, or :attr:`batch_index` is not of shape :math:`(S)`, not
-            int32 or int64, not on :attr:`sos`'s device, or negative.
+            has no section, :attr:`rtype` is unknown, or :attr:`batch_index`
+            is not of shape :math:`(S)`, not int32 or int64, not on
+            :attr:`sos`'s device, or negative.
 
     Note:
         For simple poles, the expansion is that of :func:`residuez` with
@@ -1013,8 +1019,6 @@ def sos2pfe(
     if rtype not in _RTYPES:
         raise ValueError(f"rtype must be one of {_RTYPES}, got {rtype!r}")
     _check_sos(sos)
-    if sos.dtype in (torch.float16, torch.bfloat16):
-        raise ValueError(f"sos can't be float16 or bfloat16, got {sos.dtype}.")
     if tol is None:
         tol = 10 * torch.finfo(sos.dtype).eps ** 0.5
     if batch_index is None:

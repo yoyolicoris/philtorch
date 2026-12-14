@@ -1,7 +1,7 @@
 """General-purpose helpers."""
 
 from collections.abc import Callable
-from functools import reduce
+from functools import reduce, wraps
 
 import torch
 from torch import Tensor
@@ -57,6 +57,42 @@ def _accumulation_dtype(dtype: torch.dtype) -> torch.dtype:
     if dtype == torch.complex32:
         return torch.complex64
     return torch.float32 if dtype in (torch.float16, torch.bfloat16) else dtype
+
+
+def _is_inexact(t: object) -> bool:
+    return isinstance(t, Tensor) and (t.is_floating_point() or t.is_complex())
+
+
+def _in_accumulation_dtype(fn: Callable) -> Callable:
+    """Run ``fn``, a function of a filter's coefficients, in the accumulation dtype.
+
+    When its floating-point and complex tensor arguments share a half precision, float16 or
+    bfloat16, real or complex, ``fn`` runs on them cast to their accumulation dtypes, and its
+    floating-point and complex results are cast back once: real ones to that precision, complex
+    ones to its complex dtype. Other arguments, mixed precisions included, reach ``fn``
+    unchanged, so that its own checks report them.
+    """
+
+    def back(out, half: torch.dtype):
+        if isinstance(out, tuple):
+            return tuple(back(t, half) for t in out)
+        if not _is_inexact(out):
+            return out
+        return out.to(half.to_complex() if out.is_complex() else half)
+
+    def up(t):
+        return t.to(_accumulation_dtype(t.dtype)) if _is_inexact(t) else t
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        precisions = {t.dtype.to_real() for t in (*args, *kwargs.values()) if _is_inexact(t)}
+        half = precisions.pop() if len(precisions) == 1 else None
+        if half not in (torch.float16, torch.bfloat16):
+            return fn(*args, **kwargs)
+        out = fn(*map(up, args), **{name: up(t) for name, t in kwargs.items()})
+        return back(out, half)
+
+    return wrapper
 
 
 def _check_shared(precision: bool = False, **tensors: Tensor | None) -> None:

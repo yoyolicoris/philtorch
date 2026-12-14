@@ -683,6 +683,47 @@ def test_lattice_conversions_in_half_precision_are_single_precision_results_cast
         torch.testing.assert_close(half, cast(single), atol=0, rtol=0)
 
 
+@pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.filterwarnings("ignore:BComplex32 support is experimental")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
+def test_partial_fraction_conversions_in_half_precision_are_single_precision_results_cast_back(
+    dtype,
+):
+    torch.manual_seed(0)
+    full = torch.complex64 if dtype == torch.complex32 else torch.float32
+    out = dtype.to_complex()
+
+    def rand(*shape):
+        return torch.randn(*shape, dtype=full).to(dtype)
+
+    def check(half, single, dtypes):
+        assert [t.dtype for t in half] == dtypes
+        for h, s in zip(half, single):
+            torch.testing.assert_close(h, s.to(h.dtype), atol=0, rtol=0)
+
+    b, a = rand(7), 0.3 * rand(4)
+    for delayed_form in (False, True):
+        half = residuez(b, a, delayed_form=delayed_form)
+        single = residuez(b.to(full), a.to(full), delayed_form=delayed_form)
+        check(half, single, [out, out, dtype])
+    check(residuez(b, a[:0]), residuez(b.to(full), a[:0].to(full)), [out, out, dtype])
+
+    r, p, k = rand(4), 0.5 * rand(4), rand(3)
+    for delayed_form in (False, True):
+        half = invresz(r, p, k, delayed_form=delayed_form)
+        single = invresz(r.to(full), p.to(full), k.to(full), delayed_form=delayed_form)
+        check(half, single, [out, out])
+    check(invresz(r[:0], p[:0], k), invresz(r[:0].to(full), p[:0].to(full), k.to(full)), [out, out])
+
+    sos = rand(3, 5)
+    sos[:, 3:] *= 0.5
+    check(sos2pfe(sos)[:3], sos2pfe(sos.to(full))[:3], [out, out, dtype])
+    index = torch.tensor([0, 1, 1])
+    half, single = sos2pfe(sos, batch_index=index), sos2pfe(sos.to(full), batch_index=index)
+    check(half[:3], single[:3], [out, out, dtype])
+    torch.testing.assert_close(half[4], single[4])
+
+
 def test_lattice_conversions_of_an_empty_batch_are_outside_the_autograd_graph():
     k = torch.zeros(3, dtype=F64, requires_grad=True)
     v = torch.zeros(0, 4, dtype=F64, requires_grad=True)

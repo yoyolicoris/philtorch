@@ -808,11 +808,6 @@ _LTI_FILTERING_CASES = [
         "rtype must be one of",
         id="sos2pfe-rtype",
     ),
-    pytest.param(
-        lambda: lti.sos2pfe(_ones(1, 5).bfloat16()),
-        "sos can't be float16 or bfloat16",
-        id="sos2pfe-bfloat16",
-    ),
     # pfefilt(r, p, g, x, zi, batch_index, multiplicity): flat arguments of one precision; a real g
     # takes a real x and real residues for real poles
     pytest.param(
