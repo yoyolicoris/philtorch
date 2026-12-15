@@ -992,9 +992,9 @@ def waveguide(
     multiplied by it. The caller scales the inputs and undoes it on the
     outputs, with the impedance of the section a wave travels in, or of
     section :math:`j`, left of junction :math:`j`, for the wave variable
-    there. At :math:`|k_j| = 1` the gradient with respect to :math:`k_j` can
-    be infinite or NaN: pass such a fixed :math:`k_j`, as a closed end, as a
-    constant.
+    there, and of section 1 at junction 0. At :math:`|k_j| = 1` the gradient
+    with respect to :math:`k_j` can be infinite or NaN: pass such a fixed
+    :math:`k_j`, as a closed end, as a constant.
 
     The filter runs as the model of :func:`philtorch.lti.state_space` with the
     matrices of :func:`wg2ss`, which also lays out the state. As in
@@ -1014,7 +1014,8 @@ def waveguide(
     - :attr:`out_idx`: the wave variable at junction :math:`j`, from the waves
       that arrive there, before its own inputs are added:
       :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`, or
-      :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``;
+      :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``, except
+      at junction 0, where it is :math:`(1 - k_0) L_1` in both forms;
     - :attr:`right_out_idx`: the arriving wave :math:`R_j`;
     - :attr:`left_out_idx`: the arriving wave :math:`L_{j+1}`.
 

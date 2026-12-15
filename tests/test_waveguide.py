@@ -91,10 +91,12 @@ def _reference(
                         R_out = R_out + x[:, t, p]
                     if junction == j and wave == "L":
                         L_out = L_out + x[:, t, p]
+                # junction 0's wave variable is read from section 1, R'_0 + L_1
+                total = (1 - kj) * L[:, 1] if j == 0 else (1 + kj) * R[:, j] + ll * L[:, j + 1]
                 for q, (junction, wave) in enumerate(outputs):
                     if junction == j:
                         y[:, t, q] = {
-                            "sum": (1 + kj) * R[:, j] + ll * L[:, j + 1],
+                            "sum": total,
                             "R": R[:, j],
                             "L": L[:, j + 1],
                         }[wave]

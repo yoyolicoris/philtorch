@@ -447,7 +447,8 @@ def wg2ss(
           - 1
 
     At junction 0 there is no column 0, and at junction :math:`S` no column
-    :math:`S + 1`: those entries are left out.
+    :math:`S + 1`: those entries are left out. The wave variable at junction
+    0 is read from section 1, so its entry is :math:`1 - k_0` in both forms.
 
     Args:
         k (Tensor): reflection coefficients, of shape
@@ -586,9 +587,8 @@ def wg2ss(
     if normalised:
         # The inner c_j come from rr, so that an infinite derivative of c_j is
         # not split over two square roots that cancel to NaN; c_S is padded,
-        # as L_{S+1} = 0. c_0 is computed only for the outputs at junction 0.
-        c_0 = (1 - k[..., out].where(out == 0, 0).square()).sqrt()
-        ll_out = c_0.where(out == 0, rr[..., out])
+        # as L_{S+1} = 0. Junction 0 is read from section 1, R'_0 + L_1.
+        ll_out = (1 - k[..., out]).where(out == 0, rr[..., out])
     else:
         ll_out = 1 - k[..., out].where(out < S, 0)  # L_{S+1} = 0
     order = torch.cat([out, right_out, left_out])
