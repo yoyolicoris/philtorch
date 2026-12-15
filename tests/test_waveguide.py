@@ -13,11 +13,12 @@ def _index(*junctions: int) -> torch.Tensor:
 
 
 def _indices(S: int) -> dict[str, torch.Tensor]:
-    """4 inputs and 8 outputs, at junctions of both parities."""
+    """5 inputs and 9 outputs, at junctions of both parities, with a junction
+    listed twice among the inputs and among the outputs."""
     return dict(
-        right_in_idx=_index(0, 3),
+        right_in_idx=_index(0, 3, 3),
         left_in_idx=_index(2, S),
-        out_idx=_index(S, 1, 2, 0),
+        out_idx=_index(S, 1, 2, 0, 2),
         right_out_idx=_index(1, S),
         left_out_idx=_index(0, 3),
     )
@@ -56,8 +57,9 @@ def _reference(
 
     k is (B, T, S + 1), gain (B, T, S), x (B, T, P) and zi (B, S). The wave R[:, j]
     arrives at junction j from the left and L[:, j + 1] from the right; a section
-    delays a wave by one half step. Even junctions act at the first half step of a
-    sample, odd ones at the second, with the coefficients of the sample. The state
+    delays a wave by one half step. Even junctions take their inputs and outputs at
+    the first half step of a sample, odd ones at the second, with the coefficients of
+    the sample. The state
     is the waves that arrive at the even junctions at the start of a sample: entry
     q - 1 is R_q for even q and L_q for odd q, q = 1, ..., S.
     """
@@ -108,14 +110,20 @@ def _reference(
     return y, torch.where(even, R[:, 1 : S + 1], L[:, 1 : S + 1])
 
 
-@pytest.mark.parametrize("normalised", [False, True], ids=["kelly-lochbaum", "normalised"])
 @pytest.mark.parametrize("S", [5, 6])
-@pytest.mark.parametrize("waveguide", FILTERS)
+@pytest.mark.parametrize(
+    ("waveguide", "normalised"),
+    # the junction form is wg2ss's, which both filters share
+    [
+        pytest.param(lti.waveguide, False, id="lti-kelly-lochbaum"),
+        pytest.param(lpv.waveguide, True, id="lpv-normalised"),
+    ],
+)
 def test_waveguide_matches_the_half_step_chain(waveguide, S, normalised):
     torch.manual_seed(0)
     B, T = 2, 40
     k, gain = _reflection(B, *_steps(waveguide, T), S + 1), _gain(B, *_steps(waveguide, T), S)
-    x, zi = torch.randn(B, T, 4, dtype=F64), torch.randn(B, S, dtype=F64)
+    x, zi = torch.randn(B, T, 5, dtype=F64), torch.randn(B, S, dtype=F64)
     indices = _indices(S)
     y, zf = waveguide(k, x, gain=gain, zi=zi, normalised=normalised, **indices)
 
@@ -130,7 +138,7 @@ def test_waveguide_matches_the_half_step_chain(waveguide, S, normalised):
         normalised,
         **{n: i.tolist() for n, i in indices.items()},
     )
-    assert y.shape == (B, T, 8)
+    assert y.shape == (B, T, 9)
     torch.testing.assert_close(y, y_ref, **TIGHT)
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
 
@@ -167,8 +175,8 @@ def test_no_steps_returns_the_initial_state(waveguide):
     B, S = 2, 5
     k = _reflection(B, *_steps(waveguide, 0), S + 1)
     zi = torch.randn(B, S, dtype=F64)
-    y, zf = waveguide(k, torch.empty(B, 0, 4, dtype=F64), zi=zi, **_indices(S))
-    assert y.shape == (B, 0, 8)
+    y, zf = waveguide(k, torch.empty(B, 0, 5, dtype=F64), zi=zi, **_indices(S))
+    assert y.shape == (B, 0, 9)
     torch.testing.assert_close(zf, zi, rtol=0, atol=0)
 
 
@@ -197,14 +205,9 @@ def test_without_an_output_index_every_junction_is_output():
     )
 
 
-def test_a_junction_listed_twice_sums_its_inputs_and_repeats_its_output():
-    torch.manual_seed(0)
-    B, T, S = 2, 12, 5
-    k, x = _reflection(B, T, S + 1), torch.randn(B, T, 2, dtype=F64)
-    y = lpv.waveguide(k, x, right_in_idx=_index(2, 2), out_idx=_index(3, 3))
-    y_once = lpv.waveguide(k, x.sum(-1, keepdim=True), right_in_idx=_index(2), out_idx=_index(3))
-    torch.testing.assert_close(y[..., :1], y_once, **TIGHT)
-    torch.testing.assert_close(y[..., 1:], y_once, **TIGHT)
+def test_wg2ss_without_an_input_index_has_an_empty_B_and_no_D():
+    A, B, C, D = lti.wg2ss(_reflection(6))
+    assert B.shape == (5, 0) and D is None
 
 
 def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once():

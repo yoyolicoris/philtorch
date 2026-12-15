@@ -904,7 +904,7 @@ def _waveguide_model(
         normalised,
     )
     if batched:
-        A, B, C, D = (t.unflatten(0, (batch, N)) for t in (A, B, C, D))
+        A, B, C, D = (t if t is None else t.unflatten(0, (batch, N)) for t in (A, B, C, D))
     unbatched_result = x.dim() == 2 and all(
         t is None or t.dim() == dim for t, dim in ((k, coef_dim), (gain, coef_dim), (zi, 1))
     )

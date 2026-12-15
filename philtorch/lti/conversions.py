@@ -472,16 +472,18 @@ def wg2ss(
             Default: ``False``.
 
     Returns:
-        tuple of Tensor: the matrices :math:`A`, :math:`B`, :math:`C` and
-        :math:`D`, of :attr:`k`'s dtype, of shapes
+        tuple of Tensor or None: the matrices :math:`A`, :math:`B`,
+        :math:`C` and :math:`D`, of :attr:`k`'s dtype, of shapes
         :math:`(\text{batch}, S, S)`, :math:`(\text{batch}, S, P)`,
         :math:`(\text{batch}, Q, S)` and :math:`(\text{batch}, Q, P)`, or
         without the batch dimension when :attr:`k` and :attr:`gain` are
         unbatched. :math:`P` is the total number of entries of
         :attr:`right_in_idx` and :attr:`left_in_idx`, and :math:`Q` that of
         :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`, or
-        :math:`S + 1` by default. With no input index, :math:`P = 0`, and
-        :math:`B` and :math:`D` are empty.
+        :math:`S + 1` by default. With no input index, :math:`P = 0`:
+        :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`, and
+        :math:`D` is ``None``, as :func:`~philtorch.lti.state_space` takes
+        for no feedthrough.
 
     Raises:
         ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,
@@ -601,7 +603,8 @@ def wg2ss(
     odd = (order % 2 == 1)[:, None]
     B = _times_tridiagonal(Ee.mT, do, uo, lo).mT + Eo
     C = torch.where(odd, _times_tridiagonal(rows, de, le, ue), rows)
-    return A, B, C, torch.where(odd, rows @ Ee, 0)
+    D = torch.where(odd, rows @ Ee, 0) if E.size(-1) else None  # no input, no feedthrough
+    return A, B, C, D
 
 
 @_in_accumulation_dtype
