@@ -976,7 +976,8 @@ def waveguide(
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with
-    :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for :math:`|k_j| > 1`:
+    :math:`c_j = \sqrt{1 - k_j^2}` at the inner junctions, which is NaN for
+    :math:`|k_j| > 1`:
 
     .. image:: /figures/waveguide_junction_normalised.svg
         :align: center
@@ -992,9 +993,9 @@ def waveguide(
     multiplied by it. The caller scales the inputs and undoes it on the
     outputs, with the impedance of the section a wave travels in, or of
     section :math:`j`, left of junction :math:`j`, for the wave variable
-    there, and of section 1 at junction 0. At :math:`|k_j| = 1` the gradient
-    with respect to :math:`k_j` can be infinite or NaN: pass such a fixed
-    :math:`k_j`, as a closed end, as a constant.
+    there, and of section 1 at junction 0. At an inner junction with
+    :math:`|k_j| = 1`, the gradient with respect to :math:`k_j` can be
+    infinite or NaN: pass such a fixed :math:`k_j` as a constant.
 
     The filter runs as the model of :func:`philtorch.lti.state_space` with the
     matrices of :func:`wg2ss`, which also lays out the state. As in
