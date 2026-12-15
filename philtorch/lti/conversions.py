@@ -123,7 +123,7 @@ def _as_batch(**named: Tensor) -> tuple[list[Tensor], bool]:
     """
     for name, t in named.items():
         if t.dim() not in (1, 2):
-            raise ValueError(f"{name} must be 1D or 2D.")
+            raise ValueError(f"{name} must be 1D or 2D, got {tuple(t.shape)}.")
     sizes = [t.size(0) for t in named.values() if t.dim() == 2]
     # compared, not put in a set: hashing a symbolic size specialises it
     if any(n != sizes[0] for n in sizes):

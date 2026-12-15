@@ -87,7 +87,8 @@ def fir(
         raise ValueError(f"zi must have {b.size(-1) - 1} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
     B, T = x.shape
-    b = b.expand(B, -1, -1)
+    # A shared b keeps a batch of one, which vecdot broadcasts.
+    b = b if b.dim() == 3 else b[None]
     return_zf = zi is not None
     zi = x.new_zeros((B, b.size(2) - 1)) if zi is None else zi.expand(B, -1)
 
@@ -185,13 +186,13 @@ def allpole(
         raise ValueError(f"zi must have {a.size(-1)} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
     B, T = x.shape
-    a = a.expand(B, -1, -1)
-    M = a.size(2)
+    M = a.size(-1)
     return_zf = zi is not None
     zi = x.new_zeros((B, M)) if zi is None else zi.expand(B, -1)
 
     if transpose:
-        a = diag_shift(a, offset=1, discard_end=not return_zf)
+        # Shifted before it is expanded, so that a shared a is shifted once.
+        a = diag_shift(a, offset=1, discard_end=not return_zf).expand(B, -1, -1)
         if return_zf:
             # Run M steps past the signal to read out the final state. zi adds
             # to the first M samples, which reach past the signal when T < M.
@@ -200,7 +201,7 @@ def allpole(
         if return_zf:
             y, zf = torch.split_with_sizes(y, [T, M], 1)
     else:
-        y = lpc(x, a, zi)
+        y = lpc(x, a.expand(B, -1, -1), zi)
         if return_zf:
             # The last M outputs, which reach back into zi when T < M. Only the
             # last M of y can be part of it, so copy just those.

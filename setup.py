@@ -32,8 +32,8 @@ def write_metal_header(source, header):
 
 
 def get_extensions():
-    import torch  # noqa: PLC0415 - setup.py is read before torch is installed
-    from torch.utils.cpp_extension import (  # noqa: PLC0415 - setup.py is read before torch is installed
+    import torch  # noqa: PLC0415 - torch may be absent
+    from torch.utils.cpp_extension import (  # noqa: PLC0415 - torch may be absent
         CUDA_HOME,
         CppExtension,
         CUDAExtension,

@@ -399,8 +399,9 @@ def form2_state_space(
     ``form`` "df2" or "tdf2".
 
     A C of shape (B, N, M) also reads as (N, Q, M) with Q outputs, and a D of
-    shape (B, N) as (N, Q), when B = N. So C gets a unit axis, and the filter
-    adds D x itself.
+    shape (B, N) as (N, Q), when B = N. So df2's C gets a unit axis (tdf2 has
+    no C), and the filter adds D x itself. Every matrix and ``out_idx`` is
+    bound, so that one passed in ``kwargs`` raises a ``TypeError``.
 
     Args:
         state_space: the module's state_space.
@@ -414,9 +415,11 @@ def form2_state_space(
     """
     _, _, terms, D = direct_form(b, a)
     if form == "df2":
-        run = partial(state_space, A, B=None, C=terms[..., None, :], zi=zi, **kwargs)
+        run = partial(
+            state_space, A, B=None, C=terms[..., None, :], D=None, zi=zi, out_idx=None, **kwargs
+        )
     else:
-        run = partial(state_space, A.mT, B=terms, zi=zi, out_idx=0, **kwargs)
+        run = partial(state_space, A.mT, B=terms, C=None, D=None, zi=zi, out_idx=0, **kwargs)
     if not time_varying:
         D = D[..., None]
 

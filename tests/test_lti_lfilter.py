@@ -838,6 +838,14 @@ def test_lfilter_empty_a_keywords_of_each_backend():
         assert lfilter(b, a, x, backend=backend, unroll_factor=3).shape == x.shape
 
 
+@pytest.mark.parametrize("form", ["df2", "tdf2"])
+def test_lfilter_rejects_feedthrough_keyword(form: str):
+    # lfilter adds D x itself: a D of state_space would add it twice.
+    b, a, x = torch.ones(2), torch.full((1,), 0.5), torch.ones(1, 4)
+    with pytest.raises(TypeError, match="multiple values for keyword argument 'D'"):
+        lfilter(b, a, x, form=form, D=torch.tensor(7.0))
+
+
 @pytest.mark.parametrize(
     ("backend", "name", "num_taps"),
     # On "ssm", more than 1 tap takes the general path; on "diag_ssm", zi needs 1 tap.

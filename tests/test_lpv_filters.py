@@ -307,7 +307,7 @@ def test_lfilter_shared_zi_gives_one_state_per_signal(backend: str):
 
 # B differs from N, M and the number of taps: a state-space reading of a batch
 # as the steps would give a different result.
-_B, _N, _M = 3, 7, 2
+_B, _N, _M = 5, 7, 2
 
 
 def _shared_case(taps: int, with_zi: bool):
