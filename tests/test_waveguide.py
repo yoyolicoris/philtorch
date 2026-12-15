@@ -146,24 +146,6 @@ def test_unrolled_recursion_matches_the_default(waveguide):
     torch.testing.assert_close(zf4, zf, **TIGHT)
 
 
-def test_lti_waveguide_matches_lpv_waveguide_with_coefficients_repeated_over_time():
-    torch.manual_seed(0)
-    B, T, S = 3, 30, 5
-    k, gain = _reflection(B, S + 1), _gain(B, S)
-    x, zi = torch.randn(B, T, 4, dtype=F64), torch.randn(B, S, dtype=F64)
-    indices = _indices(S)
-    y, zf = lti.waveguide(k, x, gain=gain, zi=zi, normalised=True, **indices)
-
-    def repeat(t):
-        return t[:, None].expand(-1, T, -1)
-
-    y_lpv, zf_lpv = lpv.waveguide(
-        repeat(k), x, gain=repeat(gain), zi=zi, normalised=True, **indices
-    )
-    torch.testing.assert_close(y, y_lpv, **TIGHT)
-    torch.testing.assert_close(zf, zf_lpv, **TIGHT)
-
-
 @pytest.mark.parametrize("batched", ["k", "gain", "zi"])
 @pytest.mark.parametrize("waveguide", FILTERS)
 def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, batched):

@@ -420,18 +420,8 @@ def wg2ss(
     :math:`U_\text{e}` and :math:`U_\text{o}`, of shape :math:`(S, P)`, have a
     column per input, in the order of :attr:`right_in_idx` and then
     :attr:`left_in_idx`. An input at junction :math:`j` has a single 1, in
-    the row of the section its wave enters:
-
-    .. math::
-        \text{column for } R'_j\text{:} \;
-        \begin{bmatrix} 0 \\ \vdots \\ 0 \\ 1 \\ 0 \\ \vdots \\ 0 \end{bmatrix}
-        \begin{matrix} \\ \\ \\ \leftarrow \text{row } j + 1 \\ \\ \\ \\
-        \end{matrix}
-        \qquad
-        \text{column for } L'_j\text{:} \;
-        \begin{bmatrix} 0 \\ \vdots \\ 0 \\ 1 \\ 0 \\ \vdots \\ 0 \end{bmatrix}
-        \begin{matrix} \\ \\ \\ \leftarrow \text{row } j \\ \\ \\ \\
-        \end{matrix}
+    the row of the section its wave enters: row :math:`j + 1` for
+    :math:`R'_j` and row :math:`j` for :math:`L'_j`.
 
     :math:`Y_\text{e}` and :math:`Y_\text{o}`, of shape :math:`(Q, S)`, have a
     row per output, in the order of :attr:`out_idx`, :attr:`right_out_idx`
@@ -592,8 +582,14 @@ def wg2ss(
 
     # Output rows over the padded states R_0, L_1 = state 0, ..., R_S, L_{S+1}
     # (only waves in the chain count), cropped to the S states.
-    k_out = k[..., out].where(out < S, 0)  # L_{S+1} = 0: c_S meets no wave
-    ll_out = (1 - k_out.square()).sqrt() if normalised else 1 - k_out
+    if normalised:
+        # The inner c_j come from rr, so that an infinite derivative of c_j is
+        # not split over two square roots that cancel to NaN; c_S is padded,
+        # as L_{S+1} = 0. c_0 is computed only for the outputs at junction 0.
+        c_0 = (1 - k[..., out].where(out == 0, 0).square()).sqrt()
+        ll_out = c_0.where(out == 0, rr[..., out])
+    else:
+        ll_out = 1 - k[..., out].where(out < S, 0)  # L_{S+1} = 0
     order = torch.cat([out, right_out, left_out])
     q = torch.arange(order.numel(), device=k.device)
     rows = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)

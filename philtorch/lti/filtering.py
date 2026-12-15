@@ -966,32 +966,12 @@ def waveguide(
     Nothing arrives from beyond the ends, :math:`R_0 = L_{S+1} = 0`, so the
     ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_S = k_S R_S`.
 
-    The waves are either pressure waves or volume-velocity waves, whichever
-    :math:`k_j` describe; volume velocity counts as positive towards larger
-    :math:`j`. With :math:`\mathcal{A}_i` the cross-sectional area of section
-    :math:`i`, the tubes beyond the ends being sections 0 and :math:`S + 1`:
-
-    .. list-table::
-        :header-rows: 1
-        :stub-columns: 1
-
-        * -
-          - pressure waves
-          - volume-velocity waves
-        * - :math:`k_j`
-          - :math:`\frac{\mathcal{A}_j - \mathcal{A}_{j+1}}
-            {\mathcal{A}_j + \mathcal{A}_{j+1}}`
-          - :math:`\frac{\mathcal{A}_{j+1} - \mathcal{A}_j}
-            {\mathcal{A}_j + \mathcal{A}_{j+1}}`
-        * - closed ends
-          - :math:`k_0 = -1`, :math:`k_S = 1`
-          - :math:`k_0 = 1`, :math:`k_S = -1`
-        * - open ends
-          - :math:`k_0 = 1`, :math:`k_S = -1`
-          - :math:`k_0 = -1`, :math:`k_S = 1`
-        * - the wave variable, the sum of the two waves
-          - the pressure
-          - the volume velocity
+    The waves are pressure waves or volume-velocity waves, whichever
+    :math:`k_j` describe, the volume velocity being positive towards larger
+    :math:`j`; the wave variable, the sum of the two waves, is the pressure or
+    the volume velocity. In pressure waves, :math:`k_0 = -1` and
+    :math:`k_S = 1` close the ends and :math:`k_0 = 1` and :math:`k_S = -1`
+    open them; volume-velocity waves have the opposite signs.
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with
@@ -1010,10 +990,10 @@ def waveguide(
     divided by the square root of an impedance, or a volume velocity
     multiplied by it. The caller scales the inputs and undoes it on the
     outputs, with the impedance of the section a wave travels in, or of
-    section :math:`j`, left of junction :math:`j`, for the wave variable and
-    a source there. At :math:`|k_j| = 1` the gradient of :math:`k_j` is
-    infinite, or NaN where nothing depends on :math:`c_j`: pass such a fixed
-    :math:`k_j`, as a closed end, as a constant.
+    section :math:`j`, left of junction :math:`j`, for the wave variable
+    there. At :math:`|k_j| = 1` the gradient with respect to :math:`k_j` can
+    be infinite or NaN: pass such a fixed :math:`k_j`, as a closed end, as a
+    constant.
 
     The filter runs as the model of :func:`philtorch.lti.state_space` with the
     matrices of :func:`wg2ss`, which also lays out the state. As in
@@ -1024,32 +1004,8 @@ def waveguide(
     An input is added to the wave that leaves its junction, :math:`R'_j` for
     :attr:`right_in_idx` and :math:`L'_j` for :attr:`left_in_idx`, before it
     crosses its section, and a junction listed twice adds up its inputs. A
-    source at an end is the input of the one wave leaving into the chain. A
-    source at an inner junction :math:`j` makes the pressure (a series
-    pressure source) or the volume velocity (a parallel flow source) jump
-    across the junction, from left to right. It feeds both waves: list
-    :math:`j` in both indices and feed the two columns the source's signal
-    times these weights:
-
-    .. list-table::
-        :header-rows: 1
-        :stub-columns: 1
-
-        * - the source makes jump
-          - into :math:`R'_j`
-          - into :math:`L'_j`
-        * - the wave variable
-          - :math:`\frac{1 + k_j}{2}`
-          - :math:`-\frac{1 - k_j}{2}`
-        * - the other variable
-          - :math:`\frac{1 + k_j}{2}`
-          - :math:`\frac{1 + k_j}{2}`
-
-    A jump in the other variable is first converted to the wave variable's
-    units with the impedance of section :math:`j`: multiplied by it in
-    pressure waves, divided by it in volume-velocity waves. With
-    ``normalised=True``, the weights into :math:`R'_j` are :math:`c_j / 2`,
-    and no conversion is needed.
+    source inside the chain feeds both waves of its junction: list its
+    junction in both indices, with the source's signal weighted for each wave.
 
     The outputs come in the order :attr:`out_idx`, :attr:`right_out_idx`,
     :attr:`left_out_idx`, one column per index:
@@ -1074,9 +1030,8 @@ def waveguide(
             only sets :math:`N`, and the filter runs from :attr:`zi` alone.
             An unbatched :attr:`x` counts as a batch of one.
         right_in_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`S - 1` whose :math:`R'_j` receive inputs, a possibly empty
-            1-D integer tensor on the device of :attr:`k`, as are the other
-            indices. Default: ``None``, no input.
+            :math:`S - 1` whose :math:`R'_j` receive inputs. Default:
+            ``None``, no input.
         left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
             whose :math:`L'_j` receive inputs. Default: ``None``, no input.
         out_idx (Tensor, optional): the junctions :math:`0` to :math:`S` whose
@@ -1121,9 +1076,8 @@ def waveguide(
             :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
             tensor on the device of :attr:`k` or is out of range; the number of
             columns of :attr:`x` differs from the number of input indices;
-            :attr:`gain` or
-            :attr:`zi` has other than :math:`S` entries per signal; or
-            ``unroll_factor`` is below 1.
+            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
+            signal; or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
             larger than 128 on CUDA and MPS; an integer ``unroll_factor`` runs

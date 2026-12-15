@@ -548,9 +548,9 @@ def waveguide(
             1 + k_j[n] and L'_j through k_j[n], and L_{j+1} reaches L'_j
             through 1 - k_j[n] and R'_j through -k_j[n].
 
-    Junction :math:`j` scatters with :math:`k_j[n]` when it scatters in step
-    :math:`n`, at step :math:`n` if it is even and half a sample later if it
-    is odd, and the waves that leave it take the gain :math:`g_i[n]` of the
+    In step :math:`n`, junction :math:`j` scatters with :math:`k_j[n]`, at
+    step :math:`n` for an even :math:`j` and half a sample later for an odd
+    one, and the waves that leave it take the gain :math:`g_i[n]` of the
     section they enter. No coefficients are interpolated between the steps. With
     ``normalised=True``, the junctions are rotations, with
     :math:`c_j[n] = \sqrt{1 - k_j[n]^2}`:
@@ -625,14 +625,9 @@ def waveguide(
     Example::
 
         >>> from philtorch.lpv import waveguide
-        >>> # A vocal tract of 4 sections in volume-velocity waves: their
-        >>> # reflection coefficients are the negatives of the pressure ones
-        >>> # from the section areas, the last area shrinking over 8 samples.
-        >>> # The ends k_0 = 0.75 and k_4 = 0.85 are a nearly closed glottis and
-        >>> # a nearly open lip end: k_0 = 1 is a closed glottis and k_4 = 1 an
-        >>> # open lip end. A glottal impulse enters the right-going wave at
-        >>> # junction 0, and the output is the volume velocity at the lips, the
-        >>> # wave variable at junction 4.
+        >>> # 4 sections in volume-velocity waves, k from the section areas, the
+        >>> # last area shrinking; ends k_0 = 0.75, k_4 = 0.85; an impulse into
+        >>> # R'_0, and the wave variable at junction 4 as the output.
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
