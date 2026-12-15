@@ -364,24 +364,86 @@ def wg2ss(
 ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     r"""Convert a waveguide to a state-space model.
 
-    The matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` step the
-    :math:`S` state waves of :func:`~philtorch.lti.waveguide`, which defines
-    the waves, the state and the arguments:
-    :math:`\mathbf{h}[n + 1] = A \mathbf{h}[n] + B \mathbf{x}[n]` and
-    :math:`\mathbf{y}[n] = C \mathbf{h}[n] + D \mathbf{x}[n]`, with
-    :math:`\mathbf{x}[n]` the input signals of that function at step :math:`n`,
-    one per input index, and :math:`\mathbf{y}[n]` its outputs.
+    The matrices are those of the model of :func:`~philtorch.lti.state_space`
+    that runs :func:`~philtorch.lti.waveguide`, which defines the waves, the
+    junctions and the arguments. The state :math:`\mathbf{h}[n]` holds the
+    :math:`S` waves that arrive at the even junctions at step :math:`n`, one
+    per section, :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`i - 1` is
+    the wave in section :math:`i`. The input :math:`\mathbf{x}[n]` has an
+    entry per input index, and the output :math:`\mathbf{y}[n]` one per
+    output index.
+
+    In half a sample, the junctions of one parity scatter the waves that
+    arrive at them, and these cross their sections to arrive at the
+    junctions of the other parity. The waves arriving at the odd junctions,
+    :math:`(R_1, L_2, R_3, \dots)`, have the state's layout too, one per
+    section, so each half is a matrix: :math:`\Phi_\text{e}` for the even
+    junctions and :math:`\Phi_\text{o}` for the odd ones,
+
+    .. math::
+        \Phi_\text{e} = \operatorname{diag}(-g_1 k_0, G_2, G_4, \dots), \quad
+        \Phi_\text{o} = \operatorname{diag}(G_1, G_3, \dots), \quad
+        G_j = \begin{bmatrix}
+            g_j k_j & g_j (1 - k_j) \\
+            g_{j+1} (1 + k_j) & -g_{j+1} k_j
+        \end{bmatrix}.
+
+    The block :math:`G_j` of each inner junction, :math:`j = 1, \dots, S - 1`,
+    covers sections :math:`j` and :math:`j + 1`, and the 1-by-1 block
+    :math:`g_S k_S` of junction :math:`S` ends the matrix of its parity. With
+    ``normalised=True``, :math:`c_j` replaces :math:`1 + k_j` and
+    :math:`1 - k_j` in :math:`G_j`. A sample is the two halves:
+
+    .. math::
+        A = \Phi_\text{o} \Phi_\text{e}.
+
+    With :math:`\mathbf{e}_i` the unit vector of section :math:`i`'s entry,
+    an input at junction :math:`j` adds :math:`\mathbf{b} =
+    g_{j+1} \mathbf{e}_{j+1}` for :math:`R'_j`, or :math:`g_j \mathbf{e}_j`
+    for :math:`L'_j`, to the waves that arrive at the junctions of the other
+    parity, and an output at junction :math:`j` reads the waves that arrive
+    there with the row :math:`\mathbf{r}`:
+
+    - :math:`(1 + k_j) \mathbf{e}_j^\top + (1 - k_j) \mathbf{e}_{j+1}^\top`
+      for the wave variable, with :math:`c_j` in place of :math:`1 - k_j`
+      for ``normalised=True``, and without the term of section 0 or
+      :math:`S + 1`, which have no entries;
+    - :math:`\mathbf{e}_j^\top` for :math:`R_j`, or
+      :math:`\mathbf{e}_{j+1}^\top` for :math:`L_{j+1}`.
+
+    The matrices follow, with :math:`E_\text{e}`, of shape :math:`(S, P)`,
+    holding the :math:`\mathbf{b}` of each input at an even junction and a
+    zero column for each input at an odd one:
+
+    .. list-table::
+        :header-rows: 1
+        :stub-columns: 1
+
+        * - junction :math:`j`
+          - column of :math:`B`
+          - row of :math:`C`
+          - row of :math:`D`
+        * - even
+          - :math:`\Phi_\text{o} \mathbf{b}`
+          - :math:`\mathbf{r}`
+          - 0
+        * - odd
+          - :math:`\mathbf{b}`
+          - :math:`\mathbf{r} \Phi_\text{e}`
+          - :math:`\mathbf{r} E_\text{e}`
 
     For time-varying coefficients of :math:`N` steps, treat the steps as a
-    batch. Reshape :attr:`k` of shape :math:`(\text{batch}, N, S + 1)`, with
+    batch. Reshape :attr:`k` from :math:`(\text{batch}, N, S + 1)`, with
     :math:`\text{batch}` the number of signals, to
-    :math:`(\text{batch} \cdot N, S + 1)`, and likewise :attr:`gain`, first
-    expanding a shared one, :math:`(N, S + 1)` or :math:`(N, S)`, to the batch
-    when the other is batched. Reshape each returned matrix from
-    :math:`(\text{batch} \cdot N, \dots)` to :math:`(\text{batch}, N, \dots)`:
-    entry :math:`n` along :math:`N` is the matrix of step :math:`n`, the layout
-    of :func:`philtorch.lpv.state_space`. If both are shared by every signal,
-    skip the reshapes: matrices of shape :math:`(N, \dots)` are shared likewise.
+    :math:`(\text{batch} \cdot N, S + 1)`, and :attr:`gain` from
+    :math:`(\text{batch}, N, S)` to :math:`(\text{batch} \cdot N, S)`. When
+    only one of them is batched, first expand the shared other, of shape
+    :math:`(N, S + 1)` or :math:`(N, S)`, to the batch. Reshape each returned
+    matrix from :math:`(\text{batch} \cdot N, \dots)` to
+    :math:`(\text{batch}, N, \dots)`: entry :math:`n` along :math:`N` is the
+    matrix of step :math:`n`, the layout of :func:`philtorch.lpv.state_space`.
+    If both are shared by every signal, skip the reshapes: matrices of shape
+    :math:`(N, \dots)` are shared likewise.
 
     Args:
         k (Tensor): reflection coefficients, of shape
@@ -392,17 +454,14 @@ def wg2ss(
         left_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no input.
         out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
-            Default: ``None``: every junction when :attr:`right_out_idx` and
-            :attr:`left_out_idx` are also ``None``, and none otherwise.
+            Default: ``None``, as there.
         right_out_idx (Tensor, optional): see
             :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
         left_out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no output.
-        gain (Tensor, optional): section gains, of shape
-            :math:`(\text{batch}, S)`, or :math:`(S)` to share them, with
-            :math:`g_1, \dots, g_S` along the last dimension. If only one of
-            :attr:`k` and :attr:`gain` is batched, the other is shared across
-            the signals. Default: ``None``, all 1.
+        gain (Tensor, optional): see :func:`~philtorch.lti.waveguide`. If
+            only one of :attr:`k` and :attr:`gain` is batched, the other is
+            shared across the signals. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
 

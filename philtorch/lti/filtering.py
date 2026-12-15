@@ -1026,20 +1026,13 @@ def waveguide(
     example by concatenating constant ends with the junctions that are
     trained.
 
-    The filter is the state-space model of :func:`philtorch.lti.state_space`,
-    with the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of
-    :func:`wg2ss`:
-
-    .. math::
-        \mathbf{h}[n + 1] &= A \mathbf{h}[n] + B \mathbf{x}[n], \\
-        \mathbf{y}[n] &= C \mathbf{h}[n] + D \mathbf{x}[n].
-
-    As in `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the even
-    junctions scatter at step :math:`n` and the odd ones half a sample later,
-    and the inputs and outputs of the odd junctions at step :math:`n` are
-    those of that later instant. The state :math:`\mathbf{h}[n]` holds the
-    :math:`S` waves that arrive at the even junctions at step :math:`n`,
-    :math:`(L_1, R_2, L_3, R_4, \dots)`.
+    The filter runs as the state-space model of
+    :func:`philtorch.lti.state_space` with the matrices of :func:`wg2ss`,
+    which also lays out its state, the waves that arrive at the even
+    junctions. As in `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the
+    even junctions scatter at step :math:`n` and the odd ones half a sample
+    later, and the inputs and outputs of the odd junctions at step :math:`n`
+    are those of that later instant.
 
     The inputs:
 
@@ -1128,9 +1121,9 @@ def waveguide(
             all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
-        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, of
-            shape :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
-            all zero.
+        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, laid
+            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, S)` or
+            :math:`(S)`. Default: ``None``, all zero.
         unroll_factor (int, optional): see :func:`philtorch.lti.state_space`.
             Default: ``None``.
 
