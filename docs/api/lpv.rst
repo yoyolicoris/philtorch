@@ -15,6 +15,7 @@ Filtering
    lfilter
    latcfilt
    latcfir
+   waveguide
    fir
    allpole
 

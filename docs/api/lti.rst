@@ -15,6 +15,7 @@ Filtering
    lfilter
    latcfilt
    latcfir
+   waveguide
    lfiltic
    lfilter_zi
    filtfilt
@@ -34,6 +35,7 @@ Conversions
 
    sos2tf
    sos2ss
+   wg2ss
    sos2pfe
    cascade_ss
    residuez

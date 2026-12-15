@@ -842,6 +842,205 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     return _squeeze_first_result(out if zi is not None else out[0], squeeze_first)
 
 
+def waveguide(
+    k: Tensor,
+    x: Tensor,
+    right_in_idx: Tensor | None = None,
+    left_in_idx: Tensor | None = None,
+    out_idx: Tensor | None = None,
+    right_out_idx: Tensor | None = None,
+    left_out_idx: Tensor | None = None,
+    loss: Tensor | None = None,
+    normalised: bool = False,
+    zi: Tensor | None = None,
+    unroll_factor: int | None = None,
+) -> Tensor | tuple[Tensor, Tensor]:
+    r"""Filter signals with a digital waveguide.
+
+    The waveguide is a chain of :math:`S` cylindrical sections, each half a
+    sample long, joined at the junctions :math:`j = 0, \dots, S` of Kelly and
+    Lochbaum's vocal tract model. Section :math:`i` lies between
+    junctions :math:`i - 1` and :math:`i`; junctions 0 and :math:`S` are the
+    left and right ends, with nothing entering from outside. At junction
+    :math:`j`, a right-going wave :math:`R_j[n]` arrives from the left and a
+    left-going wave :math:`L_{j+1}[n]` from the right, with
+    :math:`R_0 = L_{S+1} = 0`. The junction scatters them into the waves
+    :math:`R'_j` and :math:`L'_j` that leave it. With the reflection
+    coefficient :math:`k_j` that a right-going wave sees there, the junction of
+    `Kelly-Lochbaum Scattering Junctions`_ (Smith, 2010) is
+
+    .. math::
+        R'_j &= (1 + k_j) R_j - k_j L_{j+1}, \\
+        L'_j &= k_j R_j + (1 - k_j) L_{j+1},
+
+    and, with ``normalised=True``, a normalised junction, with
+    :math:`c_j = \sqrt{1 - k_j^2}`, is
+
+    .. math::
+        R'_j &= c_j R_j - k_j L_{j+1}, \\
+        L'_j &= k_j R_j + c_j L_{j+1}.
+
+    Each wave then crosses its section, scaled by the section's gain
+    :math:`g_i`: :math:`R_{j+1} = g_{j+1} R'_j` and :math:`L_j = g_j L'_j`.
+
+    The waves are those of pressure or of volume velocity, whichever the
+    coefficients :math:`k_j` describe. For pressure waves,
+    :math:`k_j = (A_j - A_{j+1}) / (A_j + A_{j+1})`, with :math:`A_j` and
+    :math:`A_{j+1}` the areas left and right of the junction, so a closed right
+    end is :math:`k_S = 1`, an open one :math:`k_S = -1` and a matched one
+    :math:`k_S = 0`. A left-going wave sees :math:`-k_0` at the left end, so a
+    closed left end is :math:`k_0 = -1`. For volume-velocity waves,
+    :math:`k_j` is the negative of that. A section :math:`m` half samples long
+    is :math:`m` sections joined by :math:`k = 0`.
+
+    Each junction scatters once per sample: the even junctions on the sample
+    :math:`n`, the odd ones half a sample later. The input and the output of
+    junction :math:`j` are those of the instant it scatters at step :math:`n`,
+    so inputs and outputs of odd junctions come half a sample after those of
+    even ones. The waves that cross the sections in the other half-sample phase
+    never exchange energy with these and are not computed. The filter is the
+    state-space model of :func:`state_space`, with the matrices of
+    :func:`wg2ss`, whose state :math:`\mathbf{h}[n]` is the waves arriving at
+    the even junctions at step :math:`n`: :math:`R_q` for even :math:`q` and
+    :math:`L_q` for odd :math:`q`, as entry :math:`q - 1`, for
+    :math:`q = 1, \dots, S`. The construction follows `Half-Rate Ladder
+    Waveguide Filters`_ (Smith, 2010).
+
+    An input is added to the wave that leaves its junction, before it crosses
+    the section, and a junction listed twice takes the sum of its inputs. In
+    pressure waves, a volume-velocity source :math:`s` adds :math:`s / 2` to
+    :math:`R'_j` and to :math:`L'_j`, and a series pressure source :math:`s`
+    adds :math:`s / 2` to :math:`R'_j` and :math:`-s / 2` to :math:`L'_j`; in
+    volume-velocity waves the two swap. A source at a learnt position is the
+    signal times the weights over the junctions, with every junction listed in
+    :attr:`right_in_idx` and :attr:`left_in_idx`.
+
+    The outputs, in the order :attr:`out_idx`, :attr:`right_out_idx`,
+    :attr:`left_out_idx`, are:
+
+    - the wave sum :math:`R_j + L'_j` after junction :math:`j` scatters, the
+      pressure or volume velocity there: :math:`(1 + k_j) R_j + (1 - k_j)
+      L_{j+1}`, or :math:`(1 + k_j) R_j + c_j L_{j+1}` with normalised
+      junctions;
+    - the arriving wave :math:`R_j` or :math:`L_{j+1}` at junction :math:`j`.
+
+    The first ``len(right_in_idx)`` columns of :attr:`x` feed
+    :attr:`right_in_idx`, in order, and the rest feed :attr:`left_in_idx`.
+
+    Args:
+        k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
+            :math:`(\text{batch}, S + 1)` or :math:`(S + 1)`, with
+            :math:`S \ge 1`.
+        x (Tensor): input signals, one column per input index, of shape
+            :math:`(\text{batch}, N, P)` or :math:`(N, P)`, with :math:`P` the
+            total number of entries of :attr:`right_in_idx` and
+            :attr:`left_in_idx`.
+        right_in_idx (Tensor, optional): the junctions :math:`0` to
+            :math:`S - 1` whose :math:`R'_j` receive inputs, a 1-D integer
+            tensor on the device of :attr:`k`. Default: ``None``, none.
+        left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
+            whose :math:`L'_j` receive inputs, as :attr:`right_in_idx`.
+            Default: ``None``, none.
+        out_idx (Tensor, optional): the junctions :math:`0` to :math:`S` whose
+            wave sum is output, as :attr:`right_in_idx`. Default: ``None``,
+            which is every junction if no output index is given.
+        right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
+            whose arriving :math:`R_j` is output, as :attr:`right_in_idx`.
+            Default: ``None``, none.
+        left_out_idx (Tensor, optional): the junctions :math:`0` to
+            :math:`S - 1` whose arriving :math:`L_{j+1}` is output, as
+            :attr:`right_in_idx`. Default: ``None``, none.
+        loss (Tensor, optional): the gains :math:`g_i` of the sections, of
+            shape :math:`(\text{batch}, S)` or :math:`(S)`, with section
+            :math:`i` at ``loss[..., i - 1]``. Default: ``None``, all 1.
+        normalised (bool, optional): use normalised junctions.
+            Default: ``False``.
+        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, of
+            shape :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
+            all zero.
+        unroll_factor (int, optional): see :func:`state_space`. Without it,
+            the native kernels take at most 128 states, :math:`S \le 128`; an
+            integer has no limit on :math:`S`. Default: ``None``.
+
+    Returns:
+        Tensor or tuple of Tensor: the outputs, of shape
+        :math:`(\text{batch}, N, Q)`, with :math:`Q` the total number of
+        output indices, or :math:`S + 1` by default, and with :attr:`zi`, the
+        final state :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, S)`.
+        They are of shape :math:`(N, Q)` and :math:`(S)` when :attr:`k`,
+        :attr:`x`, :attr:`loss` and :attr:`zi` are all unbatched; a shared
+        :attr:`zi` with batched signals still gives one final state per
+        signal.
+
+    Raises:
+        ValueError: if :attr:`k`, :attr:`x`, :attr:`loss` or :attr:`zi` is not
+            real, or they don't share a dtype and a device, has the wrong
+            number of dimensions, a batched :attr:`k`, :attr:`loss` or
+            :attr:`zi` has a batch size other than that of :attr:`x`,
+            :attr:`k` has fewer than 2 junctions, an index is not a 1-D
+            integer tensor on the device of :attr:`k` or is out of range,
+            :attr:`x` has other columns than input indices, :attr:`loss` or
+            :attr:`zi` has other than :math:`S` entries per signal, or
+            ``unroll_factor`` is below 1.
+        TypeError: if ``unroll_factor`` is not an integer.
+        NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
+            larger than 128 on CUDA and MPS.
+
+    Example::
+
+        >>> from philtorch.lti import waveguide
+        >>> # A pressure tube of 2 sections with a matched left end, k_0 = 0,
+        >>> # and a closed right end, k_2 = 1. An impulse enters the
+        >>> # right-going wave at junction 0, and the pressure at junction 2
+        >>> # is output: the wave doubles at the closed end, 1 sample later.
+        >>> k = torch.tensor([0.0, 0.0, 1.0])
+        >>> x = torch.tensor([[1.0], [0.0], [0.0], [0.0]])
+        >>> waveguide(
+        ...     k, x, right_in_idx=torch.tensor([0]), out_idx=torch.tensor([2])
+        ... )
+        tensor([[0.],
+                [2.],
+                [0.],
+                [0.]])
+
+    .. _Kelly-Lochbaum Scattering Junctions:
+        https://ccrma.stanford.edu/~jos/pasp/Kelly_Lochbaum_Scattering_Junctions.html
+    .. _Half-Rate Ladder Waveguide Filters:
+        https://ccrma.stanford.edu/~jos/pasp/Half_Rate_Ladder_Waveguide_Filters.html
+    """
+    from .conversions import wg2ss  # it imports this module
+
+    squeeze_first = all(t is None or t.dim() == 1 for t in (k, loss, zi)) and x.dim() == 2
+    _check_shared(k=k, x=x, loss=loss, zi=zi)
+    if x.dim() not in (2, 3):
+        raise ValueError(f"x must be 2D or 3D, got {tuple(x.shape)}.")
+    batch = x.size(0) if x.dim() == 3 else 1
+    for name, t in (("k", k), ("loss", loss), ("zi", zi)):
+        if t is None:
+            continue
+        if t.dim() not in (1, 2):
+            raise ValueError(f"{name} must be 1D or 2D, got {tuple(t.shape)}.")
+        if t.dim() == 2 and t.size(0) != batch:
+            raise ValueError(
+                f"Batch size of {name} must match batch size of x, "
+                f"got {name}: {t.size(0)}, x: {batch}"
+            )
+    A, B, C, D = wg2ss(
+        k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, loss, normalised
+    )
+    if x.size(-1) != B.size(-1):
+        raise ValueError(f"x must have one column per input index, {B.size(-1)}, got {x.size(-1)}.")
+    if zi is not None and zi.size(-1) != A.size(-1):
+        raise ValueError(f"zi must have {A.size(-1)} states, got {zi.size(-1)}.")
+    if x.dim() == 2:
+        x = x.unsqueeze(0)
+    # state_space reads a shared C or D with as many outputs as signals as one
+    # output per signal, so give them a batch dimension.
+    C, D = (t.expand(x.size(0), *t.shape[-2:]) for t in (C, D))
+    out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
+    return _squeeze_first_result(out, squeeze_first)
+
+
 def _check_sos(sos: Tensor) -> None:
     if sos.dim() != 2:
         raise ValueError(
