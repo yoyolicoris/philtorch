@@ -86,36 +86,51 @@ _KALMAN_CASES = [
 
 
 _LPV_FILTERING_CASES = [
-    # fir: b (B, T, M + 1), x (B, T), zi (B, M).
+    # fir: b (B, T, M + 1) or (T, M + 1), x (B, T) or (T), zi (B, M) or (M).
     pytest.param(
-        lambda: lpv.fir(_ones(4, 2), _ones(1, 4)),
-        "b must be 3D",
-        id="fir-b-not-3d",
+        lambda: lpv.fir(_ones(4), _ones(1, 4)),
+        "b must be 2D or 3D",
+        id="fir-b-1d",
     ),
     pytest.param(
-        lambda: lpv.fir(_ones(1, 4, 2), _ones(4)),
-        "x must be 2D",
-        id="fir-x-not-2d",
+        lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 1, 4)),
+        "x must be 1D or 2D",
+        id="fir-x-3d",
     ),
     pytest.param(
         lambda: lpv.fir(_ones(1, 5, 2), _ones(1, 4)),
-        "first two dimensions of b",
+        "b and x must have the same number of steps",
         id="fir-b-time-mismatch",
     ),
     pytest.param(
-        lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 4), zi=_zeros(1)),
-        "zi must be 2D",
-        id="fir-zi-not-2d",
+        lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 4), zi=_zeros(1, 1, 1)),
+        "zi must be 1D or 2D",
+        id="fir-zi-3d",
     ),
     pytest.param(
-        lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 4), zi=_zeros(2, 1)),
-        "first dimension of zi",
+        lambda: lpv.fir(_ones(2, 4, 2), _ones(2, 4), zi=_zeros(3, 1)),
+        "Batch size of zi must match batch size of x",
         id="fir-zi-batch-mismatch",
     ),
     pytest.param(
         lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 4), zi=_zeros(1, 2)),
-        "second dimension of zi",
+        "zi must have 1 states, got 2",
         id="fir-zi-order-mismatch",
+    ),
+    pytest.param(
+        lambda: lpv.fir(_ones(3, 4, 2), _ones(2, 4)),
+        "Batch size of b must match batch size of x",
+        id="fir-b-batch-mismatch",
+    ),
+    pytest.param(
+        lambda: lpv.fir(_ones(1, 4, 2), _ones(3, 4)),
+        "Batch size of b must match batch size of x",
+        id="fir-b-batch-of-one",
+    ),
+    pytest.param(
+        lambda: lpv.fir(_ones(3, 4, 2), _ones(4)),
+        "Batch size of b must match batch size of x, got b: 3, x: 1",
+        id="fir-unbatched-x-batched-b",
     ),
     # One tap: no state, and the path that used to promote b's dtype.
     pytest.param(
@@ -123,35 +138,20 @@ _LPV_FILTERING_CASES = [
         "b and x must share a dtype and a device",
         id="fir-b-dtype",
     ),
-    # allpole: a (B, T, M), x (B, T), zi (B, M).
+    # allpole: a (B, T, M) or (T, M), x (B, T) or (T), zi (B, M) or (M).
     pytest.param(
-        lambda: lpv.allpole(_zeros(4, 1), _ones(1, 4)),
-        "a must be 3D",
-        id="allpole-a-not-3d",
+        lambda: lpv.allpole(_zeros(3, 4, 1), _ones(2, 4)),
+        "Batch size of a must match batch size of x",
+        id="allpole-a-batch-mismatch",
     ),
     pytest.param(
-        lambda: lpv.allpole(_zeros(1, 4, 1), _ones(4)),
-        "x must be 2D",
-        id="allpole-x-not-2d",
-    ),
-    pytest.param(
-        lambda: lpv.allpole(_zeros(1, 5, 1), _ones(1, 4)),
-        "first two dimensions of a",
-        id="allpole-a-time-mismatch",
-    ),
-    pytest.param(
-        lambda: lpv.allpole(_zeros(1, 4, 1), _ones(1, 4), zi=_zeros(1)),
-        "zi must be 2D",
-        id="allpole-zi-not-2d",
-    ),
-    pytest.param(
-        lambda: lpv.allpole(_zeros(1, 4, 1), _ones(1, 4), zi=_zeros(2, 1)),
-        "first dimension of zi",
-        id="allpole-zi-batch-mismatch",
+        lambda: lpv.allpole(_zeros(3, 4, 1), _ones(4)),
+        "Batch size of a must match batch size of x, got a: 3, x: 1",
+        id="allpole-unbatched-x-batched-a",
     ),
     pytest.param(
         lambda: lpv.allpole(_zeros(1, 4, 1), _ones(1, 4), zi=_zeros(1, 2)),
-        "second dimension of zi",
+        "zi must have 1 states, got 2",
         id="allpole-zi-order-mismatch",
     ),
     pytest.param(
@@ -177,13 +177,13 @@ _LPV_FILTERING_CASES = [
     ),
     pytest.param(
         lambda: lpv.lfilter(_ones(5, 2), _zeros(4, 1), _ones(4), backend="torchlpc"),
-        "number of time steps in b and a",
+        "b, a and x must have the same number of steps",
         id="torchlpc-b-time-mismatch",
     ),
     # a pure gain, M_b = M_a = 0, which the ssm backend runs without a state
     pytest.param(
         lambda: lpv.lfilter(_ones(1, 3, 1), _zeros(1, 4, 0), _ones(1, 4)),
-        "number of time steps in b and a",
+        "b, a and x must have the same number of steps",
         id="ssm-pure-gain-time-mismatch",
     ),
     pytest.param(
@@ -206,17 +206,60 @@ _LPV_FILTERING_CASES = [
         "Batch size of zi must match batch size of x",
         id="ssm-pure-gain-zi-batch-of-one",
     ),
-    # A batch of one isn't broadcast to a batched x: torchlpc did.
-    pytest.param(
-        lambda: lpv.lfilter(_ones(1, 4, 2), _zeros(4, 1), _ones(3, 4), backend="torchlpc"),
-        "Batch size of b must match batch size of x",
-        id="lfilter-b-batch-of-one",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(4, 2), _zeros(1, 4, 1), _ones(3, 4), backend="torchlpc"),
-        "Batch size of a must match batch size of x",
-        id="lfilter-a-batch-of-one",
-    ),
+    # One batch rule for both backends: a batched b, a or zi has the batch size of x, one for an
+    # unbatched x, and a batch of one isn't broadcast to a batched x.
+    *[
+        pytest.param(
+            lambda call=call, backend=backend: call(backend),
+            match,
+            id=f"lfilter-{name}-{backend}",
+        )
+        for backend in ("ssm", "torchlpc")
+        for name, call, match in (
+            (
+                "b-batch-of-one",
+                lambda backend: lpv.lfilter(
+                    _ones(1, 4, 2), _zeros(4, 1), _ones(3, 4), backend=backend
+                ),
+                "Batch size of b must match batch size of x, got b: 1, x: 3",
+            ),
+            (
+                "a-batch-of-one",
+                lambda backend: lpv.lfilter(
+                    _ones(4, 2), _zeros(1, 4, 1), _ones(3, 4), backend=backend
+                ),
+                "Batch size of a must match batch size of x, got a: 1, x: 3",
+            ),
+            (
+                "unbatched-x-batched-b",
+                lambda backend: lpv.lfilter(
+                    _ones(3, 4, 2), _zeros(4, 1), _ones(4), backend=backend
+                ),
+                "Batch size of b must match batch size of x, got b: 3, x: 1",
+            ),
+            (
+                "unbatched-x-batched-zi",
+                lambda backend: lpv.lfilter(
+                    _ones(4, 2), _zeros(4, 1), _ones(4), zi=_zeros(3, 1), backend=backend
+                ),
+                "Batch size of zi must match batch size of x, got zi: 3, x: 1",
+            ),
+            (
+                "zi-batch-of-one",
+                lambda backend: lpv.lfilter(
+                    _ones(4, 2), _zeros(4, 1), _ones(3, 4), zi=_zeros(1, 1), backend=backend
+                ),
+                "Batch size of zi must match batch size of x, got zi: 1, x: 3",
+            ),
+            (
+                "zi-batch-mismatch",
+                lambda backend: lpv.lfilter(
+                    _ones(4, 2), _zeros(4, 1), _ones(3, 4), zi=_zeros(5, 1), backend=backend
+                ),
+                "Batch size of zi must match batch size of x, got zi: 5, x: 3",
+            ),
+        )
+    ],
     pytest.param(
         lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), zi=_zeros(2), backend="torchlpc"),
         "zi must match filter order",
@@ -234,11 +277,32 @@ _LPV_FILTERING_CASES = [
         "b, a and x must share a dtype and a device",
         id="lfilter-b-dtype",
     ),
-    # latcfilt(k, v, x, zi), latcfir(k, x, zi): k and v 3D, x and zi 2D, one number of steps
+    # latcfilt(k, v, x, zi), latcfir(k, x, zi): k and v 2D or 3D, x 1D or 2D, zi 1D or 2D, one
+    # number of steps, a batched k, v or zi of the batch size of x
     pytest.param(
-        lambda: lpv.latcfir(_ones(2, 5), _ones(2, 5)),
-        "k must be 3D",
-        id="latcfir-k-2d",
+        lambda: lpv.latcfir(_ones(5), _ones(2, 5)),
+        "k must be 2D or 3D",
+        id="latcfir-k-1d",
+    ),
+    pytest.param(
+        lambda: lpv.latcfir(_ones(3, 5, 2), _ones(2, 5)),
+        "Batch size of k must match batch size of x, got k: 3, x: 2",
+        id="latcfir-k-batch-mismatch",
+    ),
+    pytest.param(
+        lambda: lpv.latcfir(_ones(3, 5, 2), _ones(5)),
+        "Batch size of k must match batch size of x, got k: 3, x: 1",
+        id="latcfir-unbatched-x-batched-k",
+    ),
+    pytest.param(
+        lambda: lpv.latcfir(_ones(5, 2), _ones(3, 5), zi=_zeros(2, 2)),
+        "Batch size of zi must match batch size of x, got zi: 2, x: 3",
+        id="latcfir-zi-batch-mismatch",
+    ),
+    pytest.param(
+        lambda: lpv.latcfilt(_ones(5, 2), _ones(3, 5, 3), _ones(2, 5)),
+        "Batch size of v must match batch size of x, got v: 3, x: 2",
+        id="latcfilt-v-batch-mismatch",
     ),
     pytest.param(
         lambda: lpv.latcfilt(_ones(2, 5, 2), _ones(2, 4, 3), _ones(2, 5)),
@@ -565,32 +629,67 @@ _LTI_FILTERING_CASES = [
         "a and x must share a dtype and a device",
         id="comb-a-dtype",
     ),
-    # lfiltic(b, a, y)
+    # lfiltic(b, a, y, x): each 1D or 2D, batched ones of one batch size
     pytest.param(
         lambda: lti.lfiltic(_ones(()), _zeros(1), _zeros(1)),
-        "b must be at least 1D",
+        "b must be 1D or 2D",
         id="lfiltic-b-0d",
     ),
     pytest.param(
         lambda: lti.lfiltic(_ones(2), _zeros(()), _zeros(1)),
-        "a must be at least 1D",
+        "a must be 1D or 2D",
         id="lfiltic-a-0d",
+    ),
+    pytest.param(
+        lambda: lti.lfiltic(_ones(1, 1, 2), _zeros(1), _zeros(1)),
+        "b must be 1D or 2D",
+        id="lfiltic-b-3d",
+    ),
+    pytest.param(
+        lambda: lti.lfiltic(_ones(2), _zeros(1, 1, 1), _zeros(1)),
+        "a must be 1D or 2D",
+        id="lfiltic-a-3d",
+    ),
+    pytest.param(
+        lambda: lti.lfiltic(_ones(2), _zeros(1), _zeros(1, 1, 1)),
+        "y must be 1D or 2D",
+        id="lfiltic-y-3d",
+    ),
+    pytest.param(
+        lambda: lti.lfiltic(_ones(2), _zeros(1), _zeros(1), _zeros(1, 1, 1)),
+        "x must be 1D or 2D",
+        id="lfiltic-x-3d",
+    ),
+    pytest.param(
+        lambda: lti.lfiltic(_ones(2, 2), _zeros(1), _zeros(3, 1)),
+        "Batched b and y must have the same batch size",
+        id="lfiltic-batch",
     ),
     pytest.param(
         lambda: lti.lfiltic(_ones(2), _zeros(1), _zeros(1).float()),
         "b, a and y must share a dtype and a device",
         id="lfiltic-y-dtype",
     ),
-    # lfilter_zi(a, b)
+    # lfilter_zi(a, b): each 1D or 2D, batched ones of one batch size
     pytest.param(
         lambda: lti.lfilter_zi(_zeros(()), _ones(2)),
-        "a must be at least 1D",
+        "a must be 1D or 2D",
         id="lfilter_zi-a-0d",
     ),
     pytest.param(
         lambda: lti.lfilter_zi(_zeros(1), _ones(())),
-        "b must be at least 1D",
+        "b must be 1D or 2D",
         id="lfilter_zi-b-0d",
+    ),
+    pytest.param(
+        lambda: lti.lfilter_zi(_zeros(1, 1, 1), _ones(2)),
+        "a must be 1D or 2D",
+        id="lfilter_zi-a-3d",
+    ),
+    pytest.param(
+        lambda: lti.lfilter_zi(_zeros(1), _ones(1, 1, 2)),
+        "b must be 1D or 2D",
+        id="lfilter_zi-b-3d",
     ),
     pytest.param(
         lambda: lti.lfilter_zi(_zeros(1)),
@@ -598,8 +697,8 @@ _LTI_FILTERING_CASES = [
         id="lfilter_zi-b-missing",
     ),
     pytest.param(
-        lambda: lti.lfilter_zi(_zeros(3, 1), _ones(2, 3, 2)),
-        "a and b must have the same batch dimensions",
+        lambda: lti.lfilter_zi(_zeros(1, 1), _ones(2, 2)),
+        "Batched a and b must have the same batch size",
         id="lfilter_zi-b-batch",
     ),
     pytest.param(

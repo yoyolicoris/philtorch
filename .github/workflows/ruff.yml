@@ -16,7 +16,7 @@ jobs:
       - uses: astral-sh/ruff-action@v4.1.0
         with:
           # Keep in sync with ruff in pixi.toml.
-          version: "0.16.9"
+          version: "0.17.6"
           args: "--version"
       - name: Lint
         run: ruff check
@@ -24,3 +24,8 @@ jobs:
         # Run even if linting failed, so both problems are reported at once.
         if: ${{ !cancelled() }}
         run: ruff format --check
+      - name: Check for import cycles
+        # Run even if an earlier step failed, so all problems are reported at once.
+        if: ${{ !cancelled() }}
+        # Keep in sync with pylint in pixi.toml.
+        run: pipx run --spec pylint==4.2.0 pylint --disable=all --enable=cyclic-import --score=n philtorch

@@ -39,6 +39,43 @@ def chain_functions(*functions: Callable) -> Callable:
     return closure
 
 
+def _check_batching(time_varying: bool, **given: Tensor | None) -> None:
+    """Check the shapes of a filter's tensors, given by name; None is skipped.
+
+    ``x`` is (B, N) or (N,), ``zi`` (B, M) or (M,), and any other name is a
+    coefficient: (B, N, M) or (N, M) when ``time_varying``, (B, M) or (M,)
+    otherwise. A batched tensor has the batch size of ``x``, one for an
+    unbatched ``x``. When ``time_varying``, ``x`` and the coefficients have
+    one number of steps.
+    """
+    given = {name: t for name, t in given.items() if t is not None}
+    # the number of dimensions of each tensor with its batch dimension
+    batched_dim = {name: 3 if time_varying and name not in ("x", "zi") else 2 for name in given}
+    for name, t in given.items():
+        if t.dim() not in (batched_dim[name] - 1, batched_dim[name]):
+            shape = tuple(t.shape)
+            raise ValueError(
+                f"{name} must be {batched_dim[name] - 1}D or {batched_dim[name]}D, got {shape}."
+            )
+    batch = given["x"].size(0) if given["x"].dim() == 2 else 1
+    for name, t in given.items():
+        if t.dim() == batched_dim[name] and t.size(0) != batch:
+            raise ValueError(
+                f"Batch size of {name} must match batch size of x, "
+                f"got {name}: {t.size(0)}, x: {batch}"
+            )
+    if time_varying:
+        steps = {
+            name: t.size(-1 if name == "x" else -2) for name, t in given.items() if name != "zi"
+        }
+        if len(set(steps.values())) > 1:
+            names = list(steps)
+            raise ValueError(
+                f"{', '.join(names[:-1])} and {names[-1]} must have the same number of steps, "
+                f"got {', '.join(f'{name}: {n}' for name, n in steps.items())}"
+            )
+
+
 def _squeeze_first_result(
     y: Tensor | tuple[Tensor, Tensor], squeeze_first: bool
 ) -> Tensor | tuple[Tensor, Tensor]:

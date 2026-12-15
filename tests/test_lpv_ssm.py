@@ -2,6 +2,7 @@ from itertools import chain
 
 import pytest
 import torch
+import torch._dynamo.testing
 
 from philtorch.lpv import state_space
 from philtorch.lpv import state_space_recursion as lpv_state_space
@@ -179,8 +180,6 @@ def test_ssm_D_shape_handling(x_shape, A_shape, B_shape, C_shape, D_shape, zi_sh
 
 def test_state_space_compiles_once_for_every_length():
     # Its shape checks must not specialize on the sizes, as formatting them would.
-    import torch._dynamo.testing
-
     counter = torch._dynamo.testing.CompileCounter()
     compiled = torch.compile(state_space, backend=counter, fullgraph=True, dynamic=True)
     for N in (5, 7):

@@ -34,7 +34,7 @@ def check_cuda_triton(name: str, *tensors: Tensor) -> None:
     if len(devices) > 1:
         raise ValueError(f"{name} needs its inputs on one device; got {sorted(map(str, devices))}.")
     try:
-        import triton  # noqa: F401
+        import triton  # noqa: F401, PLC0415 - the probe: Triton may be absent
     except ImportError as error:
         raise RuntimeError(
             f"{name} runs Triton kernels, but Triton is not installed. PyTorch's CUDA builds "

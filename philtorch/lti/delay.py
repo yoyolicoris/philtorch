@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
-from .. import _ssm
+from .. import _recur, _ssm
 from ..utils import _check_shared
 from .conversions import _sos2ss
 from .ssm import _ssm_B, _ssm_C_D, _ssm_D
@@ -126,7 +126,7 @@ def _absorption_filters(
     else:
         state = absorption_zi.expand(batch_size, M, K, 2).reshape(batch_size * M, 2 * K)
     A, B, C, D = _sos2ss(absorption.expand(batch_size, M, K, 5).reshape(batch_size * M, K, 5))
-    return (_ssm.from_lti(A), B, C, D), state
+    return (_recur.from_lti(A), B, C, D), state
 
 
 def delay_state_space(

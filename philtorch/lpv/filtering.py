@@ -18,7 +18,7 @@ from ..lti.filtering import (
     _waveguide_model,
 )
 from ..mat import companion
-from ..utils import _check_shared, _squeeze_first_result, chain_functions
+from ..utils import _check_batching, _check_shared, _squeeze_first_result, chain_functions
 from .ssm import state_space, state_space_recursion
 from .utils import diag_shift
 
@@ -43,11 +43,12 @@ def fir(
     The two agree for constant coefficients.
 
     Args:
-        b (Tensor): coefficients :math:`b_i[n]`, of shape :math:`(B, N, M + 1)`.
-        x (Tensor): input signals, of shape :math:`(B, N)`.
-        zi (Tensor, optional): initial state, of shape :math:`(B, M)`. With
-            ``transpose=True``, the transposed direct-form state; with
-            ``transpose=False``, the past inputs newest first,
+        b (Tensor): coefficients :math:`b_i[n]`, of shape
+            :math:`(B, N, M + 1)`, or :math:`(N, M + 1)` to share them.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
+        zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
+            :math:`(M)`. With ``transpose=True``, the transposed direct-form
+            state; with ``transpose=False``, the past inputs newest first,
             :math:`x[-1], \dots, x[-M]`. Default: ``None``, all zero.
         transpose (bool, optional): use the transposed direct form if
             ``True``, or the direct form if ``False``. Default: ``True``.
@@ -56,10 +57,17 @@ def fir(
         Tensor or tuple of Tensor: the filtered signals, of shape
         :math:`(B, N)`, and with :attr:`zi`, the final state in the same
         convention, of shape :math:`(B, M)`, empty when :math:`M = 0`.
+        :math:`B` is the batch size of :attr:`x`, one for an unbatched
+        :attr:`x`, so a shared :attr:`zi` still gives one final state per
+        signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`, only
+        when :attr:`b`, :attr:`x` and :attr:`zi` are.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, or the shapes do not match.
+            and a device, have the wrong number of dimensions, a batched
+            :attr:`b` or :attr:`zi` has a batch size other than that of
+            :attr:`x`, one for an unbatched :attr:`x`, or the other shapes do
+            not match.
 
     Example::
 
@@ -72,28 +80,26 @@ def fir(
         >>> fir(b, x)  # y[n] = b_0[n] x[n] + b_1[n - 1] x[n - 1]
         tensor([[1., 3., 5.]])
     """
-    if b.dim() != 3:
-        raise ValueError("Numerator coefficients b must be 3D.")
-    if x.dim() != 2:
-        raise ValueError("Input signal x must be 2D.")
+    squeeze_first = all(t is None or t.dim() == d for t, d in ((b, 2), (x, 1), (zi, 1)))
     _check_shared(b=b, zi=zi, x=x)
+    _check_batching(True, b=b, x=x, zi=zi)
+    if zi is not None and zi.size(-1) != b.size(-1) - 1:
+        raise ValueError(f"zi must have {b.size(-1) - 1} states, got {zi.size(-1)}.")
+    x = torch.atleast_2d(x)
+    out = _fir(
+        b.expand(x.size(0), -1, -1), x, None if zi is None else zi.expand(x.size(0), -1), transpose
+    )
+    return _squeeze_first_result(out, squeeze_first)
 
+
+def _fir(
+    b: Tensor, x: Tensor, zi: Tensor | None, transpose: bool
+) -> Tensor | tuple[Tensor, Tensor]:
+    """Run :func:`fir` on b (B, N, M + 1), x (B, N) and zi (B, M) or None."""
     B, T = x.shape
-    if b.shape[:2] != x.shape:
-        raise ValueError("The first two dimensions of b must match the shape of x.")
-
+    return_zf = zi is not None
     if zi is None:
-        return_zf = False
         zi = x.new_zeros((B, b.size(2) - 1))
-    else:
-        if zi.dim() != 2:
-            raise ValueError("Initial conditions zi must be 2D.")
-        if zi.size(0) != B:
-            raise ValueError("The first dimension of zi must match the batch size.")
-        if zi.size(1) != b.size(2) - 1:
-            raise ValueError("The second dimension of zi must match the filter order.")
-
-        return_zf = True
 
     if T == 0:
         # No input: no outputs, and the state the filter started in.
@@ -151,11 +157,12 @@ def allpole(
     The two agree for constant coefficients.
 
     Args:
-        a (Tensor): coefficients :math:`a_j[n]`, of shape :math:`(B, N, M)`.
-        x (Tensor): input signals, of shape :math:`(B, N)`.
-        zi (Tensor, optional): initial state, of shape :math:`(B, M)`. With
-            ``transpose=False``, the past outputs newest first,
-            :math:`y[-1], \dots, y[-M]`; with ``transpose=True``, the
+        a (Tensor): coefficients :math:`a_j[n]`, of shape :math:`(B, N, M)`,
+            or :math:`(N, M)` to share them.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
+        zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
+            :math:`(M)`. With ``transpose=False``, the past outputs newest
+            first, :math:`y[-1], \dots, y[-M]`; with ``transpose=True``, the
             transposed direct-form state. Default: ``None``, all zero.
         transpose (bool, optional): use the transposed direct form if
             ``True``, or the direct form if ``False``. Default: ``False``.
@@ -164,10 +171,17 @@ def allpole(
         Tensor or tuple of Tensor: the filtered signals, of shape
         :math:`(B, N)`, and with :attr:`zi`, the final state in the same
         convention, of shape :math:`(B, M)`, empty when :math:`M = 0`.
+        :math:`B` is the batch size of :attr:`x`, one for an unbatched
+        :attr:`x`, so a shared :attr:`zi` still gives one final state per
+        signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`, only
+        when :attr:`a`, :attr:`x` and :attr:`zi` are.
 
     Raises:
         ValueError: if :attr:`a`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, or the shapes do not match.
+            and a device, have the wrong number of dimensions, a batched
+            :attr:`a` or :attr:`zi` has a batch size other than that of
+            :attr:`x`, one for an unbatched :attr:`x`, or the other shapes do
+            not match.
         NotImplementedError: if :attr:`x` is floating point or complex but not
             float16, bfloat16, float32, float64, complex32, complex64 or
             complex128.
@@ -180,30 +194,26 @@ def allpole(
         >>> allpole(a, torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
         tensor([[1.0000, 0.5000, 0.2500, 0.1250]])
     """
-    if a.dim() != 3:
-        raise ValueError("Denominator coefficients a must be 3D.")
-    if x.dim() != 2:
-        raise ValueError("Input signal x must be 2D.")
+    squeeze_first = all(t is None or t.dim() == d for t, d in ((a, 2), (x, 1), (zi, 1)))
     _check_shared(a=a, zi=zi, x=x)
+    _check_batching(True, a=a, x=x, zi=zi)
+    if zi is not None and zi.size(-1) != a.size(-1):
+        raise ValueError(f"zi must have {a.size(-1)} states, got {zi.size(-1)}.")
+    x = torch.atleast_2d(x)
+    out = _allpole(
+        a.expand(x.size(0), -1, -1), x, None if zi is None else zi.expand(x.size(0), -1), transpose
+    )
+    return _squeeze_first_result(out, squeeze_first)
+
+
+def _allpole(
+    a: Tensor, x: Tensor, zi: Tensor | None, transpose: bool
+) -> Tensor | tuple[Tensor, Tensor]:
+    """Run :func:`allpole` on a (B, N, M), x (B, N) and zi (B, M) or None."""
     B, T = x.shape
-    if a.shape[:2] != x.shape:
-        raise ValueError("The first two dimensions of a must match the shape of x.")
-
+    return_zf = zi is not None
     if zi is None:
-        return_zf = False
         zi = x.new_zeros((B, a.size(2)))
-    else:
-        if zi.dim() != 2:
-            raise ValueError("Initial conditions zi must be 2D.")
-        if zi.size(0) != B:
-            raise ValueError("The first dimension of zi must match the batch size.")
-        if zi.size(1) != a.size(2):
-            raise ValueError(
-                f"The second dimension of zi must match the filter order, "
-                f"but got {zi.size(1)} instead of {a.size(2)}"
-            )
-
-        return_zf = True
 
     if transpose:
         a = diag_shift(a, offset=1, discard_end=not return_zf)
@@ -287,20 +297,17 @@ def lfilter(
         Tensor or tuple of Tensor: the filtered signals, of shape
         :math:`(B, N)`, and with :attr:`zi`, the final state, of shape
         :math:`(B, M)`, empty for a pure gain. :math:`B` is the batch size
-        after broadcasting :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi`, so
-        a shared :attr:`zi` still gives one final state per signal. Both
-        outputs are unbatched, :math:`(N)` and :math:`(M)`, only when all
-        four inputs are. The ``"torchlpc"`` backend also broadcasts a 1-D
-        :attr:`x` across batched coefficients or :attr:`zi`; ``"ssm"`` needs
-        :attr:`x` to carry the batch dimension then.
+        of :attr:`x`, one for an unbatched :attr:`x`, so a shared :attr:`zi`
+        still gives one final state per signal. Both outputs are unbatched,
+        :math:`(N)` and :math:`(M)`, only when all four inputs are.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`a`, :attr:`zi` and :attr:`x` don't
-            share a dtype and a device, :attr:`x` has more than 2 dimensions,
+            share a dtype and a device, have the wrong number of dimensions,
             :attr:`form` or :attr:`backend` is unknown, :attr:`zi` is given
-            with ``"df1"`` or ``"tdf1"``, a batched :attr:`b` or :attr:`a`
-            has a batch size other than that of a batched :attr:`x`, or the
-            other shapes do not match.
+            with ``"df1"`` or ``"tdf1"``, a batched :attr:`b`, :attr:`a` or
+            :attr:`zi` has a batch size other than that of :attr:`x`, one for
+            an unbatched :attr:`x`, or the other shapes do not match.
         NotImplementedError: with ``backend="torchlpc"``, for ``form="tdf2"``
             or an :attr:`x` that is floating point or complex but not float16,
             bfloat16, float32, float64, complex32, complex64 or complex128.
@@ -321,24 +328,9 @@ def lfilter(
         (x.dim() == 1) & (b.dim() == 2) & (a.dim() == 2) & ((zi is None) or (zi.dim() == 1))
     )
 
-    if x.dim() == 2:
-        # Batched coefficients must match batched signals: none is broadcast.
-        for name, t in (("b", b), ("a", a)):
-            if t.dim() == 3 and t.size(0) != x.size(0):
-                raise ValueError(
-                    f"Batch size of {name} must match batch size of x, "
-                    f"got {name}: {t.size(0)}, x: {x.size(0)}"
-                )
-    if x.dim() == 1:
-        x = x.unsqueeze(0)
-    elif x.dim() > 2:
-        raise ValueError("Input signal x must be 1D or 2D.")
-
-    if b.dim() not in (2, 3):
-        raise ValueError("Numerator coefficients b must be 2D or 3D.")
-    if a.dim() not in (2, 3):
-        raise ValueError("Denominator coefficients a must be 2D or 3D.")
     _check_shared(b=b, a=a, zi=zi, x=x)
+    _check_batching(True, b=b, a=a, x=x, zi=zi)
+    x = torch.atleast_2d(x)
 
     if form is None:
         form = "df2" if backend == "torchlpc" else "tdf2"
@@ -411,14 +403,16 @@ def latcfilt(
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with
-            :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M` may be 0.
+            :math:`k_m[n]` at ``k[:, n, m - 1]``, or :math:`(N, M)` to share
+            them. :math:`M` may be 0.
         v (Tensor): ladder coefficients, of shape :math:`(B, N, M_b + 1)`,
-            with any :math:`M_b \ge 0` and :math:`v_m[n]` at ``v[:, n, m]``.
-        x (Tensor): input signals, of shape :math:`(B, N)`.
+            with any :math:`M_b \ge 0` and :math:`v_m[n]` at ``v[:, n, m]``,
+            or :math:`(N, M_b + 1)` to share them.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M'-1}[-1]` (of the
             normalised lattice with ``normalised=True``), of shape
-            :math:`(B, M')`. Default: ``None``, all zero.
+            :math:`(B, M')` or :math:`(M')`. Default: ``None``, all zero.
         normalised (bool, optional): run the normalised lattice.
             Default: ``False``.
         unroll_factor (int, optional): see :func:`state_space`.
@@ -429,14 +423,18 @@ def latcfilt(
         :math:`(B, N)`, and with :attr:`zi`, the final state
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of shape
         :math:`(B, M')`, empty when :math:`M' = 0`, where the filter is a
-        gain.
+        gain. :math:`B` is the batch size of :attr:`x`, one for an unbatched
+        :attr:`x`, so a shared :attr:`zi` still gives one final state per
+        signal. Both outputs are unbatched, :math:`(N)` and :math:`(M')`, only
+        when :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` are.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
             floating-point or complex, or doesn't share a dtype and a device
-            with the others, has the wrong number of dimensions, the batch
-            sizes of :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` or the
-            numbers of steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
+            with the others, has the wrong number of dimensions, a batched
+            :attr:`k`, :attr:`v` or :attr:`zi` has a batch size other than
+            that of :attr:`x`, one for an unbatched :attr:`x`, the numbers of
+            steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
             :attr:`v` has no coefficient, :attr:`zi` has a number of states
             other than :math:`M'`, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
@@ -457,9 +455,16 @@ def latcfilt(
     .. _State-space structures of ladder canonical forms:
         https://doi.org/10.1109/CDC.1980.271997
     """
+    squeeze_first = all(t is None or t.dim() == d for t, d in ((k, 2), (v, 2), (x, 1), (zi, 1)))
     k = _check_lattice_args(True, k, x, v, zi)
     A, B, C, D = _lattice_model(k, v, normalised)
-    return state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
+    x = torch.atleast_2d(x)
+    # state_space reads a C of shape (B, N, M) as (N, P, M) when B = N, and a D
+    # of shape (B, N) as (N, P): C gets a unit axis, and D x is added here.
+    out = state_space(A, x, B, C[..., None, :], zi=zi, unroll_factor=unroll_factor)
+    y, zf = out if zi is not None else (out, None)
+    y = y.squeeze(-1) + D * x
+    return _squeeze_first_result(y if zf is None else (y, zf), squeeze_first)
 
 
 def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Tensor, Tensor]:
@@ -483,25 +488,31 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with
-            :math:`k_m[n]` at ``k[:, n, m - 1]``. :math:`M` may be 0.
-        x (Tensor): input signals, of shape :math:`(B, N)`.
+            :math:`k_m[n]` at ``k[:, n, m - 1]``, or :math:`(N, M)` to share
+            them. :math:`M` may be 0.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M-1}[-1]`, of shape
-            :math:`(B, M)`. Default: ``None``, all zero.
+            :math:`(B, M)` or :math:`(M)`. Default: ``None``, all zero.
 
     Returns:
         Tensor or tuple of Tensor: the filtered signals, of shape
         :math:`(B, N)`, and with :attr:`zi`, the final state
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of shape
-        :math:`(B, M)`, empty when :math:`M = 0`.
+        :math:`(B, M)`, empty when :math:`M = 0`. :math:`B` is the batch size
+        of :attr:`x`, one for an unbatched :attr:`x`, so a shared :attr:`zi`
+        still gives one final state per signal. Both outputs are unbatched,
+        :math:`(N)` and :math:`(M)`, only when :attr:`k`, :attr:`x` and
+        :attr:`zi` are.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
             floating-point or complex, or doesn't share a dtype and a device
-            with the others, has the wrong number of dimensions, the batch
-            sizes of :attr:`k`, :attr:`x` and :attr:`zi` or the numbers of
-            steps of :attr:`k` and :attr:`x` differ, or :attr:`zi` has a
-            number of states other than :math:`M`.
+            with the others, has the wrong number of dimensions, a batched
+            :attr:`k` or :attr:`zi` has a batch size other than that of
+            :attr:`x`, one for an unbatched :attr:`x`, the numbers of steps
+            of :attr:`k` and :attr:`x` differ, or :attr:`zi` has a number of
+            states other than :math:`M`.
 
     Example::
 
@@ -511,9 +522,13 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         >>> latcfir(k, torch.ones(1, 4))
         tensor([[1.0000, 1.3000, 1.6000, 1.9000]])
     """
+    squeeze_first = all(t is None or t.dim() == d for t, d in ((k, 2), (x, 1), (zi, 1)))
     _check_lattice_args(True, k, x, zi=zi)
-    y, zf = _fir_lattice(k, x, zi)
-    return y if zi is None else (y, zf)
+    x = torch.atleast_2d(x)
+    if zi is not None:
+        zi = zi.expand(x.size(0), -1)
+    out = _fir_lattice(k, x, zi)
+    return _squeeze_first_result(out if zi is not None else out[0], squeeze_first)
 
 
 def waveguide(
@@ -668,49 +683,22 @@ def _torchlpc_lfilter(
     form: str = "df2",
 ) -> Tensor | tuple[Tensor, Tensor]:
     """Run :func:`lfilter` with the ``"torchlpc"`` backend."""
-    _, T = x.shape
-
-    # lfilter checked that b and a are 2-D or 3-D.
-    if b.dim() == 2:
-        b = b.unsqueeze(0)
-    if a.dim() == 2:
-        a = a.unsqueeze(0)
-
-    if not (b.shape[1] == a.shape[1] == T):
-        raise ValueError("The number of time steps in b and a must match the input signal x.")
-
-    order = max(a.shape[2], b.shape[2] - 1)
-
-    B = max(b.size(0), a.size(0), x.size(0))
-
+    order = max(a.size(-1), b.size(-1) - 1)
     return_zf = zi is not None
     if zi is None:
-        zi = x.new_zeros((B, order))
-    elif zi.dim() == 1:
-        if zi.shape[0] != order:
-            raise ValueError("Initial conditions zi must match filter order.")
-        zi = zi.unsqueeze(0).expand(B, -1)
-    elif zi.dim() == 2:
-        if zi.shape[1] != order:
-            raise ValueError("Initial conditions zi must match filter order.")
-        B = max(B, zi.size(0))
-        zi = zi.expand(B, -1)
-    else:
-        raise ValueError("Initial conditions zi must be 1D or 2D.")
-
-    broadcasted_b = b.expand(B, -1, -1)
-    broadcasted_a = a.expand(B, -1, -1)
-    broadcasted_x = x.expand(B, -1)
+        zi = x.new_zeros((x.size(0), order))
+    elif zi.size(-1) != order:
+        raise ValueError("Initial conditions zi must match filter order.")
 
     match form:
         case "df2":
             filt = chain_functions(
-                partial(allpole, broadcasted_a, zi=zi[:, : a.shape[2]]),
+                partial(allpole, a, zi=zi[..., : a.size(-1)]),
                 lambda x, a_zf: (
                     fir(
-                        broadcasted_b,
+                        b,
                         x,
-                        zi=zi[:, : b.shape[2] - 1],
+                        zi=zi[..., : b.size(-1) - 1],
                         transpose=False,
                     )
                     + (a_zf,)
@@ -729,25 +717,21 @@ def _torchlpc_lfilter(
         case "df1":
             # lfilter rejects zi for direct form I.
             filt = chain_functions(
-                partial(fir, broadcasted_b, transpose=False),
-                partial(allpole, broadcasted_a),
+                partial(fir, b, transpose=False),
+                partial(allpole, a),
             )
         case "tdf1":
             # lfilter rejects zi for transposed direct form I.
             filt = chain_functions(
-                partial(
-                    allpole,
-                    broadcasted_a,
-                    transpose=True,
-                ),
-                partial(fir, broadcasted_b, transpose=True),
+                partial(allpole, a, transpose=True),
+                partial(fir, b, transpose=True),
             )
         case _:
             raise ValueError(
                 f"Unknown filter form: {form}. Supported forms are 'df2', 'tdf2', 'df1', 'tdf1'."
             )
 
-    return filt(broadcasted_x)
+    return filt(x)
 
 
 def _ssm_lfilter(
@@ -767,20 +751,8 @@ def _ssm_lfilter(
         # have checked the keyword arguments and unroll_factor.
         _check_kwargs(kwargs, _SSM_KWARGS)
         _check_unroll_factor(kwargs)
-        if not (b.size(-2) == a.size(-2) == x.size(1)):
-            raise ValueError("The number of time steps in b and a must match the input signal x.")
-        if zi is not None and zi.dim() not in (1, 2):
-            raise ValueError(f"Initial conditions zi must be 1D or 2D, got {zi.shape}")
         if zi is not None and zi.size(-1) != 0:
             raise ValueError(f"zi must have 0 states for a pure gain, got {zi.size(-1)}.")
-        # x is 2-D here, a 1-D one unsqueezed: batched coefficients or a
-        # batched zi don't broadcast across it, as in the general path
-        for name, t, unbatched_dims in (("b", b, 2), ("a", a, 2), ("zi", zi, 1)):
-            if t is not None and t.dim() > unbatched_dims and t.size(0) != x.size(0):
-                raise ValueError(
-                    f"Batch size of {name} must match batch size of x, "
-                    f"got {name}: {t.size(0)}, x: {x.size(0)}"
-                )
         y = b[..., 0] * x
         return y if zi is None else (y, zi.expand(y.size(0), 0))
 
@@ -788,7 +760,7 @@ def _ssm_lfilter(
 
     match form:
         case "df2" | "tdf2":
-            filt = _ssm.form2_state_space(state_space, form, A, b, a, zi, **kwargs)
+            filt = _ssm.form2_state_space(state_space, form, A, b, a, zi, True, **kwargs)
         case "df1":
             zi = x.new_zeros((x.size(0), A.size(-1)))
             filt = chain_functions(

@@ -13,6 +13,7 @@ from ..mat import companion, vandermonde
 from ..poly import polydiv
 from ..utils import (
     _abs_squared,
+    _check_batching,
     _check_shared,
     _in_accumulation_dtype,
     _squeeze_first_result,
@@ -20,7 +21,7 @@ from ..utils import (
 )
 from .conversions import _check_lattice_types, _check_sos, _sections_by_row, wg2ss
 from .recur import linear_recurrence
-from .ssm import diag_state_space, state_space, state_space_recursion
+from .ssm import _pfefilt, diag_state_space, state_space, state_space_recursion
 
 
 def comb_filter(a: Tensor, delay: int, x: Tensor, zi: Tensor | None = None, **kwargs) -> Tensor:
@@ -115,25 +116,28 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
 
     Args:
         b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
-            shape :math:`(*, M_b + 1)`, where :math:`*` is zero or more batch
-            dimensions.
+            shape :math:`(M_b + 1)` or :math:`(B, M_b + 1)`. An unbatched
+            argument, here or below, is shared by every filter of the
+            batched ones.
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
-            without the leading 1, of shape :math:`(*, M_a)`.
+            without the leading 1, of shape :math:`(M_a)` or :math:`(B, M_a)`.
         y (Tensor): past outputs, newest first:
-            :math:`y[-1], \dots, y[-M_a]`, of shape :math:`(*, M_a)`. As in
-            SciPy, fewer values are padded with zeros, and only the first
-            :math:`M_a` are used.
+            :math:`y[-1], \dots, y[-M_a]`, of shape :math:`(M_a)` or
+            :math:`(B, M_a)`. As in SciPy, fewer values are padded with zeros,
+            and only the first :math:`M_a` are used.
         x (Tensor, optional): past inputs, newest first:
-            :math:`x[-1], \dots, x[-M_b]`, of shape :math:`(*, M_b)`, padded
-            or truncated like :attr:`y`. Default: ``None``, all zero.
+            :math:`x[-1], \dots, x[-M_b]`, of shape :math:`(M_b)` or
+            :math:`(B, M_b)`, padded or truncated like :attr:`y`. Default:
+            ``None``, all zero.
 
     Returns:
-        Tensor: the initial state, of shape :math:`(*, \max(M_a, M_b))`.
+        Tensor: the initial state, of shape :math:`(\max(M_a, M_b))`, or
+        :math:`(B, \max(M_a, M_b))` when any argument is batched.
 
     Raises:
-        ValueError: if :attr:`b` or :attr:`a` is 0-D, or :attr:`b`,
-            :attr:`a` and :attr:`y` (and :attr:`x`) don't share a dtype and a
-            device.
+        ValueError: if :attr:`b`, :attr:`a`, :attr:`y` or :attr:`x` is not
+            1-D or 2-D, if they don't share a dtype and a device, or if
+            batched ones have different batch sizes.
 
     Example::
 
@@ -151,11 +155,18 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
         >>> y_rest
         tensor([3.3750, 5.1875])
     """
-    if b.dim() < 1:
-        raise ValueError("Numerator coefficients b must be at least 1D.")
-    if a.dim() < 1:
-        raise ValueError("Denominator coefficients a must be at least 1D.")
+    given = {"b": b, "a": a, "y": y, "x": x}
+    for name, t in given.items():
+        if t is not None and t.dim() not in (1, 2):
+            raise ValueError(f"{name} must be 1D or 2D, got shape {tuple(t.shape)}.")
     _check_shared(b=b, a=a, y=y, x=x)
+    batch = {name: t.size(0) for name, t in given.items() if t is not None and t.dim() == 2}
+    if len(set(batch.values())) > 1:
+        *rest, last = batch
+        sizes = ", ".join(f"{name}: {size}" for name, size in batch.items())
+        raise ValueError(
+            f"Batched {', '.join(rest)} and {last} must have the same batch size, got {sizes}."
+        )
 
     n = a.size(-1)
     m = b.size(-1) - 1
@@ -166,7 +177,7 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
     y = F.pad(y, (0, n - y.size(-1)))
     x = b.new_zeros(m) if x is None else F.pad(x, (0, m - x.size(-1)))
 
-    zi = y.new_zeros(y.shape[:-1] + (k,))
+    zi = y.new_zeros(tuple(set(batch.values())) + (k,))
     if m > 0:
         b_mat = F.pad(b[..., 1:], (0, m - 1), value=0.0).unfold(-1, m, 1)
         zi = zi + F.pad((b_mat @ x.unsqueeze(-1)).squeeze(-1), (0, k - m))
@@ -186,37 +197,36 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
 
     With ``transpose=True``, this is the state for ``form="tdf2"``, the same
     as :func:`scipy.signal.lfilter_zi`. With ``transpose=False``, it is the
-    state for ``form="df2"``, whose entries depend on :attr:`a` alone: the solution
-    of :math:`(I - A) \mathbf{z} = \mathbf{e}_1` for the
+    state for ``form="df2"``, whose entries depend on :attr:`a` alone: the
+    solution of :math:`(I - A) \mathbf{z} = \mathbf{e}_1` for the
     :func:`~philtorch.mat.companion` matrix :math:`A`. Its entries are all
     :math:`1 / A(1)`, in number :math:`M_a`, or :math:`\max(M_a, M_b)` with
     :attr:`b`, which fits a numerator longer than the denominator.
 
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
-            without the leading 1, of shape :math:`(*, M_a)`, where :math:`*`
-            is zero or more batch dimensions. :attr:`a` and :attr:`b` have the
-            same :math:`*`, or one of them has no batch dimensions and is
-            shared by every filter of the other.
+            without the leading 1, of shape :math:`(M_a)` or :math:`(B, M_a)`.
+            An unbatched :attr:`a` or :attr:`b` is shared by every filter of
+            the other.
         b (Tensor, optional): numerator coefficients, of shape
-            :math:`(*, M_b + 1)`. Required with ``transpose=True``; with
-            ``transpose=False`` it sets the number of states. Default:
-            ``None``.
+            :math:`(M_b + 1)` or :math:`(B, M_b + 1)`. Required with
+            ``transpose=True``; with ``transpose=False`` it sets the number
+            of states. Default: ``None``.
         transpose (bool, optional): return the state for ``form="tdf2"`` if
             ``True``, or for ``form="df2"`` if ``False``. Default: ``True``.
 
     Returns:
-        Tensor: the initial state, of shape :math:`(*, M)`, with the batch
-        dimensions of :attr:`a` or :attr:`b`, where
+        Tensor: the initial state, of shape :math:`(M)`, or :math:`(B, M)`
+        when :attr:`a` or :attr:`b` is batched, where
         :math:`M = \max(M_a, M_b)`, or :math:`M_a` with ``transpose=False``
         and no :attr:`b`. It is empty when :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`a` is 0-D or not floating point or complex, if
-            :attr:`b` is ``None`` with ``transpose=True``, or, when :attr:`b`
-            is given, if it is 0-D, if :attr:`a` and :attr:`b` both have batch
-            dimensions and they differ, or if :attr:`b` doesn't share a dtype
-            and a device with :attr:`a`.
+        ValueError: if :attr:`a` is not 1-D or 2-D or not floating point or
+            complex, if :attr:`b` is ``None`` with ``transpose=True``, or,
+            when :attr:`b` is given, if it is not 1-D or 2-D, if :attr:`a`
+            and :attr:`b` are both batched with different batch sizes, or if
+            :attr:`b` doesn't share a dtype and a device with :attr:`a`.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
@@ -233,19 +243,18 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         >>> y
         tensor([1., 1., 1., 1.])
     """
-    if a.dim() < 1:
-        raise ValueError("Denominator coefficients a must be at least 1D.")
+    if a.dim() not in (1, 2):
+        raise ValueError(f"a must be 1D or 2D, got shape {tuple(a.shape)}.")
     _check_shared(b=b, a=a)
     if not (a.is_floating_point() or a.is_complex()):
         raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
     if transpose and b is None:
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
-    if b is not None and b.dim() < 1:
-        raise ValueError("Numerator coefficients b must be at least 1D.")
-    if b is not None and a.dim() > 1 and b.dim() > 1 and a.shape[:-1] != b.shape[:-1]:
+    if b is not None and b.dim() not in (1, 2):
+        raise ValueError(f"b must be 1D or 2D, got shape {tuple(b.shape)}.")
+    if b is not None and a.dim() == 2 and b.dim() == 2 and a.size(0) != b.size(0):
         raise ValueError(
-            "a and b must have the same batch dimensions, or one of them none, "
-            f"got a: {tuple(a.shape)}, b: {tuple(b.shape)}."
+            f"Batched a and b must have the same batch size, got a: {a.size(0)}, b: {b.size(0)}."
         )
     dc = 1 + a.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
     if not transpose:
@@ -496,34 +505,12 @@ def _check_lattice_args(
     """Check the arguments of a lattice filter and return ``k`` padded with zeros to the
     M' = max(M, M_b) stages of the lattice, M' = M without the ladder ``v``.
 
-    The time-invariant filters take 1-D or 2-D tensors, the time-varying ones 3-D ``k`` and
-    ``v`` and 2-D ``x`` and ``zi``.
+    The shapes are those of :func:`_check_batching`.
     """
     given = {"k": k, "v": v, "x": x, "zi": zi}
     given = {name: t for name, t in given.items() if t is not None}
     _check_lattice_types(**given)
-    # the number of dimensions of each tensor with its batch dimension
-    batched_dim = {name: 3 if time_varying and name in ("k", "v") else 2 for name in given}
-    for name, t in given.items():
-        dims = range(batched_dim[name] if time_varying else 1, batched_dim[name] + 1)
-        if t.dim() not in dims:
-            shape = tuple(t.shape)
-            raise ValueError(f"{name} must be {' or '.join(f'{d}D' for d in dims)}, got {shape}.")
-    batch = x.size(0) if x.dim() == 2 else 1
-    for name, t in given.items():
-        if t.dim() == batched_dim[name] and t.size(0) != batch:
-            raise ValueError(
-                f"Batch size of {name} must match batch size of x, "
-                f"got {name}: {t.size(0)}, x: {batch}"
-            )
-    if time_varying:
-        steps = {name: t.size(1) for name, t in given.items() if name != "zi"}
-        if len(set(steps.values())) > 1:
-            names = list(steps)
-            raise ValueError(
-                f"{', '.join(names[:-1])} and {names[-1]} must have the same number of steps, "
-                f"got {', '.join(f'{name}: {n}' for name, n in steps.items())}"
-            )
+    _check_batching(time_varying, **given)
     if v is not None and v.size(-1) == 0:
         raise ValueError("v must have at least one coefficient.")
     M = k.size(-1) if v is None else max(k.size(-1), v.size(-1) - 1)
@@ -1352,7 +1339,8 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
     gain = b.sum(-1) / (1 + a.sum(-1))
     # the gains of the sections before each one, the first having none
     before = torch.cumprod(F.pad(gain, (1, 0), value=1.0)[..., :-1], dim=-1)
-    zi = lfilter_zi(a, b) * before.unsqueeze(-1)
+    # lfilter_zi takes one batch dimension: the leading ones are flattened
+    zi = lfilter_zi(a.reshape(-1, 2), b.reshape(-1, 3)).reshape(a.shape) * before.unsqueeze(-1)
     return zi if batch_index is None else zi.reshape(-1, 2)[place]
 
 
@@ -1498,69 +1486,22 @@ def pfefilt(
             "A real g makes a real filter, which takes a real x; filter the real and "
             "imaginary parts of a complex x."
         )
-    return_zf = zi is not None
-    cdtype = x.dtype.to_complex()
-    r, p = r.to(cdtype), p.to(cdtype)
-    if shared:
-        # every row runs every term
-        batch_index = torch.arange(B, device=x.device).repeat_interleave(U)
-        r, p = r.repeat(B), p.repeat(B)
-        if multiplicity is not None:
-            multiplicity = multiplicity.repeat(B)
-    zi = r.new_zeros(r.shape) if zi is None else zi.to(cdtype).flatten()
-    if multiplicity is None:
-        # every pole is a chain of one term
-        first, goes_on = torch.ones(r.numel(), dtype=torch.bool, device=x.device), None
-    else:
-        # the first term of each pole, and whether the next entry continues the chain
-        pole = torch.arange(p.numel(), device=x.device)
-        pole = pole.repeat_interleave(multiplicity, output_size=r.numel())
-        p, batch_index = p[pole], batch_index[pole]
-        first = torch.ones_like(pole, dtype=torch.bool)
-        first[1:] = pole[1:] != pole[:-1]
-        goes_on = torch.zeros_like(first)
-        goes_on[:-1] = pole[1:] == pole[:-1]
     if real:
-        real_pole = p.imag == 0
-        if (real_pole & ((r.imag != 0) | (zi.imag != 0))).any():
+        cdtype = x.dtype.to_complex()
+        poles = p if multiplicity is None else p.repeat_interleave(multiplicity, output_size=M)
+        bad = r.to(cdtype).imag != 0
+        if zi is not None:
+            bad = bad | (zi.to(cdtype).imag != 0)
+        if ((poles.to(cdtype).imag == 0) & bad).any():
             raise ValueError(
                 "A real g makes a real filter, whose real poles need real residues "
                 "and initial states."
             )
-
-    # Each round runs one power of the chains of one kind, from power 1, adds
-    # their terms to the output, and passes on the chains that go on. A real
-    # filter runs its real poles in the real dtype and each listed non-real
-    # pole for its conjugate pair; a complex one runs every term in complex.
-    y = g.unsqueeze(-1) * x
-    zf = zi.clone() if return_zf else None
-    for in_real in (True, False) if real else (False,):
-        (i,) = (first & (real_pole == in_real) if real else first).nonzero(as_tuple=True)
-        b = batch_index[i]
-        u = (x if in_real else x.to(cdtype))[b]
-        while N and i.numel():
-            a, init, c = p[i], zi[i], r[i]
-            if in_real:
-                a, init, c = a.real, init.real, c.real
-            elif real:
-                c = 2 * c  # the pole and its conjugate: 2 Re(c s)
-            h = linear_recurrence(a, init, u)
-            # the output and the next power take the states before each input
-            before = h[:, :-1]
-            term, term0 = c.unsqueeze(-1) * before, c * init
-            if real:
-                term, term0 = term.real, term0.real
-            y[:, 0].index_add_(0, b, term0)
-            y[:, 1:].index_add_(0, b, term)
-            if return_zf:
-                zf[i] = h[:, -1].to(cdtype)
-            if goes_on is None:
-                break
-            (k,) = goes_on[i].nonzero(as_tuple=True)
-            u = torch.cat((init[k].unsqueeze(-1), before[k]), -1)
-            i, b = i[k] + 1, b[k]
-    y = y if batched else y.squeeze(0)
-    return (y, zf.reshape(zshape)) if return_zf else y
+    out = _pfefilt(r, p, g, x, zi, batch_index, multiplicity)
+    if zi is None:
+        return out if batched else out.squeeze(0)
+    y, zf = out
+    return (y if batched else y.squeeze(0)), zf.reshape(zshape)
 
 
 # The keyword arguments the general path forwards: ``state_space`` and
@@ -1625,7 +1566,7 @@ def _ssm_lfilter(
 
     match form:
         case "df2" | "tdf2":
-            filt = _ssm.form2_state_space(state_space, form, A, b, a, zi, **kwargs)
+            filt = _ssm.form2_state_space(state_space, form, A, b, a, zi, False, **kwargs)
         case "df1":
             zi = x.new_zeros((x.size(0), A.size(-1)))
             filt = chain_functions(

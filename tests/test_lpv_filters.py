@@ -305,10 +305,75 @@ def test_lfilter_shared_zi_gives_one_state_per_signal(backend: str):
     assert zf.shape == (4, 2)
 
 
-def test_torchlpc_broadcasts_unbatched_signals():
-    b = torch.ones(4, 8, 3, dtype=torch.float64)
-    a = torch.full((4, 8, 2), 0.1, dtype=torch.float64)
-    assert lfilter(b, a, torch.ones(8, dtype=torch.float64), backend="torchlpc").shape == (4, 8)
+# B differs from N, M and the number of taps: a state-space reading of a batch
+# as the steps would give a different result.
+_B, _N, _M = 3, 7, 2
+
+
+def _shared_case(taps: int, with_zi: bool):
+    """Shared coefficients (N, taps), batched x and a shared zi, and the
+    same call with the coefficients and zi expanded to the batch."""
+    gen = torch.Generator().manual_seed(0)
+    c = 0.3 * torch.randn(_N, taps, generator=gen, dtype=torch.float64)
+    x = torch.randn(_B, _N, generator=gen, dtype=torch.float64)
+    zi = torch.randn(_M, generator=gen, dtype=torch.float64) if with_zi else None
+    return c, x, zi
+
+
+@pytest.mark.parametrize("transpose", [True, False])
+@pytest.mark.parametrize("filt", [lpv_fir, lpv_allpole])
+def test_fir_and_allpole_shared_coefficients(filt, transpose: bool):
+    c, x, zi = _shared_case(_M + (filt is lpv_fir), with_zi=True)
+    y, zf = filt(c, x, zi=zi, transpose=transpose)
+    expected_y, expected_zf = filt(
+        c.expand(_B, -1, -1), x, zi=zi.expand(_B, -1), transpose=transpose
+    )
+    assert zf.shape == (_B, _M)
+    torch.testing.assert_close(y, expected_y)
+    torch.testing.assert_close(zf, expected_zf)
+
+
+@pytest.mark.parametrize("with_zi", [True, False])
+@pytest.mark.parametrize("transpose", [True, False])
+@pytest.mark.parametrize("filt", [lpv_fir, lpv_allpole])
+def test_fir_and_allpole_unbatched(filt, transpose: bool, with_zi: bool):
+    c, x, zi = _shared_case(_M + (filt is lpv_fir), with_zi)
+    out = filt(c, x[0], zi=zi, transpose=transpose)
+    expected = filt(
+        c.expand(_B, -1, -1), x, zi=None if zi is None else zi.expand(_B, -1), transpose=transpose
+    )
+    if not with_zi:
+        assert out.shape == (_N,)
+        torch.testing.assert_close(out, expected[0])
+        return
+    assert out[0].shape == (_N,)
+    assert out[1].shape == (_M,)
+    torch.testing.assert_close(out[0], expected[0][0])
+    torch.testing.assert_close(out[1], expected[1][0])
+
+
+@pytest.mark.parametrize("form", ["df2", "tdf1"])
+@pytest.mark.parametrize("backend", ["ssm", "torchlpc"])
+def test_lfilter_unbatched_and_shared_inputs(backend: str, form: str):
+    gen = torch.Generator().manual_seed(1)
+    b = torch.randn(_N, _M + 1, generator=gen, dtype=torch.float64)
+    a = 0.2 * torch.randn(_N, _M, generator=gen, dtype=torch.float64)
+    x = torch.randn(_B, _N, generator=gen, dtype=torch.float64)
+    zi = torch.randn(_M, generator=gen, dtype=torch.float64) if form == "df2" else None
+
+    def call(b, a, x, zi):
+        return lfilter(b, a, x, zi=zi, form=form, backend=backend)
+
+    expand = None if zi is None else zi.expand(_B, -1)
+    expected = call(b.expand(_B, -1, -1), a.expand(_B, -1, -1), x, expand)
+    shared = call(b, a, x, zi)
+    unbatched = call(b, a, x[0], zi)
+    if zi is None:
+        shared, unbatched, expected = (shared,), (unbatched,), (expected,)
+    for s, u, e in zip(shared, unbatched, expected):
+        torch.testing.assert_close(s, e)
+        assert u.shape == e.shape[1:]
+        torch.testing.assert_close(u, e[0])
 
 
 def test_torchlpc_backend_takes_half_precision():

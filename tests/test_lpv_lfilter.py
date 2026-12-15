@@ -121,3 +121,37 @@ def test_tdf2_zi(num_order: int, den_order: int):
     # Compare outputs
     assert np.allclose(y_torch.numpy(), y_scipy), np.max(np.abs(y_torch.numpy() - y_scipy))
     assert np.allclose(zf_torch.numpy(), zf_scipy), np.max(np.abs(zf_torch.numpy() - zf_scipy))
+
+
+@pytest.mark.parametrize("shared", [False, True])
+@pytest.mark.parametrize("with_zi", [True, False])
+@pytest.mark.parametrize("form", ["df2", "tdf2"])
+def test_as_many_signals_as_steps(form: str, with_zi: bool, shared: bool):
+    """The state-space reading of a (B, N, M) matrix as (N, P, M) must not
+    take B = N signals for steps."""
+    B = N = M = 3
+    gen = torch.Generator().manual_seed(0)
+
+    def randn(*shape):
+        return torch.randn(*shape, generator=gen, dtype=torch.float64)
+
+    coeff_shape = (N,) if shared else (B, N)
+    b = randn(*coeff_shape, M + 1)
+    a = 0.3 * randn(*coeff_shape, M)
+    x = randn(B, N)
+    zi = randn(B, M) if with_zi else None
+
+    def run(rows):
+        out = lfilter(
+            b if shared else b[rows],
+            a if shared else a[rows],
+            x[rows],
+            zi=None if zi is None else zi[rows],
+            form=form,
+        )
+        return out if with_zi else (out,)
+
+    batched = run(slice(None))
+    one_by_one = [run(slice(i, i + 1)) for i in range(B)]
+    for j, y in enumerate(batched):
+        torch.testing.assert_close(y, torch.cat([out[j] for out in one_by_one]))

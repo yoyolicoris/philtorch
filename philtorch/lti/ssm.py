@@ -5,7 +5,7 @@ from functools import partial
 import torch
 from torch import Tensor
 
-from .. import _ssm
+from .. import _recur, _ssm
 from ..utils import _COMPLEX, _accumulation_dtype, _check_shared
 from .recur import linear_recurrence
 
@@ -92,7 +92,7 @@ def state_space_recursion(
             f"Last dimension of zi must match last dimension of A, got zi: {zi.size(1)}, A: {M}"
         )
 
-    return _ssm.recursion(_ssm.from_lti(A), zi, x, unroll_factor=unroll_factor, out_idx=out_idx)
+    return _ssm.recursion(_recur.from_lti(A), zi, x, unroll_factor=unroll_factor, out_idx=out_idx)
 
 
 def state_space(
@@ -314,6 +314,83 @@ def _ssm_C_D(h, x, C, D, batch_size, M):
         Ch = h
 
     return _ssm.outputs(Ch, None if D is None else _ssm_D(D, x, batch_size, Ch.dim() == 2))
+
+
+def _pfefilt(
+    r: Tensor,
+    p: Tensor,
+    g: Tensor,
+    x: Tensor,
+    zi: Tensor | None,
+    batch_index: Tensor | None,
+    multiplicity: Tensor | None,
+) -> Tensor | tuple[Tensor, Tensor]:
+    """Run :func:`~philtorch.lti.pfefilt` on arguments that are already checked.
+
+    ``x`` is 2-D, ``(B, N)``. The final states, with ``zi``, are flat: one
+    per term, of every row without ``batch_index``.
+    """
+    B, N = x.shape
+    U = p.size(0)
+    shared = batch_index is None
+    real = not g.is_complex()
+    return_zf = zi is not None
+    cdtype = x.dtype.to_complex()
+    r, p = r.to(cdtype), p.to(cdtype)
+    if shared:
+        # every row runs every term
+        batch_index = torch.arange(B, device=x.device).repeat_interleave(U)
+        r, p = r.repeat(B), p.repeat(B)
+        if multiplicity is not None:
+            multiplicity = multiplicity.repeat(B)
+    zi = r.new_zeros(r.shape) if zi is None else zi.to(cdtype).flatten()
+    if multiplicity is None:
+        # every pole is a chain of one term
+        first, goes_on = torch.ones(r.numel(), dtype=torch.bool, device=x.device), None
+    else:
+        # the first term of each pole, and whether the next entry continues the chain
+        pole = torch.arange(p.numel(), device=x.device)
+        pole = pole.repeat_interleave(multiplicity, output_size=r.numel())
+        p, batch_index = p[pole], batch_index[pole]
+        first = torch.ones_like(pole, dtype=torch.bool)
+        first[1:] = pole[1:] != pole[:-1]
+        goes_on = torch.zeros_like(first)
+        goes_on[:-1] = pole[1:] == pole[:-1]
+    if real:
+        real_pole = p.imag == 0
+
+    # Each round runs one power of the chains of one kind, from power 1, adds
+    # their terms to the output, and passes on the chains that go on. A real
+    # filter runs its real poles in the real dtype and each listed non-real
+    # pole for its conjugate pair; a complex one runs every term in complex.
+    y = g.unsqueeze(-1) * x
+    zf = zi.clone() if return_zf else None
+    for in_real in (True, False) if real else (False,):
+        (i,) = (first & (real_pole == in_real) if real else first).nonzero(as_tuple=True)
+        b = batch_index[i]
+        u = (x if in_real else x.to(cdtype))[b]
+        while N and i.numel():
+            a, init, c = p[i], zi[i], r[i]
+            if in_real:
+                a, init, c = a.real, init.real, c.real
+            elif real:
+                c = 2 * c  # the pole and its conjugate: 2 Re(c s)
+            h = linear_recurrence(a, init, u)
+            # the output and the next power take the states before each input
+            before = h[:, :-1]
+            term, term0 = c.unsqueeze(-1) * before, c * init
+            if real:
+                term, term0 = term.real, term0.real
+            y[:, 0].index_add_(0, b, term0)
+            y[:, 1:].index_add_(0, b, term)
+            if return_zf:
+                zf[i] = h[:, -1].to(cdtype)
+            if goes_on is None:
+                break
+            (k,) = goes_on[i].nonzero(as_tuple=True)
+            u = torch.cat((init[k].unsqueeze(-1), before[k]), -1)
+            i, b = i[k] + 1, b[k]
+    return (y, zf) if return_zf else y
 
 
 def diag_state_space(
@@ -558,8 +635,6 @@ def diag_state_space(
             q0 = q0 if identity else to_modal(q0.unsqueeze(-1)).squeeze(-1)
             s0, Bh = (q0.flatten() / Bh).to(dtype), Bh.to(dtype)
         if zi is None or bool((torch.isfinite(s0) & (Bh != 0)).all()):
-            from .filtering import pfefilt  # it imports this module
-
             C_hat = unit(out_idx) if C is None else C.to(acc)
             if not identity:
                 C_hat = times_V(C_hat)
@@ -593,13 +668,14 @@ def diag_state_space(
                 if zi is not None:
                     Bh, s0 = Bh[keep], s0[keep]
                     s0 = torch.where(p.imag == 0, s0.real.to(s0.dtype), s0)
-            y = pfefilt(
+            y = _pfefilt(
                 r,
                 p,
                 g if half else g.to(L.dtype),
                 x,
-                zi=None if zi is None else s0,
-                batch_index=batch_index,
+                None if zi is None else s0,
+                batch_index,
+                None,
             )
             if zi is None:
                 return y if half or not real else y.real

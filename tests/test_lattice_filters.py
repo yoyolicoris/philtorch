@@ -202,3 +202,73 @@ def test_unbatched_inputs_give_unbatched_outputs():
     assert y.shape == (N,) and zf.shape == (M,)
     torch.testing.assert_close(y, y_batched[0])
     torch.testing.assert_close(zf, zf_batched[0])
+
+
+@pytest.mark.parametrize("normalised", [False, True])
+@pytest.mark.parametrize("Mb", [0, 5], ids=["short", "long"])
+def test_lpv_latcfilt_shared_and_unbatched(normalised, Mb):
+    # B differs from N, so that a batch is never read as the steps.
+    B, N, M = 3, 40, 3
+    k = _reflection(N, M, dtype=C128)
+    v = torch.randn(N, Mb + 1, dtype=C128)
+    x = torch.randn(B, N, dtype=C128)
+    zi = torch.randn(max(M, Mb), dtype=C128)
+    y_ref, zf_ref = _lattice(
+        k.expand(B, N, M), x, v.expand(B, N, Mb + 1), zi.expand(B, -1), normalised
+    )
+    y, zf = lpv.latcfilt(k, v, x, zi, normalised=normalised)
+    assert zf.shape == (B, max(M, Mb))
+    torch.testing.assert_close(y, y_ref)
+    torch.testing.assert_close(zf, zf_ref)
+    y, zf = lpv.latcfilt(k, v, x[0], zi, normalised=normalised)
+    assert y.shape == (N,) and zf.shape == (max(M, Mb),)
+    torch.testing.assert_close(y, y_ref[0])
+    torch.testing.assert_close(zf, zf_ref[0])
+    y = lpv.latcfilt(k, v, x[0], normalised=normalised)
+    assert y.shape == (N,)
+
+
+def test_lpv_latcfir_shared_and_unbatched():
+    B, N, M = 3, 40, 4
+    k = _reflection(N, M, dtype=C128)
+    x = torch.randn(B, N, dtype=C128)
+    zi = torch.randn(M, dtype=C128)
+    y_ref, zf_ref = _lattice(k.expand(B, N, M), x, zi=zi.expand(B, -1))
+    y, zf = lpv.latcfir(k, x, zi)
+    assert zf.shape == (B, M)
+    torch.testing.assert_close(y, y_ref)
+    torch.testing.assert_close(zf, zf_ref)
+    y, zf = lpv.latcfir(k, x[0], zi)
+    assert y.shape == (N,) and zf.shape == (M,)
+    torch.testing.assert_close(y, y_ref[0])
+    torch.testing.assert_close(zf, zf_ref[0])
+    assert lpv.latcfir(k, x[0]).shape == (N,)
+
+
+@pytest.mark.parametrize("shared", [False, True])
+@pytest.mark.parametrize("with_zi", [True, False])
+@pytest.mark.parametrize("normalised", [False, True])
+def test_lpv_latcfilt_as_many_signals_as_steps(normalised, with_zi, shared):
+    """The state-space reading of a (B, N, M) matrix as (N, P, M) must not
+    take B = N signals for steps."""
+    B = N = M = 3
+    coeff_shape = (N,) if shared else (B, N)
+    k = _reflection(*coeff_shape, M, dtype=C128)
+    v = torch.randn(*coeff_shape, M + 1, dtype=C128)
+    x = torch.randn(B, N, dtype=C128)
+    zi = torch.randn(B, M, dtype=C128) if with_zi else None
+
+    def run(rows):
+        out = lpv.latcfilt(
+            k if shared else k[rows],
+            v if shared else v[rows],
+            x[rows],
+            zi=None if zi is None else zi[rows],
+            normalised=normalised,
+        )
+        return out if with_zi else (out,)
+
+    batched = run(slice(None))
+    one_by_one = [run(slice(i, i + 1)) for i in range(B)]
+    for j, y in enumerate(batched):
+        torch.testing.assert_close(y, torch.cat([out[j] for out in one_by_one]))

@@ -456,6 +456,11 @@ def test_lfiltic_matches_scipy(num_taps: int, y_len: int, x_len: int | None):
     assert np.allclose(zi.numpy(), signal.lfiltic(b, np.r_[1, _COMPLEX_POLES], y, x))
 
 
+def test_lfiltic_with_no_states_has_the_batch_of_its_arguments():
+    zi = lfiltic(torch.ones(3, 1), torch.zeros(0), torch.zeros(0))
+    assert zi.shape == (3, 0)
+
+
 def test_lfiltic_half_precision():
     torch.manual_seed(0)
     b, a, y, x = (torch.randn(3, n).half() for n in (6, 4, 4, 5))
