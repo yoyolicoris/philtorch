@@ -859,19 +859,19 @@ def _waveguide_model(
         raise ValueError(f"x must be 2D or 3D, got {tuple(x.shape)}.")
     if zi is not None and zi.dim() not in (1, 2):
         raise ValueError(f"zi must be 1D or 2D, got {tuple(zi.shape)}.")
-    if time_varying:
-        for name, t in (("k", k), ("gain", gain)):
-            if t is None:
-                continue
-            if t.dim() not in (2, 3):
-                raise ValueError(f"{name} must be 2D or 3D, got {tuple(t.shape)}.")
-            if t.size(-2) != x.size(-2):
-                raise ValueError(
-                    f"{name} and x must have the same number of steps, "
-                    f"got {name}: {t.size(-2)}, x: {x.size(-2)}"
-                )
-    batch = x.size(0) if x.dim() == 3 else 1
     coef_dim = 1 + time_varying  # the dimensions of an unbatched k or gain
+    for name, t in (("k", k), ("gain", gain)):
+        if t is None:
+            continue
+        if t.dim() not in (coef_dim, coef_dim + 1):
+            dims = f"{coef_dim}D or {coef_dim + 1}D"
+            raise ValueError(f"{name} must be {dims}, got {tuple(t.shape)}.")
+        if time_varying and t.size(-2) != x.size(-2):
+            raise ValueError(
+                f"{name} and x must have the same number of steps, "
+                f"got {name}: {t.size(-2)}, x: {x.size(-2)}"
+            )
+    batch = x.size(0) if x.dim() == 3 else 1
     for name, t, dim in (("k", k, coef_dim), ("gain", gain, coef_dim), ("zi", zi, 1)):
         if t is not None and t.dim() == dim + 1 and t.size(0) != batch:
             raise ValueError(
