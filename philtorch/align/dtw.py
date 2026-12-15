@@ -380,7 +380,6 @@ def _dtw(
     """dtw's distances, the kernels' grid (None if no pair has a path), from the
     cost its accumulated costs (else None), and from frames, for DTW with
     gradients or ``path``, each pair's path on the grid (else None)."""
-    # Imported here so that philtorch.align imports without Triton.
     from ._dtw_kernels import (  # noqa: PLC0415 - imports triton at its top; the package imports without it
         _seed_cells,
         dtw_dp,

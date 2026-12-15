@@ -528,22 +528,7 @@ _LTI_FILTERING_CASES = [
         "b, zi and x must share a dtype and a device",
         id="fir-zi-dtype",
     ),
-    # lfilter(b, a, x)
-    pytest.param(
-        lambda: lti.lfilter(_ones(2), _zeros(1), _ones(1, 1, 4)),
-        "x must be 1D or 2D",
-        id="lfilter-x-3d",
-    ),
-    pytest.param(
-        lambda: lti.lfilter(_ones(()), _zeros(1), _ones(4)),
-        "b must be 1D or 2D",
-        id="lfilter-b-0d",
-    ),
-    pytest.param(
-        lambda: lti.lfilter(_ones(2), _zeros(1, 1, 1), _ones(4)),
-        "a must be 1D or 2D",
-        id="lfilter-a-3d",
-    ),
+    # lfilter(b, a, x): the shapes are checked by utils._check_batching
     pytest.param(
         lambda: lti.lfilter(_ones(2).to(torch.complex128), _zeros(1), _ones(4)),
         "b, a and x must share a dtype and a device",
@@ -1162,21 +1147,6 @@ _LTI_FILTERING_CASES = [
         ),
         "a must be floating-point or complex",
         id="filtfilt-x-integer",
-    ),
-    pytest.param(
-        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(1, 1, 100)),
-        "x must be 1D or 2D",
-        id="filtfilt-x-3d",
-    ),
-    pytest.param(
-        lambda: lti.filtfilt(_ones(()), _zeros(1), _ones(100)),
-        "b must be 1D or 2D",
-        id="filtfilt-b-0d",
-    ),
-    pytest.param(
-        lambda: lti.filtfilt(_ones(2, 3), _zeros(2, 1), _ones(3, 100)),
-        "Batch size of b must match batch size of x",
-        id="filtfilt-b-batch",
     ),
     # sosfiltfilt shares these two checks, made by the helper both call
     pytest.param(

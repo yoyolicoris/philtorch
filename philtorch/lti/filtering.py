@@ -447,21 +447,8 @@ def lfilter(
     squeeze_first = (
         (x.dim() == 1) & (b.dim() == 1) & (a.dim() == 1) & ((zi is None) or (zi.dim() == 1))
     )
-    if x.dim() == 1:
-        x = x.unsqueeze(0)
-    elif x.dim() != 2:
-        raise ValueError("Input signal x must be 1D or 2D.")
-
-    if b.dim() not in (1, 2):
-        raise ValueError("Numerator coefficients b must be 1D or 2D.")
-    if a.dim() not in (1, 2):
-        raise ValueError("Denominator coefficients a must be 1D or 2D.")
-    for name, t in (("b", b), ("a", a), ("zi", zi)):
-        if t is not None and t.dim() == 2 and t.size(0) != x.size(0):
-            raise ValueError(
-                f"Batch size of {name} must match batch size of x, "
-                f"got {name}: {t.size(0)}, x: {x.size(0)}"
-            )
+    _check_batching(False, b=b, a=a, x=x, zi=zi)
+    x = torch.atleast_2d(x)
     # An empty a holds no values, so it may have any dtype, as a bare
     # ``torch.tensor([])`` does.
     _check_shared(b=b, a=a if a.size(-1) else None, zi=zi, x=x)
@@ -1539,8 +1526,6 @@ def _ssm_lfilter(
         # checked the keyword arguments and unroll_factor.
         _check_kwargs(kwargs, _SSM_KWARGS)
         _check_unroll_factor(kwargs)
-        if zi is not None and zi.dim() not in (1, 2):
-            raise ValueError(f"Initial conditions zi must be 1D or 2D, got {zi.shape}")
         if zi is not None and zi.size(-1) != 0:
             raise ValueError(f"zi must have 0 states for a pure gain, got {zi.size(-1)}.")
         y = b[..., :1] * x
@@ -1746,17 +1731,7 @@ def filtfilt(
         raise NotImplementedError("Gustafsson's method is not implemented yet.")
     if form not in ("df2", "tdf2"):
         raise ValueError(f"filtfilt needs form 'df2' or 'tdf2', got {form!r}.")
-    if x.dim() not in (1, 2):
-        raise ValueError("Input signal x must be 1D or 2D.")
-    batch_size = x.size(0) if x.dim() == 2 else 1
-    for name, t in (("b", b), ("a", a)):
-        if t.dim() not in (1, 2):
-            raise ValueError(f"{name} must be 1D or 2D, got shape {tuple(t.shape)}.")
-        if t.dim() == 2 and t.size(0) != batch_size:
-            raise ValueError(
-                f"Batch size of {name} must match batch size of x, "
-                f"got {name}: {t.size(0)}, x: {batch_size}"
-            )
+    _check_batching(False, b=b, a=a, x=x)
     _check_shared(b=b, a=a, x=x)
 
     if padlen is None:

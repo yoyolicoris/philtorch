@@ -372,7 +372,6 @@ def test_recurrence_tangent_of_the_initial_state_alone(device):
     # A tangent on zi only: the tangent recurrence runs from it with no input.
     A, zi, x = _problem(2, 30, 3, "both", device=device)
     # Only zi dual, so A's and x's tangents reach the jvp as None.
-
     dzi = torch.randn_like(zi)
     with fwAD.dual_level():
         tangent = fwAD.unpack_dual(recurrence(A, fwAD.make_dual(zi, dzi), x)).tangent

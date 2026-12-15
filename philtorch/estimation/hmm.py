@@ -183,7 +183,6 @@ def _run_chain(
 
     The semiring is "log", "max" or "linear"; see :func:`._hmm_kernels.chain`.
     """
-    # Imported here so that philtorch.estimation imports without Triton.
     from ._hmm_kernels import chain  # noqa: PLC0415 - imports triton at its top; the package imports without it
 
     B, T, K = log_emit.shape

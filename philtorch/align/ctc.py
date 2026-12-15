@@ -284,7 +284,6 @@ def _grid(log_probs, states, skip, frames, labels, viterbi):
     cells' best steps back (else None), and -log p of the paths ending in each
     sequence's final blank and in its last label, rows 2S + 1 and 2S, (2, B):
     of all paths, or with ``viterbi`` the best one."""
-    # Imported here so that philtorch.align imports without Triton.
     from ._dtw_kernels import _acc, ctc_viterbi, dtw_dp  # noqa: PLC0415 - imports triton at its top; the package imports without it
 
     # (N, 2S + 1, T), in bits, as the kernels' soft-min is in base 2: one
