@@ -373,77 +373,90 @@ def wg2ss(
     entry per input index, and the output :math:`\mathbf{y}[n]` one per
     output index.
 
-    In half a sample, the junctions of one parity scatter the waves that
-    arrive at them, and these cross their sections to arrive at the
-    junctions of the other parity. The waves arriving at the odd junctions,
-    :math:`(R_1, L_2, R_3, \dots)`, have the state's layout too, one per
-    section, so each half is a matrix: :math:`\Phi_\text{e}` for the even
-    junctions and :math:`\Phi_\text{o}` for the odd ones,
+    Below, the rows and columns of the matrices are numbered by section,
+    :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
+    the section gains, half a sample is the scattering of the junctions of one
+    parity, :math:`K_\text{e}` for the even ones and :math:`K_\text{o}` for the
+    odd ones, followed by :math:`G`. For an even :math:`S`,
 
     .. math::
-        \Phi_\text{e} = \begin{bmatrix}
-            -g_1 k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
-            0 & g_2 k_2 & g_2 (1 - k_2) & \cdots & 0 & 0 & 0 \\
-            0 & g_3 (1 + k_2) & -g_3 k_2 & \cdots & 0 & 0 & 0 \\
+        K_\text{e} = \begin{bmatrix}
+            -k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
+            0 & k_2 & 1 - k_2 & \cdots & 0 & 0 & 0 \\
+            0 & 1 + k_2 & -k_2 & \cdots & 0 & 0 & 0 \\
             \vdots & \vdots & \vdots & \ddots & \vdots & \vdots & \vdots \\
-            0 & 0 & 0 & \cdots & g_{S-2} k_{S-2} & g_{S-2} (1 - k_{S-2}) & 0 \\
-            0 & 0 & 0 & \cdots & g_{S-1} (1 + k_{S-2}) & -g_{S-1} k_{S-2} & 0 \\
-            0 & 0 & 0 & \cdots & 0 & 0 & g_S k_S
+            0 & 0 & 0 & \cdots & k_{S-2} & 1 - k_{S-2} & 0 \\
+            0 & 0 & 0 & \cdots & 1 + k_{S-2} & -k_{S-2} & 0 \\
+            0 & 0 & 0 & \cdots & 0 & 0 & k_S
         \end{bmatrix},
 
     .. math::
-        \Phi_\text{o} = \begin{bmatrix}
-            g_1 k_1 & g_1 (1 - k_1) & 0 & \cdots & 0 & 0 \\
-            g_2 (1 + k_1) & -g_2 k_1 & 0 & \cdots & 0 & 0 \\
-            0 & 0 & g_3 k_3 & \cdots & 0 & 0 \\
+        K_\text{o} = \begin{bmatrix}
+            k_1 & 1 - k_1 & 0 & \cdots & 0 & 0 \\
+            1 + k_1 & -k_1 & 0 & \cdots & 0 & 0 \\
+            0 & 0 & k_3 & \cdots & 0 & 0 \\
             \vdots & \vdots & \vdots & \ddots & \vdots & \vdots \\
-            0 & 0 & 0 & \cdots & g_{S-1} k_{S-1} & g_{S-1} (1 - k_{S-1}) \\
-            0 & 0 & 0 & \cdots & g_S (1 + k_{S-1}) & -g_S k_{S-1}
-        \end{bmatrix},
+            0 & 0 & 0 & \cdots & k_{S-1} & 1 - k_{S-1} \\
+            0 & 0 & 0 & \cdots & 1 + k_{S-1} & -k_{S-1}
+        \end{bmatrix};
 
-    shown for an even :math:`S`; for an odd :math:`S`, :math:`\Phi_\text{o}`
-    ends with :math:`g_S k_S` and :math:`\Phi_\text{e}` with the block of
-    junction :math:`S - 1`. Row and column :math:`i` are section :math:`i`'s.
-    With ``normalised=True``, :math:`c_j` replaces :math:`1 + k_j` and
-    :math:`1 - k_j`. A sample is the two halves:
+    for an odd :math:`S`, :math:`K_\text{o}` ends with :math:`k_S` and
+    :math:`K_\text{e}` with the block of junction :math:`S - 1`. With
+    ``normalised=True``, :math:`c_j` replaces :math:`1 + k_j` and
+    :math:`1 - k_j`. Then
 
     .. math::
-        A = \Phi_\text{o} \Phi_\text{e}.
+        A = G K_\text{o} G K_\text{e}, \qquad
+        B = G K_\text{o} G U_\text{e} + G U_\text{o}, \qquad
+        C = Y_\text{e} + Y_\text{o} G K_\text{e}, \qquad
+        D = Y_\text{o} G U_\text{e}.
 
-    With :math:`\mathbf{e}_i` the unit vector of section :math:`i`'s entry,
-    an input at junction :math:`j` adds :math:`\mathbf{b} =
-    g_{j+1} \mathbf{e}_{j+1}` for :math:`R'_j`, or :math:`g_j \mathbf{e}_j`
-    for :math:`L'_j`, to the waves that arrive at the junctions of the other
-    parity, and an output at junction :math:`j` reads the waves that arrive
-    there with the row :math:`\mathbf{r}`:
+    :math:`U` places the inputs in the state and :math:`Y` reads the outputs
+    from it. The odd junctions scatter half a sample after the even ones, so
+    each comes in two parts: the inputs and outputs at even junctions go in
+    :math:`U_\text{e}` and :math:`Y_\text{e}`, those at odd junctions in
+    :math:`U_\text{o}` and :math:`Y_\text{o}`, and every other entry is 0.
 
-    - :math:`(1 + k_j) \mathbf{e}_j^\top + (1 - k_j) \mathbf{e}_{j+1}^\top`
-      for the wave variable, with :math:`c_j` in place of :math:`1 - k_j`
-      for ``normalised=True``, and without the term of section 0 or
-      :math:`S + 1`, which have no entries;
-    - :math:`\mathbf{e}_j^\top` for :math:`R_j`, or
-      :math:`\mathbf{e}_{j+1}^\top` for :math:`L_{j+1}`.
+    :math:`U_\text{e}` and :math:`U_\text{o}`, of shape :math:`(S, P)`, have a
+    column per input, in the order of :attr:`right_in_idx` and then
+    :attr:`left_in_idx`. An input at junction :math:`j` has a single 1, in
+    the row of the section its wave enters:
 
-    The matrices follow, with :math:`E_\text{e}`, of shape :math:`(S, P)`,
-    holding the :math:`\mathbf{b}` of each input at an even junction and a
-    zero column for each input at an odd one:
+    .. math::
+        \text{column for } R'_j\text{:} \;
+        \begin{bmatrix} 0 \\ \vdots \\ 0 \\ 1 \\ 0 \\ \vdots \\ 0 \end{bmatrix}
+        \begin{matrix} \\ \\ \\ \leftarrow \text{row } j + 1 \\ \\ \\ \\
+        \end{matrix}
+        \qquad
+        \text{column for } L'_j\text{:} \;
+        \begin{bmatrix} 0 \\ \vdots \\ 0 \\ 1 \\ 0 \\ \vdots \\ 0 \end{bmatrix}
+        \begin{matrix} \\ \\ \\ \leftarrow \text{row } j \\ \\ \\ \\
+        \end{matrix}
+
+    :math:`Y_\text{e}` and :math:`Y_\text{o}`, of shape :math:`(Q, S)`, have a
+    row per output, in the order of :attr:`out_idx`, :attr:`right_out_idx`
+    and :attr:`left_out_idx`. An output at junction :math:`j` has these
+    entries in the columns of sections :math:`j` and :math:`j + 1`:
 
     .. list-table::
         :header-rows: 1
         :stub-columns: 1
 
-        * - junction :math:`j`
-          - column of :math:`B`
-          - row of :math:`C`
-          - row of :math:`D`
-        * - even
-          - :math:`\Phi_\text{o} \mathbf{b}`
-          - :math:`\mathbf{r}`
+        * - output
+          - column :math:`j`
+          - column :math:`j + 1`
+        * - wave variable (:attr:`out_idx`)
+          - :math:`1 + k_j`
+          - :math:`1 - k_j`, or :math:`c_j` with ``normalised=True``
+        * - :math:`R_j` (:attr:`right_out_idx`)
+          - 1
           - 0
-        * - odd
-          - :math:`\mathbf{b}`
-          - :math:`\mathbf{r} \Phi_\text{e}`
-          - :math:`\mathbf{r} E_\text{e}`
+        * - :math:`L_{j+1}` (:attr:`left_out_idx`)
+          - 0
+          - 1
+
+    At junction 0 there is no column 0, and at junction :math:`S` no column
+    :math:`S + 1`: those entries are left out.
 
     For time-varying coefficients of :math:`N` steps, treat the steps as a
     batch. Reshape :attr:`k` from :math:`(\text{batch}, N, S + 1)`, with
