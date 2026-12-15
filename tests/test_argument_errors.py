@@ -245,6 +245,46 @@ _LPV_FILTERING_CASES = [
         "k, v and x must have the same number of steps, got k: 5, v: 4, x: 5",
         id="latcfilt-steps",
     ),
+    # waveguide(k, x, right_in_idx, ..., zi): k 2D or 3D, x 2D or 3D, one number of steps,
+    # a batched k of the batch size of x, one column of x per input index, zi with S states;
+    # the checks of wg2ss and of state_space are made by the other functions' cases
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1).float(), right_in_idx=torch.tensor([0])),
+        "k and x must share a dtype and a device",
+        id="waveguide-x-dtype",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6), right_in_idx=torch.tensor([0])),
+        "x must be 2D or 3D",
+        id="waveguide-x-1d",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(1, 2, 6, 5), _ones(6, 1), right_in_idx=torch.tensor([0])),
+        "k must be 2D or 3D",
+        id="waveguide-k-4d",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(1, 6, 5), _ones(3, 6, 1), right_in_idx=torch.tensor([0])),
+        "Batch size of k must match batch size of x, got k: 1, x: 3",
+        id="waveguide-k-batch",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(7, 5), _ones(6, 1), right_in_idx=torch.tensor([0])),
+        "k and x must have the same number of steps, got k: 7, x: 6",
+        id="waveguide-steps",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 2), right_in_idx=torch.tensor([0])),
+        "x must have one column per input index, 1, got 2",
+        id="waveguide-x-columns",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(3)
+        ),
+        "zi must have 4 states, got 3",
+        id="waveguide-zi-states",
+    ),
 ]
 
 
@@ -1097,6 +1137,121 @@ _LTI_FILTERING_CASES = [
         lambda: lti.latcfilt(_ones(3), _ones(2), _ones(5), zi=_ones(2)),
         "zi must have 3 states, got 2",
         id="latcfilt-zi-states",
+    ),
+    # wg2ss(k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, loss): k 1D or 2D
+    # of real values with S + 1 > 1 junctions, loss of S sections and k's dtype, device and
+    # batch size, 1-D integer indices on k's device within their ranges; lti.waveguide and
+    # lpv.waveguide make these checks through it
+    pytest.param(
+        lambda: lti.wg2ss(torch.zeros(5, dtype=torch.complex128)),
+        "k must be float16, bfloat16, float32 or float64",
+        id="wg2ss-k-complex",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(1, 2, 5)),
+        "k must be 1D or 2D",
+        id="wg2ss-k-3d",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(1)),
+        "k must have at least 2 junctions",
+        id="wg2ss-k-no-section",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), loss=_ones(4).float()),
+        "k and loss must share a dtype and a device",
+        id="wg2ss-loss-dtype",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), loss=_ones(3)),
+        r"loss must be of shape \(batch, 4\) or \(4\), got \(3,\)",
+        id="wg2ss-loss-sections",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), loss=_ones(1, 2, 4)),
+        "loss must be of shape",
+        id="wg2ss-loss-3d",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(2, 5), loss=_ones(3, 4)),
+        "k and loss must have the same batch size, got k: 2, loss: 3",
+        id="wg2ss-loss-batch",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), right_in_idx=torch.zeros(1, 1, dtype=torch.long)),
+        "right_in_idx must be 1D",
+        id="wg2ss-index-2d",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), right_in_idx=_zeros(1)),
+        "right_in_idx must be an integer tensor",
+        id="wg2ss-index-float",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), left_out_idx=torch.zeros(1, dtype=torch.bool)),
+        "left_out_idx must be an integer tensor",
+        id="wg2ss-index-bool",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), out_idx=torch.zeros(1, dtype=torch.long, device="meta")),
+        "out_idx must be on k's device",
+        id="wg2ss-index-device",
+    ),
+    # each index just outside its range, with S = 4
+    *[
+        pytest.param(
+            lambda name=name, bad=bad: lti.wg2ss(_zeros(5), **{name: torch.tensor([bad])}),
+            f"{name} must be from {low} to {high}",
+            id=f"wg2ss-{name}-{bad}",
+        )
+        for name, low, high in (
+            ("right_in_idx", 0, 3),
+            ("left_in_idx", 1, 4),
+            ("out_idx", 0, 4),
+            ("right_out_idx", 1, 4),
+            ("left_out_idx", 0, 3),
+        )
+        for bad in (low - 1, high + 1)
+    ],
+    # waveguide(k, x, right_in_idx, ..., zi, unroll_factor): k 1D or 2D, x 2D or 3D, a batched
+    # k of the batch size of x, one column of x per input index, zi with S states; the
+    # checks of wg2ss are made by its cases, and unroll_factor's by state_space
+    pytest.param(
+        lambda: lti.waveguide(_zeros(5), _ones(6, 1).float(), right_in_idx=torch.tensor([0])),
+        "k and x must share a dtype and a device",
+        id="waveguide-x-dtype",
+    ),
+    pytest.param(
+        lambda: lti.waveguide(_zeros(5), _ones(6), right_in_idx=torch.tensor([0])),
+        "x must be 2D or 3D",
+        id="waveguide-x-1d",
+    ),
+    pytest.param(
+        lambda: lti.waveguide(_zeros(2, 3, 5), _ones(2, 6, 1), right_in_idx=torch.tensor([0])),
+        "k must be 1D or 2D",
+        id="waveguide-k-3d",
+    ),
+    pytest.param(
+        lambda: lti.waveguide(_zeros(1, 5), _ones(3, 6, 1), right_in_idx=torch.tensor([0])),
+        "Batch size of k must match batch size of x, got k: 1, x: 3",
+        id="waveguide-k-batch",
+    ),
+    pytest.param(
+        lambda: lti.waveguide(_zeros(5), _ones(6, 2), right_in_idx=torch.tensor([0])),
+        "x must have one column per input index, 1, got 2",
+        id="waveguide-x-columns",
+    ),
+    pytest.param(
+        lambda: lti.waveguide(_zeros(5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(3)),
+        "zi must have 4 states, got 3",
+        id="waveguide-zi-states",
+    ),
+    pytest.param(
+        lambda: lti.waveguide(
+            _zeros(5), _ones(6, 1), right_in_idx=torch.tensor([0]), unroll_factor=0
+        ),
+        "unroll_factor must be None or at least 1, got 0",
+        id="waveguide-unroll-factor",
     ),
     # unique_roots(p, tol, rtype): p 1D or 2D
     pytest.param(
