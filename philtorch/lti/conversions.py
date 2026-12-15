@@ -341,6 +341,16 @@ def _sos2ss(sos: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     return A, B[..., 0], C[..., 0, :], D[..., 0, 0]
 
 
+def _times_tridiagonal(v: Tensor, diag: Tensor, sub: Tensor, sup: Tensor) -> Tensor:
+    """Return ``v @ M`` for the tridiagonal ``M`` of these diagonals, whose batch
+    dimensions broadcast with those of ``v`` and which have no rows."""
+    diag, sub, sup = diag[..., None, :], sub[..., None, :], sup[..., None, :]
+    out = v * diag
+    out[..., :-1].addcmul_(v[..., 1:], sub)
+    out[..., 1:].addcmul_(v[..., :-1], sup)
+    return out
+
+
 @_in_accumulation_dtype
 def wg2ss(
     k: Tensor,
@@ -480,15 +490,27 @@ def wg2ss(
         rr, ll = 1 + k, 1 - k
     # State p holds R_{p+1} or L_{p+1}, whichever the class has there. A scatter
     # matrix takes the waves arriving at the junctions of one parity to the
-    # waves after their next section. The parity is the first dimension.
+    # waves after their next section. It is tridiagonal, kept as its diagonals,
+    # of which the first dimension is the parity; A, the product of the two, is
+    # pentadiagonal.
     parity = torch.arange(2, device=k.device).view(2, *[1] * max(k.dim(), gain.dim()))
     mask = torch.arange(S + 1, device=k.device) % 2 == parity
     batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
-    scatter = k.new_zeros(2, *batch, S, S)
-    scatter.diagonal(0, -2, -1).copy_(gain * torch.where(mask[..., 1:], k[..., 1:], -k[..., :-1]))
-    scatter.diagonal(-1, -2, -1).copy_(gain[..., 1:] * (rr * mask)[..., 1:S])
-    scatter.diagonal(1, -2, -1).copy_(gain[..., :-1] * (ll * mask)[..., 1:S])
-    Pe, Po = scatter
+    diag = gain * torch.where(mask[..., 1:], k[..., 1:], -k[..., :-1])
+    sub = gain[..., 1:] * (rr * mask)[..., 1:S]
+    sup = gain[..., :-1] * (ll * mask)[..., 1:S]
+    (de, do), (le, lo), (ue, uo) = diag, sub, sup
+    pad_sub, pad_sup = F.pad(sub, (1, 1)), F.pad(sup, (1, 1))
+    A = k.new_zeros(*batch, S, S)
+    A.diagonal(0, -2, -1).copy_(
+        do * de
+        + pad_sub[1, ..., :-1] * pad_sup[0, ..., :-1]
+        + pad_sup[1, ..., 1:] * pad_sub[0, ..., 1:]
+    )
+    A.diagonal(-1, -2, -1).copy_(do[..., 1:] * le + lo * de[..., :-1])
+    A.diagonal(1, -2, -1).copy_(do[..., :-1] * ue + uo * de[..., 1:])
+    A.diagonal(-2, -2, -1).copy_(lo[..., 1:] * le[..., :-1])
+    A.diagonal(2, -2, -1).copy_(uo[..., :-1] * ue[..., 1:])
 
     # Each input enters the state of its wave, scaled by that section's gain.
     in_state = F.one_hot(torch.cat([right_in, left_in - 1]), S).T.to(k.dtype)
@@ -508,7 +530,9 @@ def wg2ss(
     rows[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
     rows = rows[..., 1 : S + 1]
     odd = (order % 2 == 1)[:, None]
-    return Po @ Pe, Po @ Ee + Eo, torch.where(odd, rows @ Pe, rows), torch.where(odd, rows @ Ee, 0)
+    B = _times_tridiagonal(Ee.mT, do, uo, lo).mT + Eo
+    C = torch.where(odd, _times_tridiagonal(rows, de, le, ue), rows)
+    return A, B, C, torch.where(odd, rows @ Ee, 0)
 
 
 @_in_accumulation_dtype
