@@ -18,6 +18,7 @@ from ..utils import (
     _squeeze_first_result,
     chain_functions,
 )
+from .conversions import _check_lattice_types, _check_sos, _sections_by_row, wg2ss
 from .recur import linear_recurrence
 from .ssm import diag_state_space, state_space, state_space_recursion
 
@@ -483,15 +484,6 @@ def lfilter(
             raise ValueError(f"Unknown backend: {backend}")
 
     return _squeeze_first_result(y, squeeze_first)
-
-
-def _check_lattice_types(**named: Tensor) -> None:
-    """Check that the tensors of a lattice function are floating-point or complex and
-    share a dtype and a device."""
-    for name, t in named.items():
-        if not (t.is_floating_point() or t.is_complex()):
-            raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
-    _check_shared(**named)
 
 
 def _check_lattice_args(
@@ -1008,8 +1000,6 @@ def waveguide(
     .. _Half-Rate Ladder Waveguide Filters:
         https://ccrma.stanford.edu/~jos/pasp/Half_Rate_Ladder_Waveguide_Filters.html
     """
-    from .conversions import wg2ss  # it imports this module
-
     squeeze_first = all(t is None or t.dim() == 1 for t in (k, loss, zi)) and x.dim() == 2
     _check_shared(k=k, x=x, loss=loss, zi=zi)
     if x.dim() not in (2, 3):
@@ -1039,65 +1029,6 @@ def waveguide(
     C, D = (t.expand(x.size(0), *t.shape[-2:]) for t in (C, D))
     out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
     return _squeeze_first_result(out, squeeze_first)
-
-
-def _check_sos(sos: Tensor) -> None:
-    if sos.dim() != 2:
-        raise ValueError(
-            "Sections sos must be 2D: (K, 5) for one cascade, or (S, 5) with a "
-            f"batch_index for one per row, got shape {tuple(sos.shape)}."
-        )
-    if sos.size(-1) != 5:
-        raise ValueError(f"The last dimension of sos must be 5, got {sos.size(-1)}.")
-    if sos.size(-2) == 0:
-        raise ValueError("sos must have at least one section.")
-
-
-def _sections_by_row(
-    sos: Tensor, batch_index: Tensor, batch_size: int | None = None
-) -> tuple[Tensor, Tensor, Tensor]:
-    """Group flat sections by their row, keeping their listed order in each.
-
-    Args:
-        sos: the sections, (S, 5), checked by :func:`_check_sos`.
-        batch_index: the row of each section, (S,).
-        batch_size: the number of rows B; ``None`` takes max(batch_index) + 1.
-
-    Returns:
-        The sections padded with identity sections [1, 0, 0, 0, 0] to
-        (B, K, 5), K being the most sections of a row; each row's number of
-        sections, (B,); and each section's place in the padded rows flattened
-        to (B * K,), (S,).
-
-    Raises:
-        ValueError: if ``batch_index`` is not of shape (S,), not int32 or int64,
-            not on sos's device, or out of range.
-    """
-    S = sos.size(0)
-    if batch_index.shape != (S,):
-        raise ValueError(f"batch_index must be of shape ({S},), got {tuple(batch_index.shape)}.")
-    if batch_index.dtype not in (torch.int32, torch.int64):
-        raise ValueError(f"batch_index must be int32 or int64, got {batch_index.dtype}.")
-    if batch_index.device != sos.device:
-        raise ValueError(
-            f"batch_index must be on sos's device, {sos.device}, got {batch_index.device}."
-        )
-    if (batch_index < 0).any():
-        raise ValueError("batch_index must not be negative.")
-    if batch_size is None:
-        batch_size = int(batch_index.max()) + 1
-    elif (batch_index >= batch_size).any():
-        raise ValueError(f"batch_index must be from 0 to B - 1 = {batch_size - 1}.")
-    batch_index = batch_index.long()
-    counts = torch.bincount(batch_index, minlength=batch_size)
-    K = int(counts.max())
-    order = torch.argsort(batch_index, stable=True)
-    rows = batch_index[order]
-    position = torch.arange(S, device=sos.device) - (counts.cumsum(0) - counts)[rows]
-    place = torch.empty_like(order).index_copy_(0, order, rows * K + position)
-    identity = sos.new_tensor([1.0, 0.0, 0.0, 0.0, 0.0]).expand(batch_size * K, 5)
-    padded = identity.index_copy(0, place, sos).view(batch_size, K, 5)
-    return padded, counts, place
 
 
 def sosfilt(
