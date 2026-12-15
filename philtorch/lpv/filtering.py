@@ -86,34 +86,20 @@ def fir(
     if zi is not None and zi.size(-1) != b.size(-1) - 1:
         raise ValueError(f"zi must have {b.size(-1) - 1} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
-    out = _fir(
-        b.expand(x.size(0), -1, -1), x, None if zi is None else zi.expand(x.size(0), -1), transpose
-    )
-    return _squeeze_first_result(out, squeeze_first)
-
-
-def _fir(
-    b: Tensor, x: Tensor, zi: Tensor | None, transpose: bool
-) -> Tensor | tuple[Tensor, Tensor]:
-    """Run :func:`fir` on b (B, N, M + 1), x (B, N) and zi (B, M) or None."""
     B, T = x.shape
+    b = b.expand(B, -1, -1)
     return_zf = zi is not None
-    if zi is None:
-        zi = x.new_zeros((B, b.size(2) - 1))
+    zi = x.new_zeros((B, b.size(2) - 1)) if zi is None else zi.expand(B, -1)
 
     if T == 0:
         # No input: no outputs, and the state the filter started in.
-        y = x.new_empty((B, 0))
-        return (y, zi) if return_zf else y
-
-    if b.size(2) == 1:
+        y, zf = x.new_empty((B, 0)), zi
+    elif b.size(2) == 1:
         # A one-tap filter is a gain and keeps no state, so its final state
         # is empty, (B, 0), as in lti.fir. It is a tensor rather than None so
         # callers can chain it and compare its size with other states.
-        y = b[..., 0] * x
-        return (y, zi) if return_zf else y
-
-    if transpose:
+        y, zf = b[..., 0] * x, zi
+    elif transpose:
         shifted_b = diag_shift(b, discard_end=not return_zf)
         # vecdot conjugates its first argument, so conjugate b to cancel it.
         y = torch.linalg.vecdot(
@@ -126,16 +112,14 @@ def _fir(
         if return_zf:
             # y holds T + M samples. zi adds to the first M, which reach into
             # the final state when T < M.
-            y = y + F.pad(zi, (0, T))
-            return tuple(torch.split_with_sizes(y, [T, b.size(2) - 1], 1))
-        return y
+            y, zf = torch.split_with_sizes(y + F.pad(zi, (0, T)), [T, b.size(2) - 1], 1)
+    else:
+        unfolded_x = torch.cat([zi.flip(1), x], dim=1).unfold(1, b.size(2), 1)
+        y = torch.linalg.vecdot(unfolded_x.conj(), b.flip(2))
+        if return_zf:
+            zf = unfolded_x[:, -1, 1:].flip(1)
 
-    unfolded_x = torch.cat([zi.flip(1), x], dim=1).unfold(1, b.size(2), 1)
-    y = torch.linalg.vecdot(unfolded_x.conj(), b.flip(2))
-
-    if return_zf:
-        return y, unfolded_x[:, -1, 1:].flip(1)
-    return y
+    return _squeeze_first_result((y, zf) if return_zf else y, squeeze_first)
 
 
 def allpole(
@@ -200,20 +184,11 @@ def allpole(
     if zi is not None and zi.size(-1) != a.size(-1):
         raise ValueError(f"zi must have {a.size(-1)} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
-    out = _allpole(
-        a.expand(x.size(0), -1, -1), x, None if zi is None else zi.expand(x.size(0), -1), transpose
-    )
-    return _squeeze_first_result(out, squeeze_first)
-
-
-def _allpole(
-    a: Tensor, x: Tensor, zi: Tensor | None, transpose: bool
-) -> Tensor | tuple[Tensor, Tensor]:
-    """Run :func:`allpole` on a (B, N, M), x (B, N) and zi (B, M) or None."""
     B, T = x.shape
+    a = a.expand(B, -1, -1)
+    M = a.size(2)
     return_zf = zi is not None
-    if zi is None:
-        zi = x.new_zeros((B, a.size(2)))
+    zi = x.new_zeros((B, M)) if zi is None else zi.expand(B, -1)
 
     if transpose:
         a = diag_shift(a, offset=1, discard_end=not return_zf)
@@ -221,20 +196,19 @@ def _allpole(
             # Run M steps past the signal to read out the final state. zi adds
             # to the first M samples, which reach past the signal when T < M.
             x = torch.cat([x, torch.zeros_like(zi)], dim=1) + F.pad(zi, (0, T))
-        y = lpc(x, a, a.new_zeros(a.size(0), a.size(2)))
+        y = lpc(x, a, a.new_zeros(B, M))
         if return_zf:
-            return torch.split_with_sizes(y, [T, a.size(2)], 1)
-        return y
+            y, zf = torch.split_with_sizes(y, [T, M], 1)
+    else:
+        y = lpc(x, a, zi)
+        if return_zf:
+            # The last M outputs, which reach back into zi when T < M. Only the
+            # last M of y can be part of it, so copy just those.
+            # Explicit starts: -M: would select everything when M = 0.
+            tail = torch.cat([zi.flip(1), y[:, max(T - M, 0) :]], dim=1)
+            zf = tail[:, min(M, T) :].flip(1)
 
-    y = lpc(x, a, zi)
-    if return_zf:
-        # The last M outputs, which reach back into zi when T < M. Only the
-        # last M of y can be part of it, so copy just those.
-        # Explicit starts: -M: would select everything when M = 0.
-        M = a.size(2)
-        tail = torch.cat([zi.flip(1), y[:, max(T - M, 0) :]], dim=1)
-        return y, tail[:, min(M, T) :].flip(1)
-    return y  # type: ignore[return-value]
+    return _squeeze_first_result((y, zf) if return_zf else y, squeeze_first)
 
 
 def lfilter(
@@ -761,7 +735,9 @@ def _ssm_lfilter(
 
     match form:
         case "df2" | "tdf2":
-            filt = _ssm.form2_state_space(state_space, form, A, b, a, zi, True, **kwargs)
+            filt = _ssm.form2_state_space(
+                state_space, form, A, b, a, zi, time_varying=True, **kwargs
+            )
         case "df1":
             zi = x.new_zeros((x.size(0), A.size(-1)))
             filt = chain_functions(

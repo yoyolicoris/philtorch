@@ -246,11 +246,8 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     if not transpose:
         # every state of the steady response to a constant input is the same,
         # one per coefficient of the longer of a and b without its first
-        shape = a.shape
-        if b is not None:
-            M = max(a.size(-1), b.size(-1) - 1)
-            shape = torch.broadcast_shapes(a.shape[:-1], b.shape[:-1]) + (M,)
-        zi = dc.reciprocal().expand(shape)
+        M = a.size(-1) if b is None else max(a.size(-1), b.size(-1) - 1)
+        zi = dc.reciprocal().expand(-1, M)
     else:
         b, a = _ssm.pad_coefficients(b, a)
         gain = b.sum(-1, keepdim=True) / dc
@@ -1553,7 +1550,9 @@ def _ssm_lfilter(
 
     match form:
         case "df2" | "tdf2":
-            filt = _ssm.form2_state_space(state_space, form, A, b, a, zi, False, **kwargs)
+            filt = _ssm.form2_state_space(
+                state_space, form, A, b, a, zi, time_varying=False, **kwargs
+            )
         case "df1":
             zi = x.new_zeros((x.size(0), A.size(-1)))
             filt = chain_functions(

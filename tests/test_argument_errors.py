@@ -86,7 +86,9 @@ _KALMAN_CASES = [
 
 
 _LPV_FILTERING_CASES = [
-    # fir: b (B, T, M + 1) or (T, M + 1), x (B, T) or (T), zi (B, M) or (M).
+    # fir: b (B, T, M + 1) or (T, M + 1), x (B, T) or (T), zi (B, M) or (M). The shapes are
+    # checked by utils._check_batching for every lpv filter, so its dimensions, batch sizes and
+    # steps have one case each, here
     pytest.param(
         lambda: lpv.fir(_ones(4), _ones(1, 4)),
         "b must be 2D or 3D",
@@ -129,18 +131,12 @@ _LPV_FILTERING_CASES = [
         "a, zi and x must share a dtype and a device",
         id="allpole-zi-dtype",
     ),
-    # lfilter: b (T, Mb + 1) or (B, T, Mb + 1), a (T, Ma) or (B, T, Ma).
+    # lfilter: the checks of its backends, after the shapes
     # a pure gain, M_b = M_a = 0, which the ssm backend runs without a state
     pytest.param(
         lambda: lpv.lfilter(_ones(1, 4, 1), _zeros(1, 4, 0), _ones(1, 4), zi=_zeros(1, 2)),
         "zi must have 0 states for a pure gain",
         id="ssm-pure-gain-zi-states",
-    ),
-    # lfilter checks the shapes before it picks a backend
-    pytest.param(
-        lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), zi=_zeros(3, 1)),
-        "Batch size of zi must match batch size of x, got zi: 3, x: 1",
-        id="lfilter-unbatched-x-batched-zi",
     ),
     pytest.param(
         lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), zi=_zeros(2), backend="torchlpc"),
@@ -151,18 +147,6 @@ _LPV_FILTERING_CASES = [
         lambda: lpv.lfilter(_ones(4, 2).float(), _zeros(4, 1), _ones(4)),
         "b, a and x must share a dtype and a device",
         id="lfilter-b-dtype",
-    ),
-    # latcfilt(k, v, x, zi), latcfir(k, x, zi): k and v 2D or 3D, x 1D or 2D, zi 1D or 2D, one
-    # number of steps, a batched k, v or zi of the batch size of x
-    pytest.param(
-        lambda: lpv.latcfir(_ones(3, 5, 2), _ones(5)),
-        "Batch size of k must match batch size of x, got k: 3, x: 1",
-        id="latcfir-unbatched-x-batched-k",
-    ),
-    pytest.param(
-        lambda: lpv.latcfilt(_ones(2, 5, 2), _ones(2, 4, 3), _ones(2, 5)),
-        "k, v and x must have the same number of steps, got k: 5, v: 4, x: 5",
-        id="latcfilt-steps",
     ),
     # waveguide(k, x, right_in_idx, ..., gain, zi): x, gain and zi of k's dtype and device, k 2D
     # or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, a batched k of the batch size of x,
@@ -484,23 +468,15 @@ _LTI_FILTERING_CASES = [
         "a and x must share a dtype and a device",
         id="comb-a-dtype",
     ),
-    # lfiltic(b, a, y, x): each 1D or 2D, batched ones of one batch size
-    pytest.param(
-        lambda: lti.lfiltic(_ones(2), _zeros(1), _zeros(1, 1, 1)),
-        "y must be 1D or 2D",
-        id="lfiltic-y-3d",
-    ),
+    # lfiltic(b, a, y, x): one dtype and device; the shapes are checked by _as_batch, as in
+    # residuez
     pytest.param(
         lambda: lti.lfiltic(_ones(2), _zeros(1), _zeros(1).float()),
         "b, a and y must share a dtype and a device",
         id="lfiltic-y-dtype",
     ),
-    # lfilter_zi(a, b): each 1D or 2D, batched ones of one batch size
-    pytest.param(
-        lambda: lti.lfilter_zi(_zeros(1), _ones(1, 1, 2)),
-        "b must be 1D or 2D",
-        id="lfilter_zi-b-3d",
-    ),
+    # lfilter_zi(a, b): b for transpose=True, one dtype and device, floating-point or complex a;
+    # the shapes are checked by _as_batch
     pytest.param(
         lambda: lti.lfilter_zi(_zeros(1)),
         "b must be provided for transpose=True",
@@ -1055,18 +1031,8 @@ _LTI_FILTERING_CASES = [
         "k, x and zi must share a dtype and a device",
         id="latcfir-zi-dtype",
     ),
-    # latcfilt(k, v, x, zi), latcfir(k, x, zi): 1D or 2D tensors, a batched one of the batch
-    # size of x, v with a coefficient, zi with the lattice's states
-    pytest.param(
-        lambda: lti.latcfir(_ones(1, 2, 3), _ones(5)),
-        "k must be 1D or 2D",
-        id="latcfir-k-3d",
-    ),
-    pytest.param(
-        lambda: lti.latcfir(_ones(3, 2), _ones(2, 5)),
-        "Batch size of k must match batch size of x",
-        id="latcfir-k-batch",
-    ),
+    # latcfilt(k, v, x, zi), latcfir(k, x, zi): v with a coefficient, zi with the lattice's
+    # states; the shapes are checked by utils._check_batching
     pytest.param(
         lambda: lti.latcfilt(_ones(3), _ones(0), _ones(5)),
         "v must have at least one coefficient",

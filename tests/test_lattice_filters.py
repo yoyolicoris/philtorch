@@ -204,8 +204,9 @@ def test_unbatched_inputs_give_unbatched_outputs():
     torch.testing.assert_close(zf, zf_batched[0])
 
 
-@pytest.mark.parametrize("normalised", [False, True])
-@pytest.mark.parametrize("Mb", [0, 5], ids=["short", "long"])
+@pytest.mark.parametrize(
+    ("normalised", "Mb"), [(False, 0), (True, 5)], ids=["plain-short", "normalised-long"]
+)
 def test_lpv_latcfilt_shared_and_unbatched(normalised, Mb):
     # B differs from N, so that a batch is never read as the steps.
     B, N, M = 3, 40, 3

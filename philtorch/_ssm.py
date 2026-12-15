@@ -391,6 +391,7 @@ def form2_state_space(
     b: Tensor,
     a: Tensor,
     zi: Tensor | None,
+    *,
     time_varying: bool,
     **kwargs,
 ) -> Callable[[Tensor], Tensor | tuple[Tensor, Tensor]]:

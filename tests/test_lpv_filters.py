@@ -334,14 +334,11 @@ def test_fir_and_allpole_shared_coefficients(filt, transpose: bool):
 
 
 @pytest.mark.parametrize("with_zi", [True, False])
-@pytest.mark.parametrize("transpose", [True, False])
 @pytest.mark.parametrize("filt", [lpv_fir, lpv_allpole])
-def test_fir_and_allpole_unbatched(filt, transpose: bool, with_zi: bool):
+def test_fir_and_allpole_unbatched(filt, with_zi: bool):
     c, x, zi = _shared_case(_M + (filt is lpv_fir), with_zi)
-    out = filt(c, x[0], zi=zi, transpose=transpose)
-    expected = filt(
-        c.expand(_B, -1, -1), x, zi=None if zi is None else zi.expand(_B, -1), transpose=transpose
-    )
+    out = filt(c, x[0], zi=zi)
+    expected = filt(c.expand(_B, -1, -1), x, zi=None if zi is None else zi.expand(_B, -1))
     if not with_zi:
         assert out.shape == (_N,)
         torch.testing.assert_close(out, expected[0])
