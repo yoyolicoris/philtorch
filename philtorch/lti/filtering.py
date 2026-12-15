@@ -943,25 +943,27 @@ def waveguide(
     junctions as :math:`R_{j+1} = g_{j+1} R'_j` and :math:`L_j = g_j L'_j`:
 
     .. image:: /figures/waveguide.svg
-        :alt: The waveguide: sections 1 to S carry the right-going waves on
-            the upper rail and the left-going waves on the lower rail, each
-            through the gain g_i and half a sample of delay. The inner
-            junctions, such as 1 and S - 1, scatter R_j and L_{j+1} into R'_j
-            and L'_j with the branches 1 + k_j, 1 - k_j, k_j and -k_j;
-            junction 0 reflects L_1 into R'_0 with -k_0, and junction S
-            reflects R_S into L'_S with k_S.
+        :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
+            its reflection coefficient k_j, joined by the sections 1 to S,
+            which carry the right-going waves on the upper path and the
+            left-going waves on the lower path, each through the gain g_i
+            and half a sample of delay.
 
     With the reflection coefficient :math:`k_j` that a right-going wave sees
     there, the junction is that of `Kelly-Lochbaum Scattering Junctions`_
     (Smith, 2010):
 
+    .. image:: /figures/waveguide_junction.svg
+        :alt: An inner junction j: R_j reaches R'_j through the gain 1 + k_j
+            and L'_j through k_j, and L_{j+1} reaches L'_j through 1 - k_j
+            and R'_j through -k_j.
+
     .. math::
         R'_j &= (1 + k_j) R_j - k_j L_{j+1}, \\
         L'_j &= k_j R_j + (1 - k_j) L_{j+1}.
 
-    Nothing arrives from beyond the ends, :math:`R_0 = L_{S+1} = 0`, so
-    junction 0 only reflects :math:`L_1` and junction :math:`S` only
-    :math:`R_S`.
+    Nothing arrives from beyond the ends, :math:`R_0 = L_{S+1} = 0`, so the
+    ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_S = k_S R_S`.
 
     The waves are pressure waves or volume-velocity waves, the volume
     velocity being positive towards larger :math:`j`. No argument selects
@@ -980,13 +982,13 @@ def waveguide(
           - pressure waves
           - volume-velocity waves
         * - :math:`k_j`
-          - :math:`(\mathcal{A}_j - \mathcal{A}_{j+1}) /
-            (\mathcal{A}_j + \mathcal{A}_{j+1})`
-          - :math:`(\mathcal{A}_{j+1} - \mathcal{A}_j) /
-            (\mathcal{A}_j + \mathcal{A}_{j+1})`
+          - :math:`\frac{\mathcal{A}_j - \mathcal{A}_{j+1}}
+            {\mathcal{A}_j + \mathcal{A}_{j+1}}`
+          - :math:`\frac{\mathcal{A}_{j+1} - \mathcal{A}_j}
+            {\mathcal{A}_j + \mathcal{A}_{j+1}}`
         * - :math:`Z_{j+1} / Z_j`
-          - :math:`(1 + k_j) / (1 - k_j)`
-          - :math:`(1 - k_j) / (1 + k_j)`
+          - :math:`\frac{1 + k_j}{1 - k_j}`
+          - :math:`\frac{1 - k_j}{1 + k_j}`
         * - closed ends
           - :math:`k_0 = -1`, :math:`k_S = 1`
           - :math:`k_0 = 1`, :math:`k_S = -1`
@@ -1001,9 +1003,9 @@ def waveguide(
     Scattering Junctions`_ (Smith, 2010), with
     :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for :math:`|k_j| > 1`:
 
-    .. image:: /figures/waveguide_normalised.svg
-        :alt: The normalised waveguide: as the waveguide, with the gain c_j
-            in place of 1 + k_j and 1 - k_j at the inner junctions.
+    .. image:: /figures/waveguide_junction_normalised.svg
+        :alt: A normalised inner junction j: as the junction above, with the
+            gain c_j in place of 1 + k_j and 1 - k_j.
 
     .. math::
         R'_j &= c_j R_j - k_j L_{j+1}, \\
@@ -1061,20 +1063,20 @@ def waveguide(
           - into :math:`R'_j`
           - into :math:`L'_j`
         * - :math:`s`
-          - :math:`(1 + k_j) s / 2`
-          - :math:`-(1 - k_j) s / 2`
+          - :math:`\frac{1 + k_j}{2} s`
+          - :math:`-\frac{1 - k_j}{2} s`
         * - :math:`w`, pressure waves
-          - :math:`(1 + k_j) Z_j w / 2`
-          - :math:`(1 + k_j) Z_j w / 2`
+          - :math:`\frac{1 + k_j}{2} Z_j w`
+          - :math:`\frac{1 + k_j}{2} Z_j w`
         * - :math:`w`, volume-velocity waves
-          - :math:`(1 + k_j) w / (2 Z_j)`
-          - :math:`(1 + k_j) w / (2 Z_j)`
+          - :math:`\frac{1 + k_j}{2 Z_j} w`
+          - :math:`\frac{1 + k_j}{2 Z_j} w`
         * - :math:`\tilde{s}`, normalised
-          - :math:`c_j \tilde{s} / 2`
-          - :math:`-(1 - k_j) \tilde{s} / 2`
+          - :math:`\frac{c_j}{2} \tilde{s}`
+          - :math:`-\frac{1 - k_j}{2} \tilde{s}`
         * - :math:`\tilde{w}`, normalised
-          - :math:`c_j \tilde{w} / 2`
-          - :math:`(1 + k_j) \tilde{w} / 2`
+          - :math:`\frac{c_j}{2} \tilde{w}`
+          - :math:`\frac{1 + k_j}{2} \tilde{w}`
 
     The outputs, in the order :attr:`out_idx`, :attr:`right_out_idx`,
     :attr:`left_out_idx`, have a column per index, repeated if the index

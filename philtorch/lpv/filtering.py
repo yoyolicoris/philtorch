@@ -536,13 +536,16 @@ def waveguide(
     :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`:
 
     .. image:: /figures/waveguide_lpv.svg
-        :alt: The waveguide: sections 1 to S carry the right-going waves on
-            the upper rail and the left-going waves on the lower rail, each
-            through the gain g_i[n] and half a sample of delay. The inner
-            junctions, such as 1 and S - 1, scatter R_j and L_{j+1} into R'_j
-            and L'_j with the branches 1 + k_j[n], 1 - k_j[n], k_j[n] and
-            -k_j[n]; junction 0 reflects L_1 into R'_0 with -k_0[n], and
-            junction S reflects R_S into L'_S with k_S[n].
+        :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
+            its reflection coefficient k_j[n], joined by the sections 1 to S,
+            which carry the right-going waves on the upper path and the
+            left-going waves on the lower path, each through the gain g_i[n]
+            and half a sample of delay.
+
+    .. image:: /figures/waveguide_junction_lpv.svg
+        :alt: An inner junction j: R_j reaches R'_j through the gain
+            1 + k_j[n] and L'_j through k_j[n], and L_{j+1} reaches L'_j
+            through 1 - k_j[n] and R'_j through -k_j[n].
 
     Junction :math:`j` scatters with :math:`k_j[n]` when it scatters in step
     :math:`n`, at step :math:`n` if it is even and half a sample later if it
@@ -551,10 +554,9 @@ def waveguide(
     ``normalised=True``, the junctions are rotations, with
     :math:`c_j[n] = \sqrt{1 - k_j[n]^2}`:
 
-    .. image:: /figures/waveguide_normalised_lpv.svg
-        :alt: The normalised waveguide: as the waveguide, with the gain
-            c_j[n] in place of 1 + k_j[n] and 1 - k_j[n] at the inner
-            junctions.
+    .. image:: /figures/waveguide_junction_normalised_lpv.svg
+        :alt: A normalised inner junction j: as the junction above, with the
+            gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
     Then, if :math:`|k_j[n]| \le 1` and :math:`|g_i[n]| \le 1` at every step
     and there is no input (:math:`P = 0` or :attr:`x` is zero), the energy of
