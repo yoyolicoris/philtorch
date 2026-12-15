@@ -533,74 +533,74 @@ def waveguide(
 
     This is :func:`philtorch.lti.waveguide` with the reflection coefficients
     :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`,
-    which that docstring explains with the waves, the indices, the outputs and
-    the state. Junction :math:`j` scatters with :math:`k_j[n]`, and the waves
-    that leave it are scaled by the gain :math:`g_i[n]` of the section they
-    enter, at the instant it scatters in step :math:`n`; no coefficients are
-    interpolated between the steps. With ``normalised=True``,
-    :math:`|k_j[n]| \le 1`, :math:`|g_i[n]| \le 1` and no input, the energy of
-    the state, the sum of its squares, does not grow while the coefficients
-    vary; with Kelly-Lochbaum junctions it can.
+    which that docstring explains. Junction :math:`j` scatters with
+    :math:`k_j[n]`, and the waves that leave it are scaled by the gain
+    :math:`g_i[n]` of the section they enter, at the instant that junction
+    scatters in step :math:`n`; no coefficients are interpolated between the
+    steps.
+
+    With ``normalised=True``, if :math:`|k_j[n]| \le 1` and
+    :math:`|g_i[n]| \le 1` at every step and there is no input (:math:`P = 0`
+    or :attr:`x` is zero), the energy of the state, the sum of squares of its
+    entries, never increases from one step to the next, however the
+    coefficients vary; with Kelly-Lochbaum junctions it can.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
-            :math:`(\text{batch}, N, S + 1)`, with :math:`S \ge 1` and
-            :math:`k_j[n]` at ``k[:, n, j]``, or :math:`(N, S + 1)` to share
-            them across the signals.
-        x (Tensor): input signals, of shape :math:`(\text{batch}, N, P)` or
-            :math:`(N, P)`, with a column per input index, as in
-            :func:`philtorch.lti.waveguide`. A batched :attr:`k`,
-            :attr:`gain` or :attr:`zi` has the batch size of :attr:`x`; an
-            unbatched one is shared by every signal.
+            :math:`(\text{batch}, N, S + 1)`, with :math:`\text{batch}` the
+            number of signals and :math:`S \ge 1`, or :math:`(N, S + 1)` to
+            share them across the signals. Step :math:`n` is along the
+            second-to-last dimension and junction :math:`j` along the last.
+        x (Tensor): input signals of :math:`N` steps, of shape
+            :math:`(\text{batch}, N, P)` or :math:`(N, P)`, with a column per
+            input index and :math:`P = 0` with none, as in
+            :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
+            batch of one, so a batched :attr:`k`, :attr:`gain` or :attr:`zi`
+            must then have batch size 1.
         right_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``, none.
+            Default: ``None``, no input.
         left_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``, none.
+            Default: ``None``, no input.
         out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``: every junction when :attr:`right_out_idx` and
             :attr:`left_out_idx` are also ``None``, and none otherwise.
         right_out_idx (Tensor, optional): see
-            :func:`philtorch.lti.waveguide`. Default: ``None``, none.
+            :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
         left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``, none.
+            Default: ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
             shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share
-            them, with section :math:`i` at ``gain[..., n, i - 1]``.
-            Default: ``None``, all 1.
+            them, with step :math:`n` along the second-to-last dimension and
+            :math:`g_1, \dots, g_S` along the last. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
-        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, laid
-            out as in :func:`philtorch.lti.waveguide`, of shape
-            :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``, all
-            zero.
-        unroll_factor (int, optional): see :func:`philtorch.lpv.state_space`,
-            and the limit on :math:`S` in :func:`philtorch.lti.waveguide`.
+        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, as in
+            :func:`philtorch.lti.waveguide`, of shape
+            :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``, all 0.
+        unroll_factor (int, optional): see :func:`philtorch.lpv.state_space`.
             Default: ``None``.
 
     Returns:
-        Tensor or tuple of Tensor: the outputs :math:`\mathbf{y}`, of shape
-        :math:`(\text{batch}, N, Q)`, with :math:`Q` the total number of output
-        indices, or :math:`S + 1` by default, or with :attr:`zi` the tuple of
-        :math:`\mathbf{y}` and the final state :math:`\mathbf{h}[N]`, of shape
-        :math:`(\text{batch}, S)`. Both are of shape :math:`(N, Q)` and
-        :math:`(S)` when :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are
-        all unbatched; a shared :attr:`zi` with batched signals still gives one
-        final state per signal.
+        Tensor or tuple of Tensor: as in :func:`philtorch.lti.waveguide`, the
+        outputs :math:`\mathbf{y}`, or with :attr:`zi` the tuple of
+        :math:`\mathbf{y}` and :math:`\mathbf{h}[N]`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
-            real, doesn't share a dtype and a device with the others, or has
-            the wrong number of dimensions; a batched :attr:`k`, :attr:`gain`
-            or :attr:`zi` has a batch size other than that of :attr:`x`; the
-            numbers of steps of :attr:`k`, :attr:`x` and :attr:`gain` differ;
-            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
-            tensor on the device of :attr:`k` or is out of range; the number of
-            columns of :attr:`x` differs from the number of input indices;
-            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
-            step or signal; or ``unroll_factor`` is below 1.
+            float16, bfloat16, float32 or float64, doesn't share a dtype and a
+            device with the others, or has the wrong number of dimensions; a
+            batched :attr:`k`, :attr:`gain` or :attr:`zi` has a batch size
+            other than that of :attr:`x`; the numbers of steps of :attr:`k`,
+            :attr:`x` and :attr:`gain` differ; :attr:`k` has fewer than 2
+            junctions; an index is not a 1-D integer tensor on the device of
+            :attr:`k` or is out of range; the number of columns of :attr:`x`
+            differs from the number of input indices; :attr:`gain` or
+            :attr:`zi` has other than :math:`S` entries per signal, or
+            :attr:`gain` per step; or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
-            larger than 128 on CUDA and MPS.
+            larger than 128 on CUDA and MPS; an integer ``unroll_factor`` runs
+            PyTorch ops on any device instead.
 
     Example::
 
@@ -609,10 +609,10 @@ def waveguide(
         >>> # reflections are the negatives of the pressure ones from the
         >>> # section areas, the last area shrinking over 8 samples. The ends
         >>> # k_0 = 0.75 and k_4 = 0.85 are a nearly closed glottis and a nearly
-        >>> # open lip end: in volume-velocity waves, k_0 = 1 is a closed
-        >>> # glottis and k_4 = 1 an open lip end. A glottal impulse enters the
-        >>> # right-going wave at junction 0, and the output is the wave R_4
-        >>> # arriving at the lips, whose transmitted flow is (1 + k_4) R_4.
+        >>> # open lip end: k_0 = 1 is a closed glottis and k_4 = 1 an open lip
+        >>> # end. A glottal impulse enters the right-going wave at junction 0,
+        >>> # and the output is the volume velocity at the lips, the wave sum
+        >>> # at junction 4.
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
@@ -622,11 +622,11 @@ def waveguide(
         >>> x[:, 0] = 1.0
         >>> y = waveguide(
         ...     k[None], x, right_in_idx=torch.tensor([0]),
-        ...     right_out_idx=torch.tensor([4]),
+        ...     out_idx=torch.tensor([4]),
         ... )
         >>> y.flatten()
-        tensor([ 0.0000,  0.0000,  1.1064,  0.3250, -0.6468, -0.1998, -0.1286,
-                -0.3099])
+        tensor([ 0.0000,  0.0000,  2.0468,  0.6013, -1.1965, -0.3697, -0.2379,
+                -0.5734])
     """
     A, B, C, D, x, unbatched = _waveguide_model(
         True,

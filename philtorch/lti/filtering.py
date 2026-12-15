@@ -932,16 +932,15 @@ def waveguide(
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with a digital waveguide.
 
-    The waveguide is a chain of :math:`S` cylindrical sections, each half a
-    sample long, joined at the junctions :math:`j = 0, \dots, S` of Kelly and
-    Lochbaum's vocal tract model. Section :math:`i` lies between junctions
-    :math:`i - 1` and :math:`i`; junctions 0 and :math:`S` are the left and
-    right ends. No wave enters from beyond the ends: inputs are added
-    separately, the ends included. In section :math:`i`, :math:`R_i[n]` travels
-    right and :math:`L_i[n]` left, so that :math:`R_j` arrives at junction
-    :math:`j` from the left and :math:`L_{j+1}` from the right, with
-    :math:`R_0 = L_{S+1} = 0`. The junction scatters them into the waves
-    :math:`R'_j` and :math:`L'_j` that leave it. With the reflection
+    The waveguide is a chain of :math:`S` cylindrical sections, each taking
+    half a sample to cross, joined at the junctions :math:`j = 0, \dots, S` of
+    Kelly and Lochbaum's vocal tract model. Section :math:`i` lies between
+    junctions :math:`i - 1` and :math:`i`, so junctions 0 and :math:`S` are the
+    left and right ends. In section :math:`i`, :math:`R_i` travels right and
+    :math:`L_i` left: :math:`R_j` arrives at junction :math:`j` from the left
+    and :math:`L_{j+1}` from the right. Nothing arrives from beyond the ends,
+    :math:`R_0 = L_{S+1} = 0`. The junction scatters the arriving waves into
+    the waves :math:`R'_j` and :math:`L'_j` that leave it. With the reflection
     coefficient :math:`k_j` that a right-going wave sees there, the junction of
     `Kelly-Lochbaum Scattering Junctions`_ (Smith, 2010) is
 
@@ -949,116 +948,128 @@ def waveguide(
         R'_j &= (1 + k_j) R_j - k_j L_{j+1}, \\
         L'_j &= k_j R_j + (1 - k_j) L_{j+1}.
 
-    Each wave then crosses its section, which takes half a sample, scaled by
-    the section's gain :math:`g_i`: :math:`R_{j+1} = g_{j+1} R'_j` and
-    :math:`L_j = g_j L'_j`.
+    Each wave then crosses its section, scaled by the section's gain
+    :math:`g_i`: :math:`R_{j+1} = g_{j+1} R'_j` and :math:`L_j = g_j L'_j`.
 
     The waves are those of pressure or of volume velocity, whichever the
-    coefficients :math:`k_j` describe. For pressure waves,
+    coefficients :math:`k_j` describe; volume velocity is positive towards
+    larger :math:`j`. Section :math:`i`, with the tubes beyond the ends as
+    sections 0 and :math:`S + 1`, has the cross-sectional area
+    :math:`\mathcal{A}_i` and the impedance :math:`Z_i \propto 1 /
+    \mathcal{A}_i`, for air the density times the speed of sound over
+    :math:`\mathcal{A}_i`; only the weight of the second source below needs
+    its absolute value. For pressure waves,
     :math:`k_j = (\mathcal{A}_j - \mathcal{A}_{j+1}) /
-    (\mathcal{A}_j + \mathcal{A}_{j+1})`, with :math:`\mathcal{A}_j` and
-    :math:`\mathcal{A}_{j+1}` the cross-sectional areas left and right of the
-    junction, so a closed right end is :math:`k_S = 1`, an open one
-    :math:`k_S = -1` and a matched one :math:`k_S = 0`. A left-going wave sees
-    :math:`-k_0` at the left end, so a closed left end is :math:`k_0 = -1`. For
-    volume-velocity waves, :math:`k_j` is the negative of that. A tube
-    :math:`m` half samples long is :math:`m` sections joined by :math:`k = 0`.
+    (\mathcal{A}_j + \mathcal{A}_{j+1})`, so that :math:`|k_j| \le 1` and
+    :math:`Z_{j+1} / Z_j = (1 + k_j) / (1 - k_j)`. For volume-velocity waves,
+    :math:`k_j` is the negative of this formula, so that
+    :math:`Z_{j+1} / Z_j = (1 - k_j) / (1 + k_j)`. In pressure waves, a closed
+    right end is :math:`k_S = 1` and an open one :math:`k_S = -1`; a left-going
+    wave sees :math:`-k_0`, so a closed left end is :math:`k_0 = -1` and an
+    open one :math:`k_0 = 1`. In volume-velocity waves they swap: a closed
+    right end is :math:`k_S = -1` and a closed left end :math:`k_0 = 1`.
 
-    With ``normalised=True``, the waves are the pressure waves scaled by the
-    inverse square root of their section's impedance, so that the junction is a
-    rotation, with :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for
-    :math:`|k_j| > 1`:
+    With ``normalised=True``, pressures are divided by :math:`\sqrt{Z_i}` and
+    volume velocities multiplied by :math:`\sqrt{Z_i}`, where :math:`i` is the
+    section of a wave, or :math:`j` for the wave sum at junction :math:`j`,
+    one of the outputs below, and for a source there. The waves, inputs and
+    outputs are in these units, and the junction is a rotation, with
+    :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for :math:`|k_j| > 1`:
 
     .. math::
         R'_j &= c_j R_j - k_j L_{j+1}, \\
         L'_j &= k_j R_j + c_j L_{j+1}.
 
-    Inputs and the arriving waves that are output are in these waves too;
-    multiplying a wave by the square root of its section's impedance gives
-    physical units. At :math:`|k_j| = 1`, a closed or open junction, the
-    derivative of :math:`c_j` is infinite, so the gradient of :math:`k_j` is
-    infinite, or NaN where an output that :math:`c_j` reaches is computed but
-    unused. Give such a fixed :math:`k_j` as a constant, for example by
-    concatenating constant ends with the junctions that are trained.
+    With ``normalised=True`` and :math:`|k_j| = 1`, the derivative of
+    :math:`c_j` is infinite, so the gradient of :math:`k_j` is infinite where
+    an output that reads a wave through :math:`c_j` enters the loss, and NaN,
+    zero times infinity, where it is computed but not used. Pass such a fixed
+    :math:`k_j` as a constant, for example by concatenating constant ends with
+    the junctions that are trained.
 
-    Each junction scatters once per sample: the even junctions at the sample
-    :math:`n`, the odd ones half a sample later. The input and the output of
-    junction :math:`j` are those of the instant it scatters at step :math:`n`,
-    so those of odd junctions come half a sample after those of even ones. The
-    filter is the state-space model
+    Each junction scatters once per sample: the even junctions at step
+    :math:`n`, the odd ones half a sample later, and its input and output are
+    those of that instant. The filter is the state-space model
 
     .. math::
         \mathbf{h}[n + 1] &= A \mathbf{h}[n] + B \mathbf{x}[n], \\
         \mathbf{y}[n] &= C \mathbf{h}[n] + D \mathbf{x}[n]
 
     of :func:`philtorch.lti.state_space`, with the matrices of :func:`wg2ss`.
-    Its state :math:`\mathbf{h}[n]` holds :math:`S` waves, half of the chain's
-    waves, which are all that inputs at the instants the junctions scatter can
-    reach: the waves arriving at the even junctions at step :math:`n`,
-    :math:`R_q` for even :math:`q` and :math:`L_q` for odd :math:`q`, as entry
-    :math:`q - 1`, for :math:`q = 1, \dots, S`. The construction follows
+    Its state :math:`\mathbf{h}[n]` has :math:`S` entries, the waves arriving
+    at the even junctions at step :math:`n`: entry :math:`q - 1`, counting from
+    0, is :math:`R_q` for even :math:`q` and :math:`L_q` for odd :math:`q`,
+    with :math:`q = 1, \dots, S`. The construction follows
     `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010).
 
     An input is added to the wave that leaves its junction, before it crosses
-    the section, and a junction listed twice takes the sum of its inputs. With
-    Kelly-Lochbaum junctions, a source :math:`s` that jumps the variable the
-    waves sum to across junction :math:`j`, the pressure in pressure waves and
-    the volume velocity in volume-velocity waves, adds :math:`(1 + k_j) s / 2`
-    to :math:`R'_j` and :math:`-(1 - k_j) s / 2` to :math:`L'_j`. A source that
-    jumps the other variable adds the same signal to both. In pressure waves
+    the section, and a junction listed twice takes the sum of its inputs. A
+    source at an inner junction :math:`j` jumps a variable across the junction,
+    by the value on its right minus that on its left. A jump :math:`s` in the
+    variable the waves sum to, the pressure in pressure waves and the volume
+    velocity in volume-velocity waves, adds :math:`(1 + k_j) s / 2` to
+    :math:`R'_j` and :math:`-(1 - k_j) s / 2` to :math:`L'_j`. A jump
+    :math:`w` in the other variable adds the same signal to both:
+    :math:`(1 + k_j) Z_j w / 2` in pressure waves and
+    :math:`(1 + k_j) w / (2 Z_j)` in volume-velocity waves. In pressure waves
     the first is a series pressure source and the second a parallel flow
     source; in volume-velocity waves they swap. To apply either, list
     :math:`j` in both :attr:`right_in_idx` and :attr:`left_in_idx` and feed two
-    columns scaled as above. With normalised junctions the waves are scaled per
-    section, so the factors differ. To place a source by weights over
-    junctions, list each candidate junction in :attr:`right_in_idx` (or
-    :attr:`left_in_idx`) and feed it the signal times its weight.
+    columns scaled as above. With normalised junctions, the jumps
+    :math:`\tilde{s}` and :math:`\tilde{w}` are in the units above, and the
+    first source adds :math:`c_j \tilde{s} / 2` to :math:`R'_j` and
+    :math:`-(1 - k_j) \tilde{s} / 2` to :math:`L'_j`, the second
+    :math:`c_j \tilde{w} / 2` to :math:`R'_j` and
+    :math:`(1 + k_j) \tilde{w} / 2` to :math:`L'_j`. At an end only the wave
+    into the chain exists, :math:`R'_0` or :math:`L'_S`, so a source there is
+    the input of that wave alone.
 
     The outputs, in the order :attr:`out_idx`, :attr:`right_out_idx`,
     :attr:`left_out_idx`, are below; an output index may repeat, which repeats
     its column:
 
-    - the wave sum at junction :math:`j`, the pressure or volume velocity
-      there: :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`. It is formed from the
-      waves arriving at :math:`j`, before the junction's own inputs are added.
-      With normalised junctions it is :math:`(1 + k_j) R_j + c_j L_{j+1}`, the
-      sum of the waves on the junction's left side in the scaling of section
-      :math:`j`, that of the outside at :math:`j = 0`, not the physical
-      pressure;
+    - the wave sum at junction :math:`j`,
+      :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`: the variable the waves sum
+      to, as the waves arriving at :math:`j` give it, before the junction's
+      own inputs are added.
+      With normalised junctions it is :math:`(1 + k_j) R_j + c_j L_{j+1}`,
+      which is 0 at junction 0 for a closed or open left end, where :math:`Z_0`
+      is 0 or infinite;
     - the arriving wave :math:`R_j` or :math:`L_{j+1}` at junction :math:`j`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
-            :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
-            across the signals, with :math:`S \ge 1`.
-        x (Tensor): input signals, of shape :math:`(\text{batch}, N, P)` or
-            :math:`(N, P)`. The first ``len(right_in_idx)`` columns feed
-            :attr:`right_in_idx`, in order, and the rest feed
-            :attr:`left_in_idx`, so :math:`P` is the total number of input
-            indices; with none, :math:`P = 0` and the filter runs from
-            :attr:`zi` alone. A batched :attr:`k`, :attr:`gain` or :attr:`zi`
-            has the batch size of :attr:`x`; an unbatched one is shared by
-            every signal.
+            :math:`(\text{batch}, S + 1)`, with :math:`\text{batch}` the number
+            of signals, or :math:`(S + 1)` to share them across the signals,
+            with :math:`S \ge 1`.
+        x (Tensor): input signals of :math:`N` steps, of shape
+            :math:`(\text{batch}, N, P)` or :math:`(N, P)`. The first
+            ``len(right_in_idx)`` columns feed :attr:`right_in_idx`, in order,
+            and the rest feed :attr:`left_in_idx`, so :math:`P` is the total
+            number of input indices; with none, :math:`P = 0`, :attr:`x` of
+            shape :math:`(\text{batch}, N, 0)` or :math:`(N, 0)` sets
+            :math:`N`, and the filter runs from :attr:`zi` alone. An unbatched
+            :attr:`x` counts as a batch of one, so a batched :attr:`k`,
+            :attr:`gain` or :attr:`zi` must then have batch size 1.
         right_in_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`S - 1` whose :math:`R'_j` receive inputs, a 1-D integer
-            tensor on the device of :attr:`k`. Default: ``None``, none.
+            :math:`S - 1` whose :math:`R'_j` receive inputs, a possibly empty
+            1-D integer tensor on the device of :attr:`k`, as are the other
+            indices. Default: ``None``, no input.
         left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
-            whose :math:`L'_j` receive inputs, a 1-D integer tensor on the
-            device of :attr:`k`. Default: ``None``, none.
+            whose :math:`L'_j` receive inputs. Default: ``None``, no input.
         out_idx (Tensor, optional): the junctions :math:`0` to :math:`S` whose
-            wave sum is output, a 1-D integer tensor on the device of
-            :attr:`k`. Default: ``None``: every junction when
+            wave sum is output. Default: ``None``: every junction when
             :attr:`right_out_idx` and :attr:`left_out_idx` are also ``None``,
             and none otherwise.
         right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
-            whose arriving :math:`R_j` is output, a 1-D integer tensor on the
-            device of :attr:`k`. Default: ``None``, none.
+            whose arriving :math:`R_j` is output. Default: ``None``, no
+            output.
         left_out_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`S - 1` whose arriving :math:`L_{j+1}` is output, a 1-D
-            integer tensor on the device of :attr:`k`. Default: ``None``, none.
+            :math:`S - 1` whose arriving :math:`L_{j+1}` is output. Default:
+            ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i` of the sections, of
             shape :math:`(\text{batch}, S)`, or :math:`(S)` to share them, with
-            section :math:`i` at ``gain[..., i - 1]``. Default: ``None``,
+            :math:`g_1, \dots, g_S` along the last dimension. Default: ``None``,
             all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
@@ -1066,43 +1077,42 @@ def waveguide(
             shape :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
             all zero.
         unroll_factor (int, optional): see :func:`philtorch.lti.state_space`.
-            With the default, :math:`S` is at most 128 on CUDA and MPS and has
-            no limit on CPU; an integer has no limit on any device.
             Default: ``None``.
 
     Returns:
-        Tensor or tuple of Tensor: the outputs :math:`\mathbf{y}`, of shape
-        :math:`(\text{batch}, N, Q)`, with :math:`Q` the total number of output
-        indices, or :math:`S + 1` by default, or with :attr:`zi` the tuple of
-        :math:`\mathbf{y}` and the final state :math:`\mathbf{h}[N]`, of shape
-        :math:`(\text{batch}, S)`; ``zi=torch.zeros(...)`` gives the final
-        state from rest. Both are of shape :math:`(N, Q)` and :math:`(S)` when
-        :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a
-        shared :attr:`zi` with batched signals still gives one final state per
-        signal.
+        Tensor or tuple of Tensor: without :attr:`zi`, the outputs
+        :math:`\mathbf{y}`, of shape :math:`(\text{batch}, N, Q)`, with
+        :math:`Q` the total number of output indices, or :math:`S + 1` by
+        default. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
+        state :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, S)`. Both
+        have the dtype of :attr:`x`, and the shapes :math:`(N, Q)` and
+        :math:`(S)` when the given :attr:`k`, :attr:`x`, :attr:`gain` and
+        :attr:`zi` are all unbatched; a shared :attr:`zi` with batched signals
+        still gives one final state per signal.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
-            real, doesn't share a dtype and a device with the others, or has
-            the wrong number of dimensions; a batched :attr:`k`, :attr:`gain`
-            or :attr:`zi` has a batch size other than that of :attr:`x`;
-            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
-            tensor on the device of :attr:`k` or is out of range; the number of
-            columns of :attr:`x` differs from the number of input indices;
-            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
-            signal; or ``unroll_factor`` is below 1.
+            float16, bfloat16, float32 or float64, doesn't share a dtype and a
+            device with the others, or has the wrong number of dimensions; a
+            batched :attr:`k`, :attr:`gain` or :attr:`zi` has a batch size
+            other than that of :attr:`x`; :attr:`k` has fewer than 2
+            junctions; an index is not a 1-D integer tensor on the device of
+            :attr:`k` or is out of range; the number of columns of :attr:`x`
+            differs from the number of input indices; :attr:`gain` or
+            :attr:`zi` has other than :math:`S` entries per signal; or
+            ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
-            larger than 128 on CUDA and MPS.
+            larger than 128 on CUDA and MPS; an integer ``unroll_factor`` runs
+            PyTorch ops on any device instead.
 
     Example::
 
         >>> from philtorch.lti import waveguide
         >>> # A pressure tube of 2 sections with a matched left end, k_0 = 0,
-        >>> # and a closed right end, k_2 = 1. An impulse enters the
-        >>> # right-going wave at junction 0, and the pressure at junction 2 is
-        >>> # output: 1 sample later, twice the arriving wave, as the pressure
-        >>> # at a closed end is.
+        >>> # and a closed right end, k_2 = 1. An impulse enters the right-going
+        >>> # wave at junction 0, and the pressure at junction 2 is output: 1
+        >>> # sample later, twice the arriving wave, as at a closed end.
         >>> k = torch.tensor([0.0, 0.0, 1.0])
         >>> x = torch.tensor([[1.0], [0.0], [0.0], [0.0]])
         >>> waveguide(

@@ -354,24 +354,27 @@ def wg2ss(
 ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     r"""Convert a waveguide to a state-space model.
 
-    The matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` are those of the
-    recursion of :func:`~philtorch.lti.waveguide`, whose docstring defines the
-    state and the arguments.
+    The matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` step the
+    :math:`S` state waves of :func:`~philtorch.lti.waveguide`, which defines
+    the waves, the state and the arguments:
+    :math:`\mathbf{h}[n + 1] = A \mathbf{h}[n] + B \mathbf{x}[n]` and
+    :math:`\mathbf{y}[n] = C \mathbf{h}[n] + D \mathbf{x}[n]`.
 
-    For time-varying coefficients, reshape :attr:`k` of shape
-    :math:`(\text{batch}, N, S + 1)` to :math:`(\text{batch} \cdot N, S + 1)`,
-    and likewise :attr:`gain`, and reshape the matrices to
-    :math:`(\text{batch}, N, \dots)`. Matrix :math:`n` then maps
-    :math:`\mathbf{h}[n]` to :math:`\mathbf{h}[n + 1]` with the coefficients of
-    step :math:`n`, as :func:`philtorch.lpv.state_space` takes them.
-    Coefficients of shape :math:`(N, S + 1)` that every batch element shares
-    need no reshape: they give matrices of shape :math:`(N, \dots)`, which
-    :func:`philtorch.lpv.state_space` shares in the same way.
+    For time-varying coefficients of :math:`N` steps, treat the steps as a
+    batch. Reshape :attr:`k` of shape :math:`(\text{batch}, N, S + 1)`, with
+    :math:`\text{batch}` the number of signals, to
+    :math:`(\text{batch} \cdot N, S + 1)`, and likewise :attr:`gain`, first
+    expanding a shared one, :math:`(N, S + 1)` or :math:`(N, S)`, to the batch
+    when the other is batched. Reshape each returned matrix from
+    :math:`(\text{batch} \cdot N, \dots)` to :math:`(\text{batch}, N, \dots)`:
+    entry :math:`n` along :math:`N` is the matrix of step :math:`n`, the layout
+    of :func:`philtorch.lpv.state_space`. If both are shared by every signal,
+    skip the reshapes: matrices of shape :math:`(N, \dots)` are shared likewise.
 
     Args:
         k (Tensor): reflection coefficients, of shape
             :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
-            across the batch, with :math:`S \ge 1`.
+            across the signals, with :math:`S \ge 1`.
         right_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no input.
         left_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
@@ -384,9 +387,10 @@ def wg2ss(
         left_out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no output.
         gain (Tensor, optional): section gains, of shape
-            :math:`(\text{batch}, S)`, or :math:`(S)` to share them. A shared
-            :attr:`gain` may go with a batched :attr:`k` and the reverse.
-            Default: ``None``, all 1.
+            :math:`(\text{batch}, S)`, or :math:`(S)` to share them, with
+            :math:`g_1, \dots, g_S` along the last dimension. If only one of
+            :attr:`k` and :attr:`gain` is batched, the other is shared across
+            the signals. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
 
@@ -404,12 +408,13 @@ def wg2ss(
         default, and the rows of :math:`C` go in that order.
 
     Raises:
-        ValueError: if :attr:`k` is not real, or :attr:`k` or :attr:`gain` is
-            not 1-D or 2-D, :attr:`k` has fewer than 2 junctions,
-            :attr:`gain` doesn't share a dtype and a device with :attr:`k`,
-            has other than :math:`S` sections, or a batch size different from
-            that of a batched :attr:`k`, or an index is not a 1-D integer
-            tensor on :attr:`k`'s device or is out of range.
+        ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,
+            is not 1-D or 2-D, or has fewer than 2 junctions; if :attr:`gain`
+            doesn't share a dtype and a device with :attr:`k`, is not 1-D or
+            2-D, or has other than :math:`S` entries per signal; if
+            :attr:`k` and :attr:`gain` are both batched, with different batch
+            sizes; or if an index is not a 1-D integer tensor on :attr:`k`'s
+            device, or is out of range.
 
     Example::
 
