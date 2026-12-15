@@ -76,6 +76,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 PyTorch's conventions fix a docstring's form. Its content follows these rules.
 
 - **What, not how.** Say what the function computes and returns: the formula, shapes, dtypes, errors, and the caveats that change the output or its accuracy. Leave out how it is computed when that changes nothing the user sees: kernels, scans, trees of products, solves, chunking. A definition of what is returned, such as the equation the result solves, is a what: keep it when only the computation changes.
+- **Enough to use it.** Give what a caller needs to call the function and read its result, at the depth of its SciPy, NumPy or PyTorch counterpart, and cite the paper or book for the theory behind its terms. Name with a symbol only what the function takes, returns or computes; describe in words anything the caller handles alone, such as a physical quantity to scale by.
 - **Numbers by example, not in the text.** Measured errors, timings and speed-ups go in pull requests and issue artifacts. State accuracy qualitatively in the text, as SciPy's `sosfilt` does ("designed to minimize numerical precision errors for high-order filters").
   - Where the function is the stabler of two ways to compute something, an example may show it as NumPy's `expm1` does: say the right value in a comment, then run both ways on a case where the difference is plain and print each one's output.
   - Don't show tolerances or thresholds, such as `atol` or `err < 1e-6`.
