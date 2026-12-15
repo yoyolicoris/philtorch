@@ -19,7 +19,7 @@ from ..utils import (
     _squeeze_first_result,
     chain_functions,
 )
-from .conversions import _check_lattice_types, _check_sos, _sections_by_row, wg2ss
+from .conversions import _as_batch, _check_lattice_types, _check_sos, _sections_by_row, wg2ss
 from .recur import linear_recurrence
 from .ssm import _pfefilt, diag_state_space, state_space, state_space_recursion
 
@@ -155,18 +155,10 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
         >>> y_rest
         tensor([3.3750, 5.1875])
     """
-    given = {"b": b, "a": a, "y": y, "x": x}
-    for name, t in given.items():
-        if t is not None and t.dim() not in (1, 2):
-            raise ValueError(f"{name} must be 1D or 2D, got shape {tuple(t.shape)}.")
     _check_shared(b=b, a=a, y=y, x=x)
-    batch = {name: t.size(0) for name, t in given.items() if t is not None and t.dim() == 2}
-    if len(set(batch.values())) > 1:
-        *rest, last = batch
-        sizes = ", ".join(f"{name}: {size}" for name, size in batch.items())
-        raise ValueError(
-            f"Batched {', '.join(rest)} and {last} must have the same batch size, got {sizes}."
-        )
+    given = {"b": b, "a": a, "y": y, "x": x}
+    (b, a, y, *x), batched = _as_batch(**{name: t for name, t in given.items() if t is not None})
+    x = x[0] if x else None
 
     n = a.size(-1)
     m = b.size(-1) - 1
@@ -175,16 +167,16 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
     # As in SciPy, a shorter history is padded with zeros and a longer one is
     # truncated to the values the filter uses.
     y = F.pad(y, (0, n - y.size(-1)))
-    x = b.new_zeros(m) if x is None else F.pad(x, (0, m - x.size(-1)))
+    x = b.new_zeros(b.size(0), m) if x is None else F.pad(x, (0, m - x.size(-1)))
 
-    zi = y.new_zeros(tuple(set(batch.values())) + (k,))
+    zi = y.new_zeros(y.size(0), k)
     if m > 0:
         b_mat = F.pad(b[..., 1:], (0, m - 1), value=0.0).unfold(-1, m, 1)
         zi = zi + F.pad((b_mat @ x.unsqueeze(-1)).squeeze(-1), (0, k - m))
     if n > 0:
         a_mat = F.pad(a, (0, n - 1), value=0.0).unfold(-1, n, 1)
         zi = zi - F.pad((a_mat @ y.unsqueeze(-1)).squeeze(-1), (0, k - n))
-    return zi
+    return zi if batched else zi[0]
 
 
 @_in_accumulation_dtype
@@ -243,19 +235,13 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         >>> y
         tensor([1., 1., 1., 1.])
     """
-    if a.dim() not in (1, 2):
-        raise ValueError(f"a must be 1D or 2D, got shape {tuple(a.shape)}.")
     _check_shared(b=b, a=a)
     if not (a.is_floating_point() or a.is_complex()):
         raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
     if transpose and b is None:
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
-    if b is not None and b.dim() not in (1, 2):
-        raise ValueError(f"b must be 1D or 2D, got shape {tuple(b.shape)}.")
-    if b is not None and a.dim() == 2 and b.dim() == 2 and a.size(0) != b.size(0):
-        raise ValueError(
-            f"Batched a and b must have the same batch size, got a: {a.size(0)}, b: {b.size(0)}."
-        )
+    tensors, batched = _as_batch(**{"a": a} if b is None else {"a": a, "b": b})
+    a, b = tensors[0], None if b is None else tensors[1]
     dc = 1 + a.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
     if not transpose:
         # every state of the steady response to a constant input is the same,
@@ -270,7 +256,8 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         gain = b.sum(-1, keepdim=True) / dc
         zi = (b[..., 1:] - gain * a).flip(-1).cumsum(-1).flip(-1)
     # a state with no entries is a fresh tensor, outside the autograd graph
-    return a.new_empty(zi.shape) if zi.numel() == 0 else zi if transpose else zi.clone()
+    zi = a.new_empty(zi.shape) if zi.numel() == 0 else zi if transpose else zi.clone()
+    return zi if batched else zi[0]
 
 
 def fir(
@@ -556,8 +543,8 @@ def _lattice_model(
 def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tensor]:
     """The output and final state of an FIR lattice.
 
-    ``k`` is of shape (B, N, M), or (B, 1, M) for constant coefficients, ``x`` of
-    shape (B, N) and ``zi`` of shape (B, M).
+    ``k`` is of shape (B, N, M), (B, 1, M) for constant coefficients, or (N, M)
+    shared by every signal, ``x`` of shape (B, N) and ``zi`` of shape (B, M).
     """
     # without stages the output is a new tensor, as the stages' outputs are
     forward = backward = x if k.size(-1) else x.clone()

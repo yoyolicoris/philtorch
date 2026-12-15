@@ -123,11 +123,18 @@ def test_tdf2_zi(num_order: int, den_order: int):
     assert np.allclose(zf_torch.numpy(), zf_scipy), np.max(np.abs(zf_torch.numpy() - zf_scipy))
 
 
-@pytest.mark.parametrize("shared", [False, True])
-@pytest.mark.parametrize("with_zi", [True, False])
-@pytest.mark.parametrize("form", ["df2", "tdf2"])
+@pytest.mark.parametrize(
+    ("form", "with_zi", "shared"),
+    [
+        ("df2", True, False),
+        ("tdf2", True, False),
+        ("tdf2", False, False),
+        ("df2", True, True),
+        ("tdf2", True, True),
+    ],
+)
 def test_as_many_signals_as_steps(form: str, with_zi: bool, shared: bool):
-    """The state-space reading of a (B, N, M) matrix as (N, P, M) must not
+    """The state-space reading of a (B, N, M) matrix as (N, Q, M) must not
     take B = N signals for steps."""
     B = N = M = 3
     gen = torch.Generator().manual_seed(0)

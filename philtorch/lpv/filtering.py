@@ -459,8 +459,9 @@ def latcfilt(
     k = _check_lattice_args(True, k, x, v, zi)
     A, B, C, D = _lattice_model(k, v, normalised)
     x = torch.atleast_2d(x)
-    # state_space reads a C of shape (B, N, M) as (N, P, M) when B = N, and a D
-    # of shape (B, N) as (N, P): C gets a unit axis, and D x is added here.
+    # state_space reads a C of shape (B, N, M) as (N, Q, M) with Q outputs when
+    # B = N, and a D of shape (B, N) as (N, Q): C gets a unit axis, and D x is
+    # added here.
     out = state_space(A, x, B, C[..., None, :], zi=zi, unroll_factor=unroll_factor)
     y, zf = out if zi is not None else (out, None)
     y = y.squeeze(-1) + D * x
@@ -764,11 +765,7 @@ def _ssm_lfilter(
         case "df1":
             zi = x.new_zeros((x.size(0), A.size(-1)))
             filt = chain_functions(
-                partial(
-                    fir,
-                    b.broadcast_to((x.size(0), -1, -1)),
-                    transpose=False,
-                ),
+                partial(fir, b, transpose=False),
                 partial(
                     state_space_recursion,
                     A,
@@ -793,7 +790,7 @@ def _ssm_lfilter(
                     out_idx=0,
                     **kwargs,
                 ),
-                partial(fir, b.broadcast_to((x.size(0), -1, -1)), transpose=True),
+                partial(fir, b, transpose=True),
             )
         case _:
             raise ValueError(f"Unknown filter form: {form}")

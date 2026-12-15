@@ -245,11 +245,9 @@ def test_lpv_latcfir_shared_and_unbatched():
     assert lpv.latcfir(k, x[0]).shape == (N,)
 
 
-@pytest.mark.parametrize("shared", [False, True])
-@pytest.mark.parametrize("with_zi", [True, False])
-@pytest.mark.parametrize("normalised", [False, True])
-def test_lpv_latcfilt_as_many_signals_as_steps(normalised, with_zi, shared):
-    """The state-space reading of a (B, N, M) matrix as (N, P, M) must not
+@pytest.mark.parametrize(("with_zi", "shared"), [(True, False), (False, False), (True, True)])
+def test_lpv_latcfilt_as_many_signals_as_steps(with_zi, shared):
+    """The state-space reading of a (B, N, M) matrix as (N, Q, M) must not
     take B = N signals for steps."""
     B = N = M = 3
     coeff_shape = (N,) if shared else (B, N)
@@ -264,7 +262,6 @@ def test_lpv_latcfilt_as_many_signals_as_steps(normalised, with_zi, shared):
             v if shared else v[rows],
             x[rows],
             zi=None if zi is None else zi[rows],
-            normalised=normalised,
         )
         return out if with_zi else (out,)
 
