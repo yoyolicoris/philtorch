@@ -871,13 +871,21 @@ def _waveguide_model(
                     f"got {name}: {t.size(-2)}, x: {x.size(-2)}"
                 )
     batch = x.size(0) if x.dim() == 3 else 1
-    unbatched = 1 + time_varying  # the dimensions of an unbatched k or gain
-    for name, t, dim in (("k", k, unbatched), ("gain", gain, unbatched), ("zi", zi, 1)):
+    coef_dim = 1 + time_varying  # the dimensions of an unbatched k or gain
+    for name, t, dim in (("k", k, coef_dim), ("gain", gain, coef_dim), ("zi", zi, 1)):
         if t is not None and t.dim() == dim + 1 and t.size(0) != batch:
             raise ValueError(
                 f"Batch size of {name} must match batch size of x, "
                 f"got {name}: {t.size(0)}, x: {batch}"
             )
+    S = k.size(-1) - 1
+    if gain is not None and gain.size(-1) != S:
+        raise ValueError(f"gain must have {S} sections, got {gain.size(-1)}.")
+    P = sum(0 if idx is None else idx.numel() for idx in (right_in_idx, left_in_idx))
+    if x.size(-1) != P:
+        raise ValueError(f"x must have one column per input index, {P}, got {x.size(-1)}.")
+    if zi is not None and zi.size(-1) != S:
+        raise ValueError(f"zi must have {S} states, got {zi.size(-1)}.")
 
     N = x.size(-2)
     batched = time_varying and any(t is not None and t.dim() == 3 for t in (k, gain))
@@ -897,19 +905,15 @@ def _waveguide_model(
     )
     if batched:
         A, B, C, D = (t.unflatten(0, (batch, N)) for t in (A, B, C, D))
-    if x.size(-1) != B.size(-1):
-        raise ValueError(f"x must have one column per input index, {B.size(-1)}, got {x.size(-1)}.")
-    if zi is not None and zi.size(-1) != A.size(-1):
-        raise ValueError(f"zi must have {A.size(-1)} states, got {zi.size(-1)}.")
     unbatched_result = x.dim() == 2 and all(
-        t is None or t.dim() == dim for t, dim in ((k, unbatched), (gain, unbatched), (zi, 1))
+        t is None or t.dim() == dim for t, dim in ((k, coef_dim), (gain, coef_dim), (zi, 1))
     )
     if x.dim() == 2:
         x = x.unsqueeze(0)
     if not time_varying:
-        # state_space reads a shared C or D with as many outputs as signals as one
-        # output per signal, so give them a batch dimension.
-        C, D = (t.expand(batch, *t.shape[-2:]) for t in (C, D))
+        # state_space reads a shared C with as many outputs as signals as one output
+        # per signal, so give it a batch dimension.
+        C = C.expand(batch, *C.shape[-2:])
     return A, B, C, D, x, unbatched_result
 
 
@@ -971,7 +975,11 @@ def waveguide(
 
     Inputs and the arriving waves that are output are in these waves too;
     multiplying a wave by the square root of its section's impedance gives
-    physical units.
+    physical units. At :math:`|k_j| = 1`, a closed or open junction, the
+    derivative of :math:`c_j` is infinite, so the gradient of :math:`k_j` is
+    infinite, or NaN where an output that :math:`c_j` reaches is computed but
+    unused. Give such a fixed :math:`k_j` as a constant, for example by
+    concatenating constant ends with the junctions that are trained.
 
     Each junction scatters once per sample: the even junctions at the sample
     :math:`n`, the odd ones half a sample later. The input and the output of

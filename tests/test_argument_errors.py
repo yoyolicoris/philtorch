@@ -293,6 +293,13 @@ _LPV_FILTERING_CASES = [
         "zi must have 4 states, got 3",
         id="waveguide-zi-states",
     ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(2, 6, 5), _ones(2, 6, 1), right_in_idx=torch.tensor([0]), gain=_ones(2, 6, 3)
+        ),
+        "gain must have 4 sections, got 3",
+        id="waveguide-gain-sections",
+    ),
 ]
 
 
