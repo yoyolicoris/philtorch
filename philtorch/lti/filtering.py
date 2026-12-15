@@ -969,8 +969,7 @@ def waveguide(
     The waves are either pressure waves or volume-velocity waves, whichever
     :math:`k_j` describe; volume velocity counts as positive towards larger
     :math:`j`. With :math:`\mathcal{A}_i` the cross-sectional area of section
-    :math:`i` and :math:`Z_i \propto 1 / \mathcal{A}_i` its impedance, the
-    tubes beyond the ends being sections 0 and :math:`S + 1`:
+    :math:`i`, the tubes beyond the ends being sections 0 and :math:`S + 1`:
 
     .. list-table::
         :header-rows: 1
@@ -1007,13 +1006,14 @@ def waveguide(
         R'_j &= c_j R_j - k_j L_{j+1}, \\
         L'_j &= k_j R_j + c_j L_{j+1}.
 
-    Its waves, and so :attr:`x` and the outputs, are pressures divided by
-    :math:`\sqrt{Z}` or volume velocities multiplied by it, with the
-    :math:`Z_i` of the section a wave travels in, or the :math:`Z_j` of the
-    section left of junction :math:`j` for the wave variable and a source
-    there. At :math:`|k_j| = 1` the gradient of :math:`k_j` is infinite, or
-    NaN where nothing depends on :math:`c_j`: pass such a fixed :math:`k_j`,
-    as a closed end, as a constant.
+    Its waves, and so :attr:`x` and the outputs, are normalised: a pressure
+    divided by the square root of an impedance, or a volume velocity
+    multiplied by it. The caller scales the inputs and undoes it on the
+    outputs, with the impedance of the section a wave travels in, or of
+    section :math:`j`, left of junction :math:`j`, for the wave variable and
+    a source there. At :math:`|k_j| = 1` the gradient of :math:`k_j` is
+    infinite, or NaN where nothing depends on :math:`c_j`: pass such a fixed
+    :math:`k_j`, as a closed end, as a constant.
 
     The filter runs as the model of :func:`philtorch.lti.state_space` with the
     matrices of :func:`wg2ss`, which also lays out the state. As in
@@ -1033,31 +1033,23 @@ def waveguide(
 
     .. list-table::
         :header-rows: 1
-        :stub-columns: 2
+        :stub-columns: 1
 
-        * - waves
-          - source
+        * - the source makes jump
           - into :math:`R'_j`
           - into :math:`L'_j`
-        * - pressure
-          - series pressure
+        * - the wave variable
           - :math:`\frac{1 + k_j}{2}`
           - :math:`-\frac{1 - k_j}{2}`
-        * - pressure
-          - parallel flow
-          - :math:`\frac{1 + k_j}{2} Z_j`
-          - :math:`\frac{1 + k_j}{2} Z_j`
-        * - volume velocity
-          - parallel flow
+        * - the other variable
           - :math:`\frac{1 + k_j}{2}`
-          - :math:`-\frac{1 - k_j}{2}`
-        * - volume velocity
-          - series pressure
-          - :math:`\frac{1 + k_j}{2 Z_j}`
-          - :math:`\frac{1 + k_j}{2 Z_j}`
+          - :math:`\frac{1 + k_j}{2}`
 
-    With ``normalised=True``, the weights into :math:`R'_j` are
-    :math:`c_j / 2`, and :math:`Z_j` drops out of the others.
+    A jump in the other variable is first converted to the wave variable's
+    units with the impedance of section :math:`j`: multiplied by it in
+    pressure waves, divided by it in volume-velocity waves. With
+    ``normalised=True``, the weights into :math:`R'_j` are :math:`c_j / 2`,
+    and no conversion is needed.
 
     The outputs come in the order :attr:`out_idx`, :attr:`right_out_idx`,
     :attr:`left_out_idx`, one column per index:

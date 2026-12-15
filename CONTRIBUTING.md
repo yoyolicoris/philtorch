@@ -110,7 +110,7 @@ Filter equations follow Julius O. Smith's *Introduction to Digital Filters with 
 | `S`, `j` | the number of sections of a waveguide, and the index of its junctions, `j = 0, ..., S`, as in `waveguide`; `S` is the flat number of sections of all the filters in `sos2tf`, `sos2ss` and `sosfilt` |
 | `R_j`, `L_j` | the right-going wave arriving at junction `j` and the left-going wave arriving at junction `j - 1` of a waveguide, as in `waveguide` |
 | `g_i` | the gain of section `i` of a waveguide, as in `waveguide`; `g` is a direct gain |
-| `\mathcal{A}_i`, `Z_i` | the cross-sectional area and the impedance of section `i` of a waveguide, `i = 0, ..., S + 1` including the tubes beyond its ends, as in `waveguide` |
+| `\mathcal{A}_i` | the cross-sectional area of section `i` of a waveguide, `i = 0, ..., S + 1` including the tubes beyond its ends, as in `waveguide` |
 | `D` | a delay in samples |
 | `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`, `wg2ss`, `waveguide`), which take, return or show a matrix `B`, and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function, as in `delay_state_space` |
