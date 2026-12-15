@@ -458,19 +458,6 @@ def wg2ss(
     At junction 0 there is no column 0, and at junction :math:`S` no column
     :math:`S + 1`: those entries are left out.
 
-    For time-varying coefficients of :math:`N` steps, treat the steps as a
-    batch. Reshape :attr:`k` from :math:`(\text{batch}, N, S + 1)`, with
-    :math:`\text{batch}` the number of signals, to
-    :math:`(\text{batch} \cdot N, S + 1)`, and :attr:`gain` from
-    :math:`(\text{batch}, N, S)` to :math:`(\text{batch} \cdot N, S)`. When
-    only one of them is batched, first expand the shared other, of shape
-    :math:`(N, S + 1)` or :math:`(N, S)`, to the batch. Reshape each returned
-    matrix from :math:`(\text{batch} \cdot N, \dots)` to
-    :math:`(\text{batch}, N, \dots)`: entry :math:`n` along :math:`N` is the
-    matrix of step :math:`n`, the layout of :func:`philtorch.lpv.state_space`.
-    If both are shared by every signal, skip the reshapes: matrices of shape
-    :math:`(N, \dots)` are shared likewise.
-
     Args:
         k (Tensor): reflection coefficients, of shape
             :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
