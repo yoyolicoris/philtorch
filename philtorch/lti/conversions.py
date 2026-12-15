@@ -358,7 +358,9 @@ def wg2ss(
     :math:`S` state waves of :func:`~philtorch.lti.waveguide`, which defines
     the waves, the state and the arguments:
     :math:`\mathbf{h}[n + 1] = A \mathbf{h}[n] + B \mathbf{x}[n]` and
-    :math:`\mathbf{y}[n] = C \mathbf{h}[n] + D \mathbf{x}[n]`.
+    :math:`\mathbf{y}[n] = C \mathbf{h}[n] + D \mathbf{x}[n]`, with
+    :math:`\mathbf{x}[n]` the input signals of that function at step :math:`n`,
+    one per input index, and :math:`\mathbf{y}[n]` its outputs.
 
     For time-varying coefficients of :math:`N` steps, treat the steps as a
     batch. Reshape :attr:`k` of shape :math:`(\text{batch}, N, S + 1)`, with

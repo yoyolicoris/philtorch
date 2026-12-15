@@ -957,8 +957,9 @@ def waveguide(
     sections 0 and :math:`S + 1`, has the cross-sectional area
     :math:`\mathcal{A}_i` and the impedance :math:`Z_i \propto 1 /
     \mathcal{A}_i`, for air the density times the speed of sound over
-    :math:`\mathcal{A}_i`; only the weight of the second source below needs
-    its absolute value. For pressure waves,
+    :math:`\mathcal{A}_i`; only the weight of the second source below and, with
+    ``normalised=True``, the conversion to physical units need its absolute
+    value. For pressure waves,
     :math:`k_j = (\mathcal{A}_j - \mathcal{A}_{j+1}) /
     (\mathcal{A}_j + \mathcal{A}_{j+1})`, so that :math:`|k_j| \le 1` and
     :math:`Z_{j+1} / Z_j = (1 + k_j) / (1 - k_j)`. For volume-velocity waves,
@@ -970,10 +971,11 @@ def waveguide(
     right end is :math:`k_S = -1` and a closed left end :math:`k_0 = 1`.
 
     With ``normalised=True``, pressures are divided by :math:`\sqrt{Z_i}` and
-    volume velocities multiplied by :math:`\sqrt{Z_i}`, where :math:`i` is the
-    section of a wave, or :math:`j` for the wave sum at junction :math:`j`,
-    one of the outputs below, and for a source there. The waves, inputs and
-    outputs are in these units, and the junction is a rotation, with
+    volume velocities multiplied by :math:`\sqrt{Z_i}`: a wave in section
+    :math:`i` uses :math:`Z_i`, and the wave sum at junction :math:`j`, one of
+    the outputs below, and a source there use :math:`Z_j`, section :math:`j`
+    being left of junction :math:`j`. The waves, inputs and outputs are in
+    these units, and the junction is a rotation, with
     :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for :math:`|k_j| > 1`:
 
     .. math::
@@ -982,14 +984,14 @@ def waveguide(
 
     With ``normalised=True`` and :math:`|k_j| = 1`, the derivative of
     :math:`c_j` is infinite, so the gradient of :math:`k_j` is infinite where
-    an output that reads a wave through :math:`c_j` enters the loss, and NaN,
-    zero times infinity, where it is computed but not used. Pass such a fixed
-    :math:`k_j` as a constant, for example by concatenating constant ends with
-    the junctions that are trained.
+    the gradient reaching :math:`c_j` is non-zero, and NaN, zero times
+    infinity, where it is zero, as for an output that is computed but not used.
+    Pass such a fixed :math:`k_j` as a constant, for example by concatenating
+    constant ends with the junctions that are trained.
 
     Each junction scatters once per sample: the even junctions at step
-    :math:`n`, the odd ones half a sample later, and its input and output are
-    those of that instant. The filter is the state-space model
+    :math:`n`, the odd ones half a sample later. The filter is the
+    state-space model
 
     .. math::
         \mathbf{h}[n + 1] &= A \mathbf{h}[n] + B \mathbf{x}[n], \\
@@ -999,7 +1001,9 @@ def waveguide(
     Its state :math:`\mathbf{h}[n]` has :math:`S` entries, the waves arriving
     at the even junctions at step :math:`n`: entry :math:`q - 1`, counting from
     0, is :math:`R_q` for even :math:`q` and :math:`L_q` for odd :math:`q`,
-    with :math:`q = 1, \dots, S`. The construction follows
+    with :math:`q = 1, \dots, S`. The input :math:`\mathbf{x}[n]` and the output
+    :math:`\mathbf{y}[n]` of the odd junctions are those of step :math:`n` too,
+    taken half a sample after the even junctions'. The construction follows
     `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010).
 
     An input is added to the wave that leaves its junction, before it crosses
@@ -1034,7 +1038,7 @@ def waveguide(
       own inputs are added.
       With normalised junctions it is :math:`(1 + k_j) R_j + c_j L_{j+1}`,
       which is 0 at junction 0 for a closed or open left end, where :math:`Z_0`
-      is 0 or infinite;
+      is infinite or 0;
     - the arriving wave :math:`R_j` or :math:`L_{j+1}` at junction :math:`j`.
 
     Args:

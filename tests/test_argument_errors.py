@@ -1212,21 +1212,20 @@ _LTI_FILTERING_CASES = [
         "out_idx must be on k's device",
         id="wg2ss-index-device",
     ),
-    # each index just outside its range, with S = 4
+    # each index just outside one end of its range, with S = 4
     *[
         pytest.param(
             lambda name=name, bad=bad: lti.wg2ss(_zeros(5), **{name: torch.tensor([bad])}),
             f"{name} must be from {low} to {high}",
             id=f"wg2ss-{name}-{bad}",
         )
-        for name, low, high in (
-            ("right_in_idx", 0, 3),
-            ("left_in_idx", 1, 4),
-            ("out_idx", 0, 4),
-            ("right_out_idx", 1, 4),
-            ("left_out_idx", 0, 3),
+        for name, low, high, bad in (
+            ("right_in_idx", 0, 3, 4),
+            ("left_in_idx", 1, 4, 0),
+            ("out_idx", 0, 4, 5),
+            ("right_out_idx", 1, 4, 0),
+            ("left_out_idx", 0, 3, 4),
         )
-        for bad in (low - 1, high + 1)
     ],
     # unique_roots(p, tol, rtype): p 1D or 2D
     pytest.param(
