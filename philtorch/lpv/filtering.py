@@ -281,7 +281,8 @@ def lfilter(
             :attr:`form` or :attr:`backend` is unknown, :attr:`zi` is given
             with ``"df1"`` or ``"tdf1"``, a batched :attr:`b`, :attr:`a` or
             :attr:`zi` has a batch size other than that of :attr:`x`, one for
-            an unbatched :attr:`x`, or the other shapes do not match.
+            an unbatched :attr:`x`, :attr:`zi` has other than :math:`M`
+            states, or the numbers of steps differ.
         NotImplementedError: with ``backend="torchlpc"``, for ``form="tdf2"``
             or an :attr:`x` that is floating point or complex but not float16,
             bfloat16, float32, float64, complex32, complex64 or complex128.
@@ -304,6 +305,9 @@ def lfilter(
 
     _check_shared(b=b, a=a, zi=zi, x=x)
     _check_batching(True, b=b, a=a, x=x, zi=zi)
+    M = max(a.size(-1), b.size(-1) - 1)
+    if zi is not None and zi.size(-1) != M:
+        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
 
     if form is None:
@@ -662,8 +666,6 @@ def _torchlpc_lfilter(
     return_zf = zi is not None
     if zi is None:
         zi = x.new_zeros((x.size(0), order))
-    elif zi.size(-1) != order:
-        raise ValueError("Initial conditions zi must match filter order.")
 
     match form:
         case "df2":
@@ -726,8 +728,6 @@ def _ssm_lfilter(
         # have checked the keyword arguments and unroll_factor.
         _check_kwargs(kwargs, _SSM_KWARGS)
         _check_unroll_factor(kwargs)
-        if zi is not None and zi.size(-1) != 0:
-            raise ValueError(f"zi must have 0 states for a pure gain, got {zi.size(-1)}.")
         y = b[..., 0] * x
         return y if zi is None else (y, zi.expand(y.size(0), 0))
 

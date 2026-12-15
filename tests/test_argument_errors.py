@@ -131,17 +131,11 @@ _LPV_FILTERING_CASES = [
         "a, zi and x must share a dtype and a device",
         id="allpole-zi-dtype",
     ),
-    # lfilter: the checks of its backends, after the shapes
-    # a pure gain, M_b = M_a = 0, which the ssm backend runs without a state
-    pytest.param(
-        lambda: lpv.lfilter(_ones(1, 4, 1), _zeros(1, 4, 0), _ones(1, 4), zi=_zeros(1, 2)),
-        "zi must have 0 states for a pure gain",
-        id="ssm-pure-gain-zi-states",
-    ),
+    # lfilter: zi's number of states, checked once for every backend, after the shapes
     pytest.param(
         lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), zi=_zeros(2), backend="torchlpc"),
-        "zi must match filter order",
-        id="torchlpc-1d-zi-order-mismatch",
+        "zi must have 1 states, got 2",
+        id="lfilter-zi-states",
     ),
     pytest.param(
         lambda: lpv.lfilter(_ones(4, 2).float(), _zeros(4, 1), _ones(4)),
