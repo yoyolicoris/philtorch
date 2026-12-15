@@ -842,7 +842,7 @@ def waveguide(
     out_idx: Tensor | None = None,
     right_out_idx: Tensor | None = None,
     left_out_idx: Tensor | None = None,
-    loss: Tensor | None = None,
+    gain: Tensor | None = None,
     normalised: bool = False,
     zi: Tensor | None = None,
     unroll_factor: int | None = None,
@@ -850,8 +850,8 @@ def waveguide(
     r"""Filter signals with a digital waveguide.
 
     The waveguide is a chain of :math:`S` cylindrical sections, each half a
-    sample long, joined at the junctions :math:`j = 0, \dots, S` of Kelly and
-    Lochbaum's vocal tract model. Section :math:`i` lies between
+    sample long, joined at the junctions :math:`j = 0, \dots, S` of the vocal
+    tract model of Kelly and Lochbaum (1962). Section :math:`i` lies between
     junctions :math:`i - 1` and :math:`i`; junctions 0 and :math:`S` are the
     left and right ends, with nothing entering from outside. At junction
     :math:`j`, a right-going wave :math:`R_j[n]` arrives from the left and a
@@ -866,7 +866,7 @@ def waveguide(
         L'_j &= k_j R_j + (1 - k_j) L_{j+1},
 
     and, with ``normalised=True``, a normalised junction, with
-    :math:`c_j = \sqrt{1 - k_j^2}`, is
+    :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for :math:`|k_j| > 1`, is
 
     .. math::
         R'_j &= c_j R_j - k_j L_{j+1}, \\
@@ -877,52 +877,64 @@ def waveguide(
 
     The waves are those of pressure or of volume velocity, whichever the
     coefficients :math:`k_j` describe. For pressure waves,
-    :math:`k_j = (A_j - A_{j+1}) / (A_j + A_{j+1})`, with :math:`A_j` and
-    :math:`A_{j+1}` the areas left and right of the junction, so a closed right
-    end is :math:`k_S = 1`, an open one :math:`k_S = -1` and a matched one
-    :math:`k_S = 0`. A left-going wave sees :math:`-k_0` at the left end, so a
-    closed left end is :math:`k_0 = -1`. For volume-velocity waves,
-    :math:`k_j` is the negative of that. A section :math:`m` half samples long
-    is :math:`m` sections joined by :math:`k = 0`.
+    :math:`k_j = (\mathcal{A}_j - \mathcal{A}_{j+1}) /
+    (\mathcal{A}_j + \mathcal{A}_{j+1})`, with :math:`\mathcal{A}_j` and
+    :math:`\mathcal{A}_{j+1}` the cross-sectional areas left and right of the
+    junction, so a closed right end is :math:`k_S = 1`, an open one
+    :math:`k_S = -1` and a matched one :math:`k_S = 0`. A left-going wave sees
+    :math:`-k_0` at the left end, so a closed left end is :math:`k_0 = -1`. For
+    volume-velocity waves, :math:`k_j` is the negative of that. A tube
+    :math:`m` half samples long is :math:`m` sections joined by :math:`k = 0`.
 
-    Each junction scatters once per sample: the even junctions on the sample
+    Each junction scatters once per sample: the even junctions at the sample
     :math:`n`, the odd ones half a sample later. The input and the output of
     junction :math:`j` are those of the instant it scatters at step :math:`n`,
-    so inputs and outputs of odd junctions come half a sample after those of
-    even ones. The waves that cross the sections in the other half-sample phase
-    never exchange energy with these and are not computed. The filter is the
-    state-space model of :func:`state_space`, with the matrices of
-    :func:`wg2ss`, whose state :math:`\mathbf{h}[n]` is the waves arriving at
-    the even junctions at step :math:`n`: :math:`R_q` for even :math:`q` and
-    :math:`L_q` for odd :math:`q`, as entry :math:`q - 1`, for
-    :math:`q = 1, \dots, S`. The construction follows `Half-Rate Ladder
-    Waveguide Filters`_ (Smith, 2010).
+    so those of odd junctions come half a sample after those of even ones. A
+    wave takes half a sample to cross a section, so the waves form two
+    interleaved classes that never exchange energy. The filter is the
+    state-space model
+
+    .. math::
+        \mathbf{h}[n + 1] &= A \mathbf{h}[n] + B \mathbf{x}[n], \\
+        \mathbf{y}[n] &= C \mathbf{h}[n] + D \mathbf{x}[n]
+
+    of :func:`philtorch.lti.state_space`, with the matrices of :func:`wg2ss`.
+    Its state :math:`\mathbf{h}[n]` holds one class, the :math:`S` waves
+    arriving at the even junctions at step :math:`n`: :math:`R_q` for even
+    :math:`q` and :math:`L_q` for odd :math:`q`, as entry :math:`q - 1`, for
+    :math:`q = 1, \dots, S`. That is all that inputs at the instants the
+    junctions scatter can excite, so the other class is left out. The
+    construction follows `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010).
 
     An input is added to the wave that leaves its junction, before it crosses
     the section, and a junction listed twice takes the sum of its inputs. In
-    pressure waves, a volume-velocity source :math:`s` adds :math:`s / 2` to
-    :math:`R'_j` and to :math:`L'_j`, and a series pressure source :math:`s`
-    adds :math:`s / 2` to :math:`R'_j` and :math:`-s / 2` to :math:`L'_j`; in
-    volume-velocity waves the two swap. A source at a learnt position is the
-    signal times the weights over the junctions, with every junction listed in
-    :attr:`right_in_idx` and :attr:`left_in_idx`.
+    pressure waves, a parallel (volume-velocity) source adds the same signal to
+    :math:`R'_j` and :math:`L'_j`: list :math:`j` in both :attr:`right_in_idx`
+    and :attr:`left_in_idx` and feed two equal columns. A series (pressure)
+    source adds opposite signals: feed a column and its negative. In
+    volume-velocity waves the two cases swap. To place a source by weights over
+    junctions, list each candidate junction in :attr:`right_in_idx` (or
+    :attr:`left_in_idx`) and feed it the signal times its weight.
 
     The outputs, in the order :attr:`out_idx`, :attr:`right_out_idx`,
     :attr:`left_out_idx`, are:
 
-    - the wave sum :math:`R_j + L'_j` after junction :math:`j` scatters, the
-      pressure or volume velocity there: :math:`(1 + k_j) R_j + (1 - k_j)
-      L_{j+1}`, or :math:`(1 + k_j) R_j + c_j L_{j+1}` with normalised
-      junctions;
+    - the wave sum at junction :math:`j`, the pressure or volume velocity
+      there: :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`. It is formed from the
+      waves arriving at :math:`j`, before the junction's own inputs are added.
+      With normalised junctions it is :math:`(1 + k_j) R_j + c_j L_{j+1}`, the
+      sum of the waves on the junction's left side in the normalised waves: the
+      pressure scaled by the normalisation of section :math:`j`, not the
+      physical pressure;
     - the arriving wave :math:`R_j` or :math:`L_{j+1}` at junction :math:`j`.
 
-    The first ``len(right_in_idx)`` columns of :attr:`x` feed
+    The first :attr:`right_in_idx` columns of :attr:`x` feed
     :attr:`right_in_idx`, in order, and the rest feed :attr:`left_in_idx`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
-            :math:`(\text{batch}, S + 1)` or :math:`(S + 1)`, with
-            :math:`S \ge 1`.
+            :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
+            across the signals, with :math:`S \ge 1`.
         x (Tensor): input signals, one column per input index, of shape
             :math:`(\text{batch}, N, P)` or :math:`(N, P)`, with :math:`P` the
             total number of entries of :attr:`right_in_idx` and
@@ -934,25 +946,27 @@ def waveguide(
             whose :math:`L'_j` receive inputs, as :attr:`right_in_idx`.
             Default: ``None``, none.
         out_idx (Tensor, optional): the junctions :math:`0` to :math:`S` whose
-            wave sum is output, as :attr:`right_in_idx`. Default: ``None``,
-            which is every junction if no output index is given.
+            wave sum is output, as :attr:`right_in_idx`. Default: ``None``:
+            every junction when :attr:`right_out_idx` and
+            :attr:`left_out_idx` are also ``None``, and none otherwise.
         right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
             whose arriving :math:`R_j` is output, as :attr:`right_in_idx`.
             Default: ``None``, none.
         left_out_idx (Tensor, optional): the junctions :math:`0` to
             :math:`S - 1` whose arriving :math:`L_{j+1}` is output, as
             :attr:`right_in_idx`. Default: ``None``, none.
-        loss (Tensor, optional): the gains :math:`g_i` of the sections, of
-            shape :math:`(\text{batch}, S)` or :math:`(S)`, with section
-            :math:`i` at ``loss[..., i - 1]``. Default: ``None``, all 1.
+        gain (Tensor, optional): the gains :math:`g_i` of the sections, of
+            shape :math:`(\text{batch}, S)`, or :math:`(S)` to share them,
+            with section :math:`i` at ``gain[..., i - 1]``. Default: ``None``,
+            all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, of
             shape :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
             all zero.
-        unroll_factor (int, optional): see :func:`state_space`. Without it,
-            the native kernels take at most 128 states, :math:`S \le 128`; an
-            integer has no limit on :math:`S`. Default: ``None``.
+        unroll_factor (int, optional): see :func:`state_space`. With the
+            default, :math:`S` is at most 128 on CUDA and MPS and has no limit
+            on CPU; an integer has no limit on any device. Default: ``None``.
 
     Returns:
         Tensor or tuple of Tensor: the outputs, of shape
@@ -960,20 +974,20 @@ def waveguide(
         output indices, or :math:`S + 1` by default, and with :attr:`zi`, the
         final state :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, S)`.
         They are of shape :math:`(N, Q)` and :math:`(S)` when :attr:`k`,
-        :attr:`x`, :attr:`loss` and :attr:`zi` are all unbatched; a shared
+        :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
         :attr:`zi` with batched signals still gives one final state per
         signal.
 
     Raises:
-        ValueError: if :attr:`k`, :attr:`x`, :attr:`loss` or :attr:`zi` is not
-            real, or they don't share a dtype and a device, has the wrong
-            number of dimensions, a batched :attr:`k`, :attr:`loss` or
-            :attr:`zi` has a batch size other than that of :attr:`x`,
-            :attr:`k` has fewer than 2 junctions, an index is not a 1-D
-            integer tensor on the device of :attr:`k` or is out of range,
-            :attr:`x` has other columns than input indices, :attr:`loss` or
-            :attr:`zi` has other than :math:`S` entries per signal, or
-            ``unroll_factor`` is below 1.
+        ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
+            real, doesn't share a dtype and a device with the others, or has
+            the wrong number of dimensions; a batched :attr:`k`, :attr:`gain`
+            or :attr:`zi` has a batch size other than that of :attr:`x`;
+            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
+            tensor on the device of :attr:`k` or is out of range; the number of
+            columns of :attr:`x` differs from the number of input indices;
+            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
+            signal; or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
             larger than 128 on CUDA and MPS.
@@ -1000,12 +1014,12 @@ def waveguide(
     .. _Half-Rate Ladder Waveguide Filters:
         https://ccrma.stanford.edu/~jos/pasp/Half_Rate_Ladder_Waveguide_Filters.html
     """
-    squeeze_first = all(t is None or t.dim() == 1 for t in (k, loss, zi)) and x.dim() == 2
-    _check_shared(k=k, x=x, loss=loss, zi=zi)
+    squeeze_first = all(t is None or t.dim() == 1 for t in (k, gain, zi)) and x.dim() == 2
+    _check_shared(k=k, x=x, gain=gain, zi=zi)
     if x.dim() not in (2, 3):
         raise ValueError(f"x must be 2D or 3D, got {tuple(x.shape)}.")
     batch = x.size(0) if x.dim() == 3 else 1
-    for name, t in (("k", k), ("loss", loss), ("zi", zi)):
+    for name, t in (("k", k), ("gain", gain), ("zi", zi)):
         if t is None:
             continue
         if t.dim() not in (1, 2):
@@ -1016,7 +1030,7 @@ def waveguide(
                 f"got {name}: {t.size(0)}, x: {batch}"
             )
     A, B, C, D = wg2ss(
-        k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, loss, normalised
+        k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, gain, normalised
     )
     if x.size(-1) != B.size(-1):
         raise ValueError(f"x must have one column per input index, {B.size(-1)}, got {x.size(-1)}.")

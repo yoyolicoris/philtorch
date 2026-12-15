@@ -44,7 +44,7 @@ def _steps(waveguide, T: int) -> tuple[int, ...]:
 def _reference(
     k,
     x,
-    loss=None,
+    gain=None,
     normalised=False,
     right_in_idx=None,
     left_in_idx=None,
@@ -54,15 +54,15 @@ def _reference(
 ):
     """Both wave classes of the chain, every junction scattering on every half step.
 
-    k is (B, T, S + 1), loss (B, T, S) and x (B, T, P). The wave R[:, j] arrives at
+    k is (B, T, S + 1), gain (B, T, S) and x (B, T, P). The wave R[:, j] arrives at
     junction j from the left and L[:, j + 1] from the right; a section delays a wave
     by one half step. Even junctions act at the first half step of a sample, odd ones
     at the second, with the coefficients of the sample.
     """
     B, T, S1 = k.shape
     S = S1 - 1
-    if loss is None:
-        loss = k.new_ones(B, T, S)
+    if gain is None:
+        gain = k.new_ones(B, T, S)
     inputs = [(j, "R") for j in (right_in_idx if right_in_idx is not None else [])]
     inputs += [(j, "L") for j in (left_in_idx if left_in_idx is not None else [])]
     outputs = [(j, "sum") for j in (out_idx if out_idx is not None else [])]
@@ -92,9 +92,9 @@ def _reference(
                             "L": L[:, j + 1],
                         }[wave]
             if j < S:
-                R_next[:, j + 1] = loss[:, t, j] * R_out
+                R_next[:, j + 1] = gain[:, t, j] * R_out
             if j > 0:
-                L_next[:, j] = loss[:, t, j - 1] * L_out
+                L_next[:, j] = gain[:, t, j - 1] * L_out
         R, L = R_next, L_next
     return y
 
@@ -104,11 +104,11 @@ def _reference(
 def test_lpv_waveguide_matches_the_half_step_chain(S, normalised):
     torch.manual_seed(0)
     B, T = 2, 40
-    k, loss = _reflection(B, T, S + 1), _gain(B, T, S)
+    k, gain = _reflection(B, T, S + 1), _gain(B, T, S)
     x = torch.randn(B, T, 4, dtype=F64)
     indices = _indices(S)
-    y = lpv.waveguide(k, x, loss=loss, normalised=normalised, **indices)
-    y_ref = _reference(k, x, loss, normalised, **{n: i.tolist() for n, i in indices.items()})
+    y = lpv.waveguide(k, x, gain=gain, normalised=normalised, **indices)
+    y_ref = _reference(k, x, gain, normalised, **{n: i.tolist() for n, i in indices.items()})
     assert y.shape == (B, T, 8)
     torch.testing.assert_close(y, y_ref, **TIGHT)
 
@@ -116,13 +116,13 @@ def test_lpv_waveguide_matches_the_half_step_chain(S, normalised):
 def test_a_run_split_in_two_halves_is_the_whole_run():
     torch.manual_seed(0)
     B, T, S = 2, 40, 5
-    k, loss = _reflection(B, T, S + 1), _gain(B, T, S)
+    k, gain = _reflection(B, T, S + 1), _gain(B, T, S)
     x, zi = torch.randn(B, T, 4, dtype=F64), torch.randn(B, S, dtype=F64)
     indices = _indices(S)
-    y, zf = lpv.waveguide(k, x, loss=loss, zi=zi, **indices)
+    y, zf = lpv.waveguide(k, x, gain=gain, zi=zi, **indices)
     h = T // 2
-    y1, zf1 = lpv.waveguide(k[:, :h], x[:, :h], loss=loss[:, :h], zi=zi, **indices)
-    y2, zf2 = lpv.waveguide(k[:, h:], x[:, h:], loss=loss[:, h:], zi=zf1, **indices)
+    y1, zf1 = lpv.waveguide(k[:, :h], x[:, :h], gain=gain[:, :h], zi=zi, **indices)
+    y2, zf2 = lpv.waveguide(k[:, h:], x[:, h:], gain=gain[:, h:], zi=zf1, **indices)
     torch.testing.assert_close(torch.cat([y1, y2], 1), y, **TIGHT)
     torch.testing.assert_close(zf2, zf, **TIGHT)
 
@@ -131,11 +131,11 @@ def test_a_run_split_in_two_halves_is_the_whole_run():
 def test_unrolled_recursion_matches_the_default(waveguide):
     torch.manual_seed(0)
     B, T, S = 2, 40, 5
-    k, loss = _reflection(B, *_steps(waveguide, T), S + 1), _gain(B, *_steps(waveguide, T), S)
+    k, gain = _reflection(B, *_steps(waveguide, T), S + 1), _gain(B, *_steps(waveguide, T), S)
     x, zi = torch.randn(B, T, 4, dtype=F64), torch.randn(B, S, dtype=F64)
     indices = _indices(S)
-    y, zf = waveguide(k, x, loss=loss, zi=zi, **indices)
-    y4, zf4 = waveguide(k, x, loss=loss, zi=zi, unroll_factor=4, **indices)
+    y, zf = waveguide(k, x, gain=gain, zi=zi, **indices)
+    y4, zf4 = waveguide(k, x, gain=gain, zi=zi, unroll_factor=4, **indices)
     torch.testing.assert_close(y4, y, **TIGHT)
     torch.testing.assert_close(zf4, zf, **TIGHT)
 
@@ -143,22 +143,22 @@ def test_unrolled_recursion_matches_the_default(waveguide):
 def test_lti_waveguide_matches_lpv_waveguide_with_coefficients_repeated_over_time():
     torch.manual_seed(0)
     B, T, S = 3, 30, 5
-    k, loss = _reflection(B, S + 1), _gain(B, S)
+    k, gain = _reflection(B, S + 1), _gain(B, S)
     x, zi = torch.randn(B, T, 4, dtype=F64), torch.randn(B, S, dtype=F64)
     indices = _indices(S)
-    y, zf = lti.waveguide(k, x, loss=loss, zi=zi, normalised=True, **indices)
+    y, zf = lti.waveguide(k, x, gain=gain, zi=zi, normalised=True, **indices)
 
     def repeat(t):
         return t[:, None].expand(-1, T, -1)
 
     y_lpv, zf_lpv = lpv.waveguide(
-        repeat(k), x, loss=repeat(loss), zi=zi, normalised=True, **indices
+        repeat(k), x, gain=repeat(gain), zi=zi, normalised=True, **indices
     )
     torch.testing.assert_close(y, y_lpv, **TIGHT)
     torch.testing.assert_close(zf, zf_lpv, **TIGHT)
 
 
-@pytest.mark.parametrize("batched", ["k", "loss", "zi"])
+@pytest.mark.parametrize("batched", ["k", "gain", "zi"])
 @pytest.mark.parametrize("waveguide", FILTERS)
 def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, batched):
     # B = T = Q, so that a shared tensor read as batched, or a shared state-space
@@ -169,17 +169,17 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
     indices = dict(right_in_idx=_index(0, 2), left_in_idx=_index(3, 5), out_idx=_index(1, 4, 5))
     args = dict(
         k=_reflection(B, *_steps(waveguide, T), S + 1),
-        loss=_gain(B, *_steps(waveguide, T), S),
+        gain=_gain(B, *_steps(waveguide, T), S),
         zi=torch.randn(B, S, dtype=F64),
     )
     args = {name: t if name == batched else t[0] for name, t in args.items()}
     x = torch.randn(B, T, 4, dtype=F64)
-    k, loss, zi = args["k"], args["loss"], args["zi"]
-    y, zf = waveguide(k, x, loss=loss, zi=zi, **indices)
+    k, gain, zi = args["k"], args["gain"], args["zi"]
+    y, zf = waveguide(k, x, gain=gain, zi=zi, **indices)
     assert y.shape == (B, T, Q) and zf.shape == (B, S)
     for b in range(B):
         k_b, loss_b, zi_b = (t[b] if name == batched else t for name, t in args.items())
-        y_b, zf_b = waveguide(k_b, x[b], loss=loss_b, zi=zi_b, **indices)
+        y_b, zf_b = waveguide(k_b, x[b], gain=loss_b, zi=zi_b, **indices)
         torch.testing.assert_close(y[b], y_b, **TIGHT)
         torch.testing.assert_close(zf[b], zf_b, **TIGHT)
 
@@ -301,9 +301,9 @@ def test_a_junction_listed_twice_sums_its_inputs_and_repeats_its_output():
 def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once():
     torch.manual_seed(0)
     B, S = 2, 5
-    k, loss = _reflection(B, S + 1).half(), _gain(B, S).half()
-    half = lti.wg2ss(k, loss=loss, normalised=True, **_indices(S))
-    single = lti.wg2ss(k.float(), loss=loss.float(), normalised=True, **_indices(S))
+    k, gain = _reflection(B, S + 1).half(), _gain(B, S).half()
+    half = lti.wg2ss(k, gain=gain, normalised=True, **_indices(S))
+    single = lti.wg2ss(k.float(), gain=gain.float(), normalised=True, **_indices(S))
     for h, s in zip(half, single):
         assert h.dtype == torch.float16
         torch.testing.assert_close(h, s.half(), rtol=0, atol=0)

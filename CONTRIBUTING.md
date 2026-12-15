@@ -106,12 +106,16 @@ Filter equations follow Julius O. Smith's *Introduction to Digital Filters with 
 | `A_m(z)`, `\tilde{A}_m(z)` | the polynomial of stage `m` of a lattice and its backward polynomial `z^{-m} \overline{A_m(1 / \bar{z})}`, as in `rc2poly` |
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of stage `m` of a lattice, as in `latcfilt` |
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder, as in `latcfilt` |
-| `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of stage `m` of a normalised lattice, as in `latcfilt` |
+| `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of stage `m` of a normalised lattice, as in `latcfilt`; `c_j` for junction `j` of a normalised waveguide, as in `waveguide` |
+| `S`, `j` | the number of sections of a waveguide, and the index of its junctions, `j = 0, ..., S`, as in `waveguide` |
+| `R_j`, `L_j` | the right-going wave arriving at junction `j` and the left-going wave arriving at junction `j - 1` of a waveguide, as in `waveguide` |
+| `g_i` | the gain of section `i` of a waveguide, as in `waveguide`; `g` is a direct gain |
+| `\mathcal{A}_j` | the cross-sectional areas of a waveguide, as in `waveguide` |
 | `D` | a delay in samples |
-| `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`), which take, return or show a matrix `B`, and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
+| `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`, `wg2ss`, `waveguide`), which take, return or show a matrix `B`, and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function, as in `delay_state_space` |
 
-`k` is only an index, never a gain or a coefficient. The exceptions are the functions that mirror SciPy (`residuez`, `invresz`), which keep SciPy's `k` for the direct term, and the lattice functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`), which keep MATLAB's `k` for the reflection coefficients. Where a function has two forms selected by an argument, such as `delayed_form`, show both equations rather than one parameterised equation. Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`. Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
+`k` is only an index, never a gain or a coefficient. The exceptions are the functions that mirror SciPy (`residuez`, `invresz`), which keep SciPy's `k` for the direct term, and the lattice and waveguide functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`, `wg2ss`, and `waveguide` in `lti` and `lpv`), which use `k` for the reflection coefficients, as MATLAB does for lattices. Where a function has two forms selected by an argument, such as `delayed_form`, show both equations rather than one parameterised equation. Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`. Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
 
 ## Pull requests
 

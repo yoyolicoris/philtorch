@@ -1138,8 +1138,8 @@ _LTI_FILTERING_CASES = [
         "zi must have 3 states, got 2",
         id="latcfilt-zi-states",
     ),
-    # wg2ss(k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, loss): k 1D or 2D
-    # of real values with S + 1 > 1 junctions, loss of S sections and k's dtype, device and
+    # wg2ss(k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, gain): k 1D or 2D
+    # of real values with S + 1 > 1 junctions, gain of S sections and k's dtype, device and
     # batch size, 1-D integer indices on k's device within their ranges; lti.waveguide and
     # lpv.waveguide make these checks through it
     pytest.param(
@@ -1158,24 +1158,24 @@ _LTI_FILTERING_CASES = [
         id="wg2ss-k-no-section",
     ),
     pytest.param(
-        lambda: lti.wg2ss(_zeros(5), loss=_ones(4).float()),
-        "k and loss must share a dtype and a device",
-        id="wg2ss-loss-dtype",
+        lambda: lti.wg2ss(_zeros(5), gain=_ones(4).float()),
+        "k and gain must share a dtype and a device",
+        id="wg2ss-gain-dtype",
     ),
     pytest.param(
-        lambda: lti.wg2ss(_zeros(5), loss=_ones(3)),
-        r"loss must be of shape \(batch, 4\) or \(4\), got \(3,\)",
-        id="wg2ss-loss-sections",
+        lambda: lti.wg2ss(_zeros(5), gain=_ones(3)),
+        r"gain must be of shape \(batch, 4\) or \(4\), got \(3,\)",
+        id="wg2ss-gain-sections",
     ),
     pytest.param(
-        lambda: lti.wg2ss(_zeros(5), loss=_ones(1, 2, 4)),
-        "loss must be of shape",
-        id="wg2ss-loss-3d",
+        lambda: lti.wg2ss(_zeros(5), gain=_ones(1, 2, 4)),
+        "gain must be of shape",
+        id="wg2ss-gain-3d",
     ),
     pytest.param(
-        lambda: lti.wg2ss(_zeros(2, 5), loss=_ones(3, 4)),
-        "k and loss must have the same batch size, got k: 2, loss: 3",
-        id="wg2ss-loss-batch",
+        lambda: lti.wg2ss(_zeros(2, 5), gain=_ones(3, 4)),
+        "k and gain must have the same batch size, got k: 2, gain: 3",
+        id="wg2ss-gain-batch",
     ),
     pytest.param(
         lambda: lti.wg2ss(_zeros(5), right_in_idx=torch.zeros(1, 1, dtype=torch.long)),

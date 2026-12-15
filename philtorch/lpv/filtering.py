@@ -524,7 +524,7 @@ def waveguide(
     out_idx: Tensor | None = None,
     right_out_idx: Tensor | None = None,
     left_out_idx: Tensor | None = None,
-    loss: Tensor | None = None,
+    gain: Tensor | None = None,
     normalised: bool = False,
     zi: Tensor | None = None,
     unroll_factor: int | None = None,
@@ -534,10 +534,13 @@ def waveguide(
     This is :func:`philtorch.lti.waveguide` with the reflection coefficients
     :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`,
     which that docstring explains with the waves, the indices, the outputs and
-    the state. The coefficients of step :math:`n` are those of the instant
-    junction :math:`j` scatters: the odd junctions half a sample after the
-    even ones, with no coefficients interpolated between the steps. With
-    ``normalised=True`` and :math:`|k_j[n]| \le 1`, the energy of the waves
+    the state. Junction :math:`j` scatters at step :math:`n` with
+    :math:`k_j[n]`: the even junctions at the sample :math:`n`, the odd ones
+    half a sample later, with no coefficients interpolated between the steps.
+    The waves that leave it, :math:`R'_j` and :math:`L'_j`, are scaled by the
+    gain of the section they enter at that step: :math:`R_{j+1} = g_{j+1}[n]
+    R'_j` and :math:`L_j = g_j[n] L'_j`. With ``normalised=True``,
+    :math:`|k_j[n]| \le 1` and :math:`|g_i[n]| \le 1`, the energy of the waves
     does not grow while the coefficients vary; with Kelly-Lochbaum junctions
     it can.
 
@@ -553,45 +556,45 @@ def waveguide(
         left_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``, none.
         out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``, which is every junction if no output index is
-            given.
+            Default: ``None``: every junction when :attr:`right_out_idx` and
+            :attr:`left_out_idx` are also ``None``, and none otherwise.
         right_out_idx (Tensor, optional): see
             :func:`philtorch.lti.waveguide`. Default: ``None``, none.
         left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``, none.
-        loss (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
+        gain (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
             shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share
-            them, with section :math:`i` at ``loss[..., n, i - 1]``.
+            them, with section :math:`i` at ``gain[..., n, i - 1]``.
             Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         zi (Tensor, optional): the initial state, of shape
             :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``, all
             zero.
-        unroll_factor (int, optional): see :func:`state_space`. Without it,
-            the native kernels take at most 128 states, :math:`S \le 128`; an
-            integer has no limit on :math:`S`. Default: ``None``.
+        unroll_factor (int, optional): see :func:`state_space`. With the
+            default, :math:`S` is at most 128 on CUDA and MPS and has no limit
+            on CPU; an integer has no limit on any device. Default: ``None``.
 
     Returns:
         Tensor or tuple of Tensor: the outputs, of shape
         :math:`(\text{batch}, N, Q)`, with :math:`Q` the total number of
         output indices, or :math:`S + 1` by default, and with :attr:`zi`, the
         final state, of shape :math:`(\text{batch}, S)`. They are of shape
-        :math:`(N, Q)` and :math:`(S)` when :attr:`k`, :attr:`x`, :attr:`loss`
+        :math:`(N, Q)` and :math:`(S)` when :attr:`k`, :attr:`x`, :attr:`gain`
         and :attr:`zi` are all unbatched; a shared :attr:`zi` with batched
         signals still gives one final state per signal.
 
     Raises:
-        ValueError: if :attr:`k`, :attr:`x`, :attr:`loss` or :attr:`zi` is not
-            real, or they don't share a dtype and a device, has the wrong
-            number of dimensions, a batched :attr:`k`, :attr:`loss` or
-            :attr:`zi` has a batch size other than that of :attr:`x`, the
-            numbers of steps of :attr:`k`, :attr:`x` and :attr:`loss` differ,
-            :attr:`k` has fewer than 2 junctions, an index is not a 1-D
-            integer tensor on the device of :attr:`k` or is out of range,
-            :attr:`x` has other columns than input indices, :attr:`loss` or
-            :attr:`zi` has other than :math:`S` entries per step or signal, or
-            ``unroll_factor`` is below 1.
+        ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
+            real, doesn't share a dtype and a device with the others, or has
+            the wrong number of dimensions; a batched :attr:`k`, :attr:`gain`
+            or :attr:`zi` has a batch size other than that of :attr:`x`; the
+            numbers of steps of :attr:`k`, :attr:`x` and :attr:`gain` differ;
+            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
+            tensor on the device of :attr:`k` or is out of range; the number of
+            columns of :attr:`x` differs from the number of input indices;
+            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
+            step or signal; or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
             larger than 128 on CUDA and MPS.
@@ -599,11 +602,13 @@ def waveguide(
     Example::
 
         >>> from philtorch.lpv import waveguide
-        >>> # A vocal tract of 4 sections in volume-velocity waves, with
-        >>> # k_j = (A_{j+1} - A_j) / (A_j + A_{j+1}) for the areas A_j, the
-        >>> # ends k_0 = 0.75 and k_4 = 0.85, and the last area shrinking over
-        >>> # 8 samples. A glottal impulse enters the right-going wave at
-        >>> # junction 0, and the lips output the wave arriving at junction 4.
+        >>> # A vocal tract of 4 sections in volume-velocity waves, whose
+        >>> # reflections are the negatives of the pressure ones from the
+        >>> # section areas, the last area shrinking over 8 samples. The ends
+        >>> # k_0 = 0.75 and k_4 = 0.85 are a nearly closed glottis and a nearly
+        >>> # open lip end (+1 would be closed and open). A glottal impulse
+        >>> # enters the right-going wave at junction 0, and the output is the
+        >>> # wave arriving at the lips, junction 4.
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
@@ -619,13 +624,13 @@ def waveguide(
         tensor([ 0.0000,  0.0000,  1.1064,  0.3250, -0.6468, -0.1998, -0.1286,
                 -0.3099])
     """
-    squeeze_first = all(t is None or t.dim() == d for t, d in ((k, 2), (loss, 2), (x, 2), (zi, 1)))
-    _check_shared(k=k, x=x, loss=loss, zi=zi)
+    squeeze_first = all(t is None or t.dim() == d for t, d in ((k, 2), (gain, 2), (x, 2), (zi, 1)))
+    _check_shared(k=k, x=x, gain=gain, zi=zi)
     batch = x.size(0) if x.dim() == 3 else 1
     for name, t, dims in (
         ("x", x, (2, 3)),
         ("k", k, (2, 3)),
-        ("loss", loss, (2, 3)),
+        ("gain", gain, (2, 3)),
         ("zi", zi, (1, 2)),
     ):
         if t is None:
@@ -644,7 +649,7 @@ def waveguide(
             )
     # Time goes into the batch dimension: one waveguide per step. A batched
     # coefficient makes the shared one batched, as wg2ss takes a batch or none.
-    batched = k.dim() == 3 or (loss is not None and loss.dim() == 3)
+    batched = k.dim() == 3 or (gain is not None and gain.dim() == 3)
 
     def per_step(t: Tensor | None) -> Tensor | None:
         return t if t is None or not batched else t.expand(batch, -1, -1).flatten(0, 1)
@@ -656,7 +661,7 @@ def waveguide(
         out_idx,
         right_out_idx,
         left_out_idx,
-        per_step(loss),
+        per_step(gain),
         normalised,
     )
     if batched:
