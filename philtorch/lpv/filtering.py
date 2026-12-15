@@ -548,11 +548,10 @@ def waveguide(
             1 + k_j[n] and L'_j through k_j[n], and L_{j+1} reaches L'_j
             through 1 - k_j[n] and R'_j through -k_j[n].
 
-    In step :math:`n`, junction :math:`j` scatters with :math:`k_j[n]`, at
-    step :math:`n` for an even :math:`j` and half a sample later for an odd
-    one, and the waves that leave it take the gain :math:`g_i[n]` of the
-    section they enter. No coefficients are interpolated between the steps. With
-    ``normalised=True``, the junctions are rotations, with
+    Junction :math:`j` scatters with :math:`k_j[n]`, at step :math:`n` for an
+    even :math:`j` and half a sample later for an odd one, and the waves that
+    leave it take the gain :math:`g_i[n]` of the section they enter. No
+    coefficients are interpolated between the steps. With ``normalised=True``,
     :math:`c_j[n] = \sqrt{1 - k_j[n]^2}`:
 
     .. image:: /figures/waveguide_junction_normalised_lpv.svg
@@ -561,10 +560,9 @@ def waveguide(
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
     Then, if :math:`|k_j[n]| \le 1` and :math:`|g_i[n]| \le 1` at every step
-    and there is no input (:math:`P = 0` or :attr:`x` is zero), the energy of
-    the state, the sum of squares of its entries, never increases from one
-    step to the next, however the coefficients vary; with Kelly-Lochbaum
-    junctions it can.
+    and there is no input, the energy of the state, the sum of squares of its
+    entries, never increases from one step to the next, however the
+    coefficients vary; with Kelly-Lochbaum junctions it can.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape

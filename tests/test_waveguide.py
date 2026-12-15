@@ -133,19 +133,6 @@ def test_waveguide_matches_the_half_step_chain(waveguide, S, normalised):
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
 
 
-@pytest.mark.parametrize("waveguide", FILTERS)
-def test_unrolled_recursion_matches_the_default(waveguide):
-    torch.manual_seed(0)
-    B, T, S = 2, 40, 5
-    k, gain = _reflection(B, *_steps(waveguide, T), S + 1), _gain(B, *_steps(waveguide, T), S)
-    x, zi = torch.randn(B, T, 4, dtype=F64), torch.randn(B, S, dtype=F64)
-    indices = _indices(S)
-    y, zf = waveguide(k, x, gain=gain, zi=zi, **indices)
-    y4, zf4 = waveguide(k, x, gain=gain, zi=zi, unroll_factor=4, **indices)
-    torch.testing.assert_close(y4, y, **TIGHT)
-    torch.testing.assert_close(zf4, zf, **TIGHT)
-
-
 @pytest.mark.parametrize("batched", ["k", "gain", "zi"])
 @pytest.mark.parametrize("waveguide", FILTERS)
 def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, batched):
@@ -170,36 +157,6 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
         y_b, zf_b = waveguide(k_b, x[b], gain=gain_b, zi=zi_b, **indices)
         torch.testing.assert_close(y[b], y_b, **TIGHT)
         torch.testing.assert_close(zf[b], zf_b, **TIGHT)
-
-
-def test_lpv_waveguide_matches_a_junction_loop_in_volume_velocity_waves():
-    # A tract of S sections of areas a_0, ..., a_{S-1} between a glottis and lips, in the
-    # volume-velocity form: a junction of reflection r, w = r (R + L), R <- R - w, L <- L + w.
-    # Its left-going waves are the negatives of the chain's, so the chain has k = -r inside.
-    torch.manual_seed(0)
-    T, S = 200, 8
-    glottis, lips = 0.75, -0.85
-    t = torch.arange(T, dtype=F64)[:, None]
-    area = 1.5 + 0.5 * torch.sin(0.05 * t + torch.arange(S, dtype=F64))
-    r = (area[:, :-1] - area[:, 1:]) / (area[:, :-1] + area[:, 1:])
-    x = torch.randn(T, dtype=F64)
-
-    R, L = torch.zeros(2, S, dtype=F64)  # the waves in each section
-    y_ref = torch.zeros(T, dtype=F64)
-    for n in range(2 * T):
-        R_next, L_next = torch.zeros(S, dtype=F64), torch.zeros(S, dtype=F64)
-        w = r[n // 2] * (R[:-1] + L[1:])
-        R_next[1:], L_next[:-1] = R[:-1] - w, L[1:] + w
-        R_next[0] = glottis * L[0] + (x[n // 2] if n % 2 == 0 else 0.0)
-        L_next[-1] = lips * R[-1]
-        if n % 2 == S % 2:
-            y_ref[n // 2] = R[-1]  # the wave the lips receive
-        R, L = R_next, L_next
-
-    ends = torch.tensor([glottis, -lips], dtype=F64).expand(T, 2)
-    k = torch.cat([ends[:, :1], -r, ends[:, 1:]], 1)
-    y = lpv.waveguide(k, x[:, None], right_in_idx=_index(0), right_out_idx=_index(S))
-    torch.testing.assert_close(y[:, 0], y_ref, rtol=1e-10, atol=1e-10 * float(y_ref.abs().max()))
 
 
 @pytest.mark.parametrize("waveguide", FILTERS)

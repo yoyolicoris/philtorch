@@ -968,10 +968,11 @@ def waveguide(
 
     The waves are pressure waves or volume-velocity waves, whichever
     :math:`k_j` describe, the volume velocity being positive towards larger
-    :math:`j`; the wave variable, the sum of the two waves, is the pressure or
-    the volume velocity. In pressure waves, :math:`k_0 = -1` and
-    :math:`k_S = 1` close the ends and :math:`k_0 = 1` and :math:`k_S = -1`
-    open them; volume-velocity waves have the opposite signs.
+    :math:`j`; the wave variable, the sum of the right- and left-going waves
+    at a point, is the pressure or the volume velocity. In pressure waves,
+    :math:`k_0 = -1` and :math:`k_S = 1` close the ends and :math:`k_0 = 1`
+    and :math:`k_S = -1` open them; volume-velocity waves have the opposite
+    signs.
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with

@@ -109,7 +109,7 @@ Filter equations follow Julius O. Smith's *Introduction to Digital Filters with 
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder, as in `latcfilt` |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of stage `m` of a normalised lattice, as in `latcfilt`; `c_j` for junction `j` of a normalised waveguide, as in `waveguide` |
 | `S`, `j` | the number of sections of a waveguide, and the index of its junctions, `j = 0, ..., S`, as in `waveguide`; `S` is the flat number of sections of all the filters in `sos2tf`, `sos2ss` and `sosfilt` |
-| `R_j`, `L_j` | the right-going wave arriving at junction `j` and the left-going wave arriving at junction `j - 1` of a waveguide, as in `waveguide` |
+| `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going wave arriving at junction `j - 1` of a waveguide; the right- and left-going waves leaving junction `j`, as in `waveguide` |
 | `g_i` | the gain of section `i` of a waveguide, as in `waveguide`; `g` is a direct gain |
 | `D` | a delay in samples |
 | `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`, `wg2ss`, `waveguide`), which take, return or show a matrix `B`, and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |

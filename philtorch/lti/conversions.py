@@ -342,8 +342,8 @@ def _sos2ss(sos: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
 
 
 def _times_tridiagonal(v: Tensor, diag: Tensor, sub: Tensor, sup: Tensor) -> Tensor:
-    """Return ``v @ M`` for the tridiagonal ``M`` of these diagonals, whose batch
-    dimensions broadcast with those of ``v`` and which have no rows."""
+    """Return ``v @ M`` for the tridiagonal ``M`` given by its three diagonals,
+    whose batch dimensions broadcast with those of ``v``."""
     diag, sub, sup = diag[..., None, :], sub[..., None, :], sup[..., None, :]
     out = v * diag
     out[..., :-1].addcmul_(v[..., 1:], sub)
@@ -402,7 +402,7 @@ def wg2ss(
 
     for an odd :math:`S`, :math:`K_\text{o}` ends with :math:`k_S` and
     :math:`K_\text{e}` with the block of junction :math:`S - 1`. With
-    ``normalised=True``, :math:`c_j` replaces :math:`1 + k_j` and
+    ``normalised=True``, :math:`\sqrt{1 - k_j^2}` replaces :math:`1 + k_j` and
     :math:`1 - k_j`. Then
 
     .. math::
@@ -437,7 +437,8 @@ def wg2ss(
           - column :math:`j + 1`
         * - wave variable (:attr:`out_idx`)
           - :math:`1 + k_j`
-          - :math:`1 - k_j`, or :math:`c_j` with ``normalised=True``
+          - :math:`1 - k_j`, or :math:`\sqrt{1 - k_j^2}` with
+            ``normalised=True``
         * - :math:`R_j` (:attr:`right_out_idx`)
           - 1
           - 0
@@ -451,7 +452,7 @@ def wg2ss(
     Args:
         k (Tensor): reflection coefficients, of shape
             :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
-            across the signals, with :math:`S \ge 1`.
+            across the batch, with :math:`S \ge 1`.
         right_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no input.
         left_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
@@ -464,7 +465,7 @@ def wg2ss(
             Default: ``None``, no output.
         gain (Tensor, optional): see :func:`~philtorch.lti.waveguide`. If
             only one of :attr:`k` and :attr:`gain` is batched, the other is
-            shared across the signals. Default: ``None``, all 1.
+            shared across the batch. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
 
