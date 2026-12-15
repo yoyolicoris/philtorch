@@ -376,8 +376,9 @@ def wg2ss(
     Below, the rows and columns of the matrices are numbered by section,
     :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
     the section gains, half a sample is the scattering of the junctions of one
-    parity, :math:`K_\text{e}` for the even ones and :math:`K_\text{o}` for the
-    odd ones, followed by :math:`G`. For an even :math:`S`,
+    parity, followed by :math:`G`. The subscripts e and o mark the even and
+    the odd junctions: :math:`K_\text{e}` scatters at the even ones and
+    :math:`K_\text{o}` at the odd ones. For an even :math:`S`,
 
     .. math::
         K_\text{e} = \begin{bmatrix}
@@ -479,7 +480,8 @@ def wg2ss(
         unbatched. :math:`P` is the total number of entries of
         :attr:`right_in_idx` and :attr:`left_in_idx`, and :math:`Q` that of
         :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`, or
-        :math:`S + 1` by default.
+        :math:`S + 1` by default. With no input index, :math:`P = 0`, and
+        :math:`B` and :math:`D` are empty.
 
     Raises:
         ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,

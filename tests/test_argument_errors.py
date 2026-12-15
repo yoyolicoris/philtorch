@@ -245,14 +245,29 @@ _LPV_FILTERING_CASES = [
         "k, v and x must have the same number of steps, got k: 5, v: 4, x: 5",
         id="latcfilt-steps",
     ),
-    # waveguide(k, x, right_in_idx, ..., zi): k 2D or 3D, x 2D or 3D, zi 1D or 2D, one number
-    # of steps, a batched k of the batch size of x, one column of x per input index, zi with
-    # S states; lti.waveguide runs the same checks, and the checks of wg2ss and of
-    # state_space are made by the other functions' cases
+    # waveguide(k, x, right_in_idx, ..., gain, zi): x, gain and zi of k's dtype and device, k 2D
+    # or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, a batched k of the batch size of x,
+    # one column of x per input index, gain with S sections, zi with S states; lti.waveguide
+    # runs the same checks, and the checks of wg2ss and of state_space are made by the other
+    # functions' cases
     pytest.param(
         lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1).float(), right_in_idx=torch.tensor([0])),
         "k and x must share a dtype and a device",
         id="waveguide-x-dtype",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), gain=_ones(6, 4).float()
+        ),
+        "k, x and gain must share a dtype and a device",
+        id="waveguide-gain-dtype",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(4).float()
+        ),
+        "k, x and zi must share a dtype and a device",
+        id="waveguide-zi-dtype",
     ),
     pytest.param(
         lambda: lpv.waveguide(_zeros(6, 5), _ones(6), right_in_idx=torch.tensor([0])),
