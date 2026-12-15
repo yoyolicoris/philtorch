@@ -382,28 +382,30 @@ def wg2ss(
 
     .. math::
         \Phi_\text{e} = \begin{bmatrix}
-            -g_1 k_0 & 0 & 0 & 0 & 0 & \cdots \\
-            0 & g_2 k_2 & g_2 (1 - k_2) & 0 & 0 & \cdots \\
-            0 & g_3 (1 + k_2) & -g_3 k_2 & 0 & 0 & \cdots \\
-            0 & 0 & 0 & g_4 k_4 & g_4 (1 - k_4) & \cdots \\
-            0 & 0 & 0 & g_5 (1 + k_4) & -g_5 k_4 & \cdots \\
-            \vdots & \vdots & \vdots & \vdots & \vdots & \ddots
+            -g_1 k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
+            0 & g_2 k_2 & g_2 (1 - k_2) & \cdots & 0 & 0 & 0 \\
+            0 & g_3 (1 + k_2) & -g_3 k_2 & \cdots & 0 & 0 & 0 \\
+            \vdots & \vdots & \vdots & \ddots & \vdots & \vdots & \vdots \\
+            0 & 0 & 0 & \cdots & g_{S-2} k_{S-2} & g_{S-2} (1 - k_{S-2}) & 0 \\
+            0 & 0 & 0 & \cdots & g_{S-1} (1 + k_{S-2}) & -g_{S-1} k_{S-2} & 0 \\
+            0 & 0 & 0 & \cdots & 0 & 0 & g_S k_S
         \end{bmatrix},
 
     .. math::
         \Phi_\text{o} = \begin{bmatrix}
-            g_1 k_1 & g_1 (1 - k_1) & 0 & 0 & \cdots \\
-            g_2 (1 + k_1) & -g_2 k_1 & 0 & 0 & \cdots \\
-            0 & 0 & g_3 k_3 & g_3 (1 - k_3) & \cdots \\
-            0 & 0 & g_4 (1 + k_3) & -g_4 k_3 & \cdots \\
-            \vdots & \vdots & \vdots & \vdots & \ddots
-        \end{bmatrix}.
+            g_1 k_1 & g_1 (1 - k_1) & 0 & \cdots & 0 & 0 \\
+            g_2 (1 + k_1) & -g_2 k_1 & 0 & \cdots & 0 & 0 \\
+            0 & 0 & g_3 k_3 & \cdots & 0 & 0 \\
+            \vdots & \vdots & \vdots & \ddots & \vdots & \vdots \\
+            0 & 0 & 0 & \cdots & g_{S-1} k_{S-1} & g_{S-1} (1 - k_{S-1}) \\
+            0 & 0 & 0 & \cdots & g_S (1 + k_{S-1}) & -g_S k_{S-1}
+        \end{bmatrix},
 
-    Row and column :math:`i` are section :math:`i`'s. Each inner junction
-    :math:`j` fills the 2-by-2 block of sections :math:`j` and :math:`j + 1`,
-    and the matrix of the parity of :math:`S` ends with :math:`g_S k_S`, from
-    junction :math:`S`. With ``normalised=True``, :math:`c_j` replaces
-    :math:`1 + k_j` and :math:`1 - k_j`. A sample is the two halves:
+    shown for an even :math:`S`; for an odd :math:`S`, :math:`\Phi_\text{o}`
+    ends with :math:`g_S k_S` and :math:`\Phi_\text{e}` with the block of
+    junction :math:`S - 1`. Row and column :math:`i` are section :math:`i`'s.
+    With ``normalised=True``, :math:`c_j` replaces :math:`1 + k_j` and
+    :math:`1 - k_j`. A sample is the two halves:
 
     .. math::
         A = \Phi_\text{o} \Phi_\text{e}.
