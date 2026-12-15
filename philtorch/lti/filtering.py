@@ -966,14 +966,11 @@ def waveguide(
     Nothing arrives from beyond the ends, :math:`R_0 = L_{S+1} = 0`, so the
     ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_S = k_S R_S`.
 
-    The waves are pressure waves or volume-velocity waves, the volume
-    velocity being positive towards larger :math:`j`. No argument selects
-    them: the formula that computes :math:`k_j` does, as the table below
-    shows. Section :math:`i` has the cross-sectional area
-    :math:`\mathcal{A}_i` and the impedance :math:`Z_i \propto
-    1 / \mathcal{A}_i`: for air, the density times the speed of sound over
-    :math:`\mathcal{A}_i`. The tubes beyond the ends are sections 0 and
-    :math:`S + 1`.
+    The waves are either pressure waves or volume-velocity waves, whichever
+    :math:`k_j` describe; volume velocity counts as positive towards larger
+    :math:`j`. With :math:`\mathcal{A}_i` the cross-sectional area of section
+    :math:`i` and :math:`Z_i \propto 1 / \mathcal{A}_i` its impedance, the
+    tubes beyond the ends being sections 0 and :math:`S + 1`:
 
     .. list-table::
         :header-rows: 1
@@ -987,9 +984,6 @@ def waveguide(
             {\mathcal{A}_j + \mathcal{A}_{j+1}}`
           - :math:`\frac{\mathcal{A}_{j+1} - \mathcal{A}_j}
             {\mathcal{A}_j + \mathcal{A}_{j+1}}`
-        * - :math:`Z_{j+1} / Z_j`
-          - :math:`\frac{1 + k_j}{1 - k_j}`
-          - :math:`\frac{1 - k_j}{1 + k_j}`
         * - closed ends
           - :math:`k_0 = -1`, :math:`k_S = 1`
           - :math:`k_0 = 1`, :math:`k_S = -1`
@@ -1000,7 +994,7 @@ def waveguide(
           - the pressure
           - the volume velocity
 
-    With ``normalised=True``, the junctions are the rotations of `Normalized
+    With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with
     :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for :math:`|k_j| > 1`:
 
@@ -1013,83 +1007,67 @@ def waveguide(
         R'_j &= c_j R_j - k_j L_{j+1}, \\
         L'_j &= k_j R_j + c_j L_{j+1}.
 
-    The waves are then in normalised units, and so are :attr:`x` and the
-    outputs. The caller converts an input to them by dividing a pressure by
-    :math:`\sqrt{Z}`, or multiplying a volume velocity by it, and converts an
-    output back the opposite way. :math:`Z` is
+    Its waves, and so :attr:`x` and the outputs, are pressures divided by
+    :math:`\sqrt{Z}` or volume velocities multiplied by it, with the
+    :math:`Z_i` of the section a wave travels in, or the :math:`Z_j` of the
+    section left of junction :math:`j` for the wave variable and a source
+    there. At :math:`|k_j| = 1` the gradient of :math:`k_j` is infinite, or
+    NaN where nothing depends on :math:`c_j`: pass such a fixed :math:`k_j`,
+    as a closed end, as a constant.
 
-    - for a wave, and an input added to it, the :math:`Z_i` of the section
-      the wave is in or enters;
-    - for the wave variable at junction :math:`j`, and a source there as the
-      inputs below describe, the :math:`Z_j` of section :math:`j`, left of
-      the junction.
+    The filter runs as the model of :func:`philtorch.lti.state_space` with the
+    matrices of :func:`wg2ss`, which also lays out the state. As in
+    `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the even junctions
+    scatter at step :math:`n` and the odd ones half a sample later, when their
+    inputs and outputs of step :math:`n` are taken.
 
-    At :math:`|k_j| = 1`, the derivative of :math:`c_j` is infinite, so the
-    gradient of :math:`k_j` is infinite, or NaN where the gradient reaching
-    :math:`c_j` is zero. Pass such a fixed :math:`k_j` as a constant, for
-    example by concatenating constant ends with the junctions that are
-    trained.
-
-    The filter runs as the state-space model of
-    :func:`philtorch.lti.state_space` with the matrices of :func:`wg2ss`,
-    which also lays out its state, the waves that arrive at the even
-    junctions. As in `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the
-    even junctions scatter at step :math:`n` and the odd ones half a sample
-    later, and the inputs and outputs of the odd junctions at step :math:`n`
-    are those of that later instant.
-
-    The inputs:
-
-    - An input is added to the wave that leaves its junction, :math:`R'_j`
-      for :attr:`right_in_idx` and :math:`L'_j` for :attr:`left_in_idx`, so
-      the gain of the section it enters scales it too.
-    - A junction listed twice adds up its inputs.
-    - A source at an end feeds the only wave that leaves it into the chain,
-      :math:`R'_0` or :math:`L'_S`.
-    - A source at an inner junction :math:`j` makes the pressure or the
-      volume velocity jump across the junction, from its value on the left
-      to its value on the right: :math:`s` is a jump in the wave variable,
-      and :math:`w` one in the other quantity. In pressure waves, :math:`s`
-      is a series pressure source and :math:`w` a parallel flow source; in
-      volume-velocity waves, the reverse. A jump feeds both waves: list
-      :math:`j` in both indices, and give the two columns of :attr:`x` the
-      weights in the table below, which for :math:`w` need :math:`Z_j`
-      itself, not only the ratios above. With ``normalised=True``, the jumps
-      :math:`\tilde{s}` and :math:`\tilde{w}` are in normalised units.
+    An input is added to the wave that leaves its junction, :math:`R'_j` for
+    :attr:`right_in_idx` and :math:`L'_j` for :attr:`left_in_idx`, before it
+    crosses its section, and a junction listed twice adds up its inputs. A
+    source at an end is the input of the one wave leaving into the chain. A
+    source at an inner junction :math:`j` makes the pressure (a series
+    pressure source) or the volume velocity (a parallel flow source) jump
+    across the junction, from left to right. It feeds both waves: list
+    :math:`j` in both indices and feed the two columns the source's signal
+    times these weights:
 
     .. list-table::
         :header-rows: 1
-        :stub-columns: 1
+        :stub-columns: 2
 
-        * - jump
+        * - waves
+          - source
           - into :math:`R'_j`
           - into :math:`L'_j`
-        * - :math:`s`
-          - :math:`\frac{1 + k_j}{2} s`
-          - :math:`-\frac{1 - k_j}{2} s`
-        * - :math:`w`, pressure waves
-          - :math:`\frac{1 + k_j}{2} Z_j w`
-          - :math:`\frac{1 + k_j}{2} Z_j w`
-        * - :math:`w`, volume-velocity waves
-          - :math:`\frac{1 + k_j}{2 Z_j} w`
-          - :math:`\frac{1 + k_j}{2 Z_j} w`
-        * - :math:`\tilde{s}`, normalised
-          - :math:`\frac{c_j}{2} \tilde{s}`
-          - :math:`-\frac{1 - k_j}{2} \tilde{s}`
-        * - :math:`\tilde{w}`, normalised
-          - :math:`\frac{c_j}{2} \tilde{w}`
-          - :math:`\frac{1 + k_j}{2} \tilde{w}`
+        * - pressure
+          - series pressure
+          - :math:`\frac{1 + k_j}{2}`
+          - :math:`-\frac{1 - k_j}{2}`
+        * - pressure
+          - parallel flow
+          - :math:`\frac{1 + k_j}{2} Z_j`
+          - :math:`\frac{1 + k_j}{2} Z_j`
+        * - volume velocity
+          - parallel flow
+          - :math:`\frac{1 + k_j}{2}`
+          - :math:`-\frac{1 - k_j}{2}`
+        * - volume velocity
+          - series pressure
+          - :math:`\frac{1 + k_j}{2 Z_j}`
+          - :math:`\frac{1 + k_j}{2 Z_j}`
 
-    The outputs, in the order :attr:`out_idx`, :attr:`right_out_idx`,
-    :attr:`left_out_idx`, have a column per index, repeated if the index
-    repeats:
+    With ``normalised=True``, the weights into :math:`R'_j` are
+    :math:`c_j / 2`, and :math:`Z_j` drops out of the others.
 
-    - the wave variable at junction :math:`j`, as the arriving waves give it,
-      before the junction's inputs are added:
-      :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`, or with ``normalised=True``
-      :math:`(1 + k_j) R_j + c_j L_{j+1}`. The latter is 0 at junction 0 for
-      a closed or open left end, :math:`|k_0| = 1`, where :math:`c_0 = 0`;
-    - the arriving wave :math:`R_j` or :math:`L_{j+1}` at junction :math:`j`.
+    The outputs come in the order :attr:`out_idx`, :attr:`right_out_idx`,
+    :attr:`left_out_idx`, one column per index:
+
+    - :attr:`out_idx`: the wave variable at junction :math:`j`, from the waves
+      that arrive there, before its own inputs are added:
+      :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`, or
+      :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``;
+    - :attr:`right_out_idx`: the arriving wave :math:`R_j`;
+    - :attr:`left_out_idx`: the arriving wave :math:`L_{j+1}`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
