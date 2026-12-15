@@ -467,8 +467,9 @@ def wg2ss(
 
     # The junction's matrix [[rr, lr], [rl, ll]]; the waves are R_j and L_{j+1}
     # arriving at junction j.
-    if normalised:  # c_0 and c_S meet no wave in A
-        rr = ll = F.pad((1 - k[..., 1:S].square()).sqrt(), (1, 1))
+    if normalised:  # c_j = 0 at a closed or open junction, with a zero gradient
+        end = k.abs() == 1
+        rr = ll = (1 - k.masked_fill(end, 0).square()).sqrt().masked_fill(end, 0)
     else:
         rr, ll = 1 + k, 1 - k
     # State p holds R_{p+1} or L_{p+1}, whichever the class has there. A scatter
@@ -491,22 +492,15 @@ def wg2ss(
 
     # Output rows over the padded states R_0, L_1 = state 0, ..., R_S, L_{S+1}
     # (only waves in the chain count), cropped to the S states.
-    def hot(idx: Tensor) -> Tensor:
-        return F.one_hot(idx, S + 2).to(k.dtype).expand(*k.shape[:-1], -1, -1)
-
-    k_out = k[..., out].where(out < S, 0)  # L_{S+1} = 0: c_S meets no wave
-    ll_out = (1 - k_out.square()).sqrt() if normalised else 1 - k_out
-    rows = torch.cat(
-        [
-            (1 + k)[..., out, None] * hot(out) + ll_out[..., None] * hot(out + 1),
-            hot(right_out),
-            hot(left_out + 1),
-        ],
-        dim=-2,
-    )[..., 1 : S + 1]
-    odd = torch.cat([out, right_out, left_out])[:, None] % 2
-    rows_odd = rows * odd
-    return Po @ Pe, Po @ Ee + Eo, rows - rows_odd + rows_odd @ Pe, rows_odd @ Ee
+    order = torch.cat([out, right_out, left_out])
+    q = torch.arange(order.numel(), device=k.device)
+    rows = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)
+    rows[..., q[: out.numel()], out] = (1 + k)[..., out]
+    rows[..., q[: out.numel()], out + 1] = ll[..., out]
+    rows[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
+    rows = rows[..., 1 : S + 1]
+    odd = (order % 2 == 1)[:, None]
+    return Po @ Pe, Po @ Ee + Eo, torch.where(odd, rows @ Pe, rows), torch.where(odd, rows @ Ee, 0)
 
 
 @_in_accumulation_dtype
