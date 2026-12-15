@@ -355,20 +355,23 @@ def wg2ss(
     r"""Convert a waveguide to a state-space model.
 
     The matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` are those of the
-    model
+    recursion of :func:`~philtorch.lti.waveguide`, whose docstring defines the
+    state and the arguments.
 
-    .. math::
-        \mathbf{h}[n + 1] &= A \mathbf{h}[n] + B \mathbf{x}[n], \\
-        \mathbf{y}[n] &= C \mathbf{h}[n] + D \mathbf{x}[n]
-
-    that :func:`~philtorch.lti.waveguide` runs, which defines the state and the
-    arguments.
+    For time-varying coefficients, reshape :attr:`k` of shape
+    :math:`(\text{batch}, N, S + 1)` to :math:`(\text{batch} \cdot N, S + 1)`,
+    and likewise :attr:`gain`, and reshape the matrices to
+    :math:`(\text{batch}, N, \dots)`. Matrix :math:`n` then maps
+    :math:`\mathbf{h}[n]` to :math:`\mathbf{h}[n + 1]` with the coefficients of
+    step :math:`n`, as :func:`philtorch.lpv.state_space` takes them.
+    Coefficients of shape :math:`(N, S + 1)` that every batch element shares
+    need no reshape: they give matrices of shape :math:`(N, \dots)`, which
+    :func:`philtorch.lpv.state_space` shares in the same way.
 
     Args:
         k (Tensor): reflection coefficients, of shape
-            :math:`(\text{batch}, S + 1)` or :math:`(S + 1)`, with
-            :math:`S \ge 1`. A batched :attr:`k` and :attr:`gain` have the
-            same batch size.
+            :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
+            across the batch, with :math:`S \ge 1`.
         right_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no input.
         left_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
@@ -381,8 +384,9 @@ def wg2ss(
         left_out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no output.
         gain (Tensor, optional): section gains, of shape
-            :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
-            all 1.
+            :math:`(\text{batch}, S)`, or :math:`(S)` to share them. A shared
+            :attr:`gain` may go with a batched :attr:`k` and the reverse.
+            Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
 
@@ -390,27 +394,22 @@ def wg2ss(
         tuple of Tensor: the matrices :math:`A`, :math:`B`, :math:`C` and
         :math:`D`, of :attr:`k`'s dtype, of shapes
         :math:`(\text{batch}, S, S)`, :math:`(\text{batch}, S, P)`,
-        :math:`(\text{batch}, Q, S)` and :math:`(\text{batch}, Q, P)`, with
-        :math:`P` inputs and :math:`Q` outputs, or without the batch
-        dimension when :attr:`k` and :attr:`gain` are unbatched.
-
-        For time-varying coefficients, reshape :attr:`k` of shape
-        :math:`(\text{batch}, N, S + 1)` to
-        :math:`(\text{batch} \cdot N, S + 1)`, and likewise :attr:`gain`, and
-        reshape the matrices to :math:`(\text{batch}, N, \dots)`: matrix
-        :math:`n` maps :math:`\mathbf{h}[n]` to :math:`\mathbf{h}[n + 1]` with
-        the coefficients of step :math:`n`, as
-        :func:`philtorch.lpv.state_space` takes them. Coefficients of shape
-        :math:`(N, S + 1)`, shared by all signals, need no reshape: their
-        matrices of shape :math:`(N, \dots)` are shared.
+        :math:`(\text{batch}, Q, S)` and :math:`(\text{batch}, Q, P)`, or
+        without the batch dimension when :attr:`k` and :attr:`gain` are
+        unbatched. :math:`P` is the total number of entries of
+        :attr:`right_in_idx` and :attr:`left_in_idx`, and the columns of
+        :math:`B` go to the right inputs and then the left ones. :math:`Q` is
+        the total number of entries of :attr:`out_idx`,
+        :attr:`right_out_idx` and :attr:`left_out_idx`, or :math:`S + 1` by
+        default, and the rows of :math:`C` go in that order.
 
     Raises:
         ValueError: if :attr:`k` is not real, or :attr:`k` or :attr:`gain` is
             not 1-D or 2-D, :attr:`k` has fewer than 2 junctions,
             :attr:`gain` doesn't share a dtype and a device with :attr:`k`,
-            has other than :math:`S` sections or has another batch size than
-            a batched :attr:`k`, or an index is not a 1-D integer tensor on
-            :attr:`k`'s device or is out of range.
+            has other than :math:`S` sections, or a batch size different from
+            that of a batched :attr:`k`, or an index is not a 1-D integer
+            tensor on :attr:`k`'s device or is out of range.
 
     Example::
 
@@ -422,7 +421,8 @@ def wg2ss(
         ... )
         >>> A.shape
         torch.Size([2, 2])
-        >>> # the input enters state 1 and the output reads it: y[n] = x[n - 1]
+        >>> # the input enters entry 1 of h, the wave R_2, and the output reads
+        >>> # it: y[n] = x[n - 1]
         >>> B.flatten(), C.flatten()
         (tensor([0., 1.]), tensor([0., 1.]))
     """
@@ -467,18 +467,21 @@ def wg2ss(
 
     # The junction's matrix [[rr, lr], [rl, ll]]; the waves are R_j and L_{j+1}
     # arriving at junction j.
-    rr, ll = (1 + k, 1 - k) if not normalised else 2 * [(1 - k.square()).sqrt()]
+    if normalised:  # c_0 and c_S meet no wave in A
+        rr = ll = F.pad((1 - k[..., 1:S].square()).sqrt(), (1, 1))
+    else:
+        rr, ll = 1 + k, 1 - k
     # State p holds R_{p+1} or L_{p+1}, whichever the class has there. A scatter
     # matrix takes the waves arriving at the junctions of one parity to the
     # waves after their next section. The parity is the first dimension.
     parity = torch.arange(2, device=k.device).view(2, *[1] * max(k.dim(), gain.dim()))
     mask = torch.arange(S + 1, device=k.device) % 2 == parity
-    scatter = (
-        torch.diag_embed(torch.where(mask[..., 1:], k[..., 1:], -k[..., :-1]))
-        + torch.diag_embed((rr * mask)[..., 1:S], -1)
-        + torch.diag_embed((ll * mask)[..., 1:S], 1)
-    )
-    Pe, Po = gain[..., None] * scatter
+    batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
+    scatter = k.new_zeros(2, *batch, S, S)
+    scatter.diagonal(0, -2, -1).copy_(gain * torch.where(mask[..., 1:], k[..., 1:], -k[..., :-1]))
+    scatter.diagonal(-1, -2, -1).copy_(gain[..., 1:] * (rr * mask)[..., 1:S])
+    scatter.diagonal(1, -2, -1).copy_(gain[..., :-1] * (ll * mask)[..., 1:S])
+    Pe, Po = scatter
 
     # Each input enters the state of its wave, scaled by that section's gain.
     in_state = F.one_hot(torch.cat([right_in, left_in - 1]), S).T.to(k.dtype)
@@ -491,9 +494,11 @@ def wg2ss(
     def hot(idx: Tensor) -> Tensor:
         return F.one_hot(idx, S + 2).to(k.dtype).expand(*k.shape[:-1], -1, -1)
 
+    k_out = k[..., out].where(out < S, 0)  # L_{S+1} = 0: c_S meets no wave
+    ll_out = (1 - k_out.square()).sqrt() if normalised else 1 - k_out
     rows = torch.cat(
         [
-            (1 + k)[..., out, None] * hot(out) + ll[..., out, None] * hot(out + 1),
+            (1 + k)[..., out, None] * hot(out) + ll_out[..., None] * hot(out + 1),
             hot(right_out),
             hot(left_out + 1),
         ],

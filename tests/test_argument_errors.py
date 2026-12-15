@@ -1246,13 +1246,6 @@ _LTI_FILTERING_CASES = [
         "zi must have 4 states, got 3",
         id="waveguide-zi-states",
     ),
-    pytest.param(
-        lambda: lti.waveguide(
-            _zeros(5), _ones(6, 1), right_in_idx=torch.tensor([0]), unroll_factor=0
-        ),
-        "unroll_factor must be None or at least 1, got 0",
-        id="waveguide-unroll-factor",
-    ),
     # unique_roots(p, tol, rtype): p 1D or 2D
     pytest.param(
         lambda: lti.unique_roots(_ones(1, 2, 3)),

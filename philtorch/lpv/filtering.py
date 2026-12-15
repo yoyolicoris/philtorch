@@ -8,7 +8,6 @@ from torch import Tensor
 
 from .. import _ssm
 from .._torchlpc import lpc
-from ..lti.conversions import wg2ss
 from ..lti.filtering import (
     _SSM_KWARGS,
     _check_kwargs,
@@ -16,6 +15,7 @@ from ..lti.filtering import (
     _check_unroll_factor,
     _fir_lattice,
     _lattice_model,
+    _waveguide_model,
 )
 from ..mat import companion
 from ..utils import _check_shared, _squeeze_first_result, chain_functions
@@ -534,23 +534,24 @@ def waveguide(
     This is :func:`philtorch.lti.waveguide` with the reflection coefficients
     :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`,
     which that docstring explains with the waves, the indices, the outputs and
-    the state. Junction :math:`j` scatters at step :math:`n` with
-    :math:`k_j[n]`: the even junctions at the sample :math:`n`, the odd ones
-    half a sample later, with no coefficients interpolated between the steps.
-    The waves that leave it, :math:`R'_j` and :math:`L'_j`, are scaled by the
-    gain of the section they enter at that step: :math:`R_{j+1} = g_{j+1}[n]
-    R'_j` and :math:`L_j = g_j[n] L'_j`. With ``normalised=True``,
-    :math:`|k_j[n]| \le 1` and :math:`|g_i[n]| \le 1`, the energy of the waves
-    does not grow while the coefficients vary; with Kelly-Lochbaum junctions
-    it can.
+    the state. Junction :math:`j` scatters with :math:`k_j[n]`, and the waves
+    that leave it are scaled by the gain :math:`g_i[n]` of the section they
+    enter, at the instant it scatters in step :math:`n`; no coefficients are
+    interpolated between the steps. With ``normalised=True``,
+    :math:`|k_j[n]| \le 1`, :math:`|g_i[n]| \le 1` and no input, the energy of
+    the state, the sum of its squares, does not grow while the coefficients
+    vary; with Kelly-Lochbaum junctions it can.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
             :math:`(\text{batch}, N, S + 1)`, with :math:`S \ge 1` and
             :math:`k_j[n]` at ``k[:, n, j]``, or :math:`(N, S + 1)` to share
-            them.
-        x (Tensor): input signals, one column per input index, of shape
-            :math:`(\text{batch}, N, P)` or :math:`(N, P)`.
+            them across the signals.
+        x (Tensor): input signals, of shape :math:`(\text{batch}, N, P)` or
+            :math:`(N, P)`, with a column per input index, as in
+            :func:`philtorch.lti.waveguide`. A batched :attr:`k`,
+            :attr:`gain` or :attr:`zi` has the batch size of :attr:`x`; an
+            unbatched one is shared by every signal.
         right_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``, none.
         left_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
@@ -568,21 +569,23 @@ def waveguide(
             Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
-        zi (Tensor, optional): the initial state, of shape
+        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, laid
+            out as in :func:`philtorch.lti.waveguide`, of shape
             :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``, all
             zero.
-        unroll_factor (int, optional): see :func:`state_space`. With the
-            default, :math:`S` is at most 128 on CUDA and MPS and has no limit
-            on CPU; an integer has no limit on any device. Default: ``None``.
+        unroll_factor (int, optional): see :func:`philtorch.lpv.state_space`,
+            and the limit on :math:`S` in :func:`philtorch.lti.waveguide`.
+            Default: ``None``.
 
     Returns:
-        Tensor or tuple of Tensor: the outputs, of shape
-        :math:`(\text{batch}, N, Q)`, with :math:`Q` the total number of
-        output indices, or :math:`S + 1` by default, and with :attr:`zi`, the
-        final state, of shape :math:`(\text{batch}, S)`. They are of shape
-        :math:`(N, Q)` and :math:`(S)` when :attr:`k`, :attr:`x`, :attr:`gain`
-        and :attr:`zi` are all unbatched; a shared :attr:`zi` with batched
-        signals still gives one final state per signal.
+        Tensor or tuple of Tensor: the outputs :math:`\mathbf{y}`, of shape
+        :math:`(\text{batch}, N, Q)`, with :math:`Q` the total number of output
+        indices, or :math:`S + 1` by default, or with :attr:`zi` the tuple of
+        :math:`\mathbf{y}` and the final state :math:`\mathbf{h}[N]`, of shape
+        :math:`(\text{batch}, S)`. Both are of shape :math:`(N, Q)` and
+        :math:`(S)` when :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are
+        all unbatched; a shared :attr:`zi` with batched signals still gives one
+        final state per signal.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
@@ -606,9 +609,10 @@ def waveguide(
         >>> # reflections are the negatives of the pressure ones from the
         >>> # section areas, the last area shrinking over 8 samples. The ends
         >>> # k_0 = 0.75 and k_4 = 0.85 are a nearly closed glottis and a nearly
-        >>> # open lip end (+1 would be closed and open). A glottal impulse
-        >>> # enters the right-going wave at junction 0, and the output is the
-        >>> # wave arriving at the lips, junction 4.
+        >>> # open lip end: in volume-velocity waves, k_0 = 1 is a closed
+        >>> # glottis and k_4 = 1 an open lip end. A glottal impulse enters the
+        >>> # right-going wave at junction 0, and the output is the wave R_4
+        >>> # arriving at the lips, whose transmitted flow is (1 + k_4) R_4.
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
@@ -624,56 +628,21 @@ def waveguide(
         tensor([ 0.0000,  0.0000,  1.1064,  0.3250, -0.6468, -0.1998, -0.1286,
                 -0.3099])
     """
-    squeeze_first = all(t is None or t.dim() == d for t, d in ((k, 2), (gain, 2), (x, 2), (zi, 1)))
-    _check_shared(k=k, x=x, gain=gain, zi=zi)
-    batch = x.size(0) if x.dim() == 3 else 1
-    for name, t, dims in (
-        ("x", x, (2, 3)),
-        ("k", k, (2, 3)),
-        ("gain", gain, (2, 3)),
-        ("zi", zi, (1, 2)),
-    ):
-        if t is None:
-            continue
-        if t.dim() not in dims:
-            raise ValueError(f"{name} must be {dims[0]}D or {dims[1]}D, got {tuple(t.shape)}.")
-        if t.dim() == dims[1] and t.size(0) != batch:
-            raise ValueError(
-                f"Batch size of {name} must match batch size of x, "
-                f"got {name}: {t.size(0)}, x: {batch}"
-            )
-        if name != "zi" and t.size(-2) != x.size(-2):
-            raise ValueError(
-                f"{name} and x must have the same number of steps, "
-                f"got {name}: {t.size(-2)}, x: {x.size(-2)}"
-            )
-    # Time goes into the batch dimension: one waveguide per step. A batched
-    # coefficient makes the shared one batched, as wg2ss takes a batch or none.
-    batched = k.dim() == 3 or (gain is not None and gain.dim() == 3)
-
-    def per_step(t: Tensor | None) -> Tensor | None:
-        return t if t is None or not batched else t.expand(batch, -1, -1).flatten(0, 1)
-
-    A, B, C, D = wg2ss(
-        per_step(k),
+    A, B, C, D, x, unbatched = _waveguide_model(
+        True,
+        k,
+        x,
         right_in_idx,
         left_in_idx,
         out_idx,
         right_out_idx,
         left_out_idx,
-        per_step(gain),
+        gain,
         normalised,
+        zi,
     )
-    if batched:
-        A, B, C, D = (t.unflatten(0, (batch, x.size(-2))) for t in (A, B, C, D))
-    if x.size(-1) != B.size(-1):
-        raise ValueError(f"x must have one column per input index, {B.size(-1)}, got {x.size(-1)}.")
-    if zi is not None and zi.size(-1) != A.size(-1):
-        raise ValueError(f"zi must have {A.size(-1)} states, got {zi.size(-1)}.")
-    if x.dim() == 2:
-        x = x.unsqueeze(0)
     out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
-    return _squeeze_first_result(out, squeeze_first)
+    return _squeeze_first_result(out, unbatched)
 
 
 def _torchlpc_lfilter(

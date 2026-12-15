@@ -178,8 +178,8 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
     y, zf = waveguide(k, x, gain=gain, zi=zi, **indices)
     assert y.shape == (B, T, Q) and zf.shape == (B, S)
     for b in range(B):
-        k_b, loss_b, zi_b = (t[b] if name == batched else t for name, t in args.items())
-        y_b, zf_b = waveguide(k_b, x[b], gain=loss_b, zi=zi_b, **indices)
+        k_b, gain_b, zi_b = (t[b] if name == batched else t for name, t in args.items())
+        y_b, zf_b = waveguide(k_b, x[b], gain=gain_b, zi=zi_b, **indices)
         torch.testing.assert_close(y[b], y_b, **TIGHT)
         torch.testing.assert_close(zf[b], zf_b, **TIGHT)
 

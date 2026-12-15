@@ -107,7 +107,7 @@ Filter equations follow Julius O. Smith's *Introduction to Digital Filters with 
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of stage `m` of a lattice, as in `latcfilt` |
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder, as in `latcfilt` |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of stage `m` of a normalised lattice, as in `latcfilt`; `c_j` for junction `j` of a normalised waveguide, as in `waveguide` |
-| `S`, `j` | the number of sections of a waveguide, and the index of its junctions, `j = 0, ..., S`, as in `waveguide` |
+| `S`, `j` | the number of sections of a waveguide, and the index of its junctions, `j = 0, ..., S`, as in `waveguide`; `S` is the flat number of sections of all the filters in `sos2tf`, `sos2ss` and `sosfilt` |
 | `R_j`, `L_j` | the right-going wave arriving at junction `j` and the left-going wave arriving at junction `j - 1` of a waveguide, as in `waveguide` |
 | `g_i` | the gain of section `i` of a waveguide, as in `waveguide`; `g` is a direct gain |
 | `\mathcal{A}_j` | the cross-sectional areas of a waveguide, as in `waveguide` |
