@@ -381,18 +381,29 @@ def wg2ss(
     junctions and :math:`\Phi_\text{o}` for the odd ones,
 
     .. math::
-        \Phi_\text{e} = \operatorname{diag}(-g_1 k_0, G_2, G_4, \dots), \quad
-        \Phi_\text{o} = \operatorname{diag}(G_1, G_3, \dots), \quad
-        G_j = \begin{bmatrix}
-            g_j k_j & g_j (1 - k_j) \\
-            g_{j+1} (1 + k_j) & -g_{j+1} k_j
+        \Phi_\text{e} = \begin{bmatrix}
+            -g_1 k_0 & 0 & 0 & 0 & 0 & \cdots \\
+            0 & g_2 k_2 & g_2 (1 - k_2) & 0 & 0 & \cdots \\
+            0 & g_3 (1 + k_2) & -g_3 k_2 & 0 & 0 & \cdots \\
+            0 & 0 & 0 & g_4 k_4 & g_4 (1 - k_4) & \cdots \\
+            0 & 0 & 0 & g_5 (1 + k_4) & -g_5 k_4 & \cdots \\
+            \vdots & \vdots & \vdots & \vdots & \vdots & \ddots
+        \end{bmatrix},
+
+    .. math::
+        \Phi_\text{o} = \begin{bmatrix}
+            g_1 k_1 & g_1 (1 - k_1) & 0 & 0 & \cdots \\
+            g_2 (1 + k_1) & -g_2 k_1 & 0 & 0 & \cdots \\
+            0 & 0 & g_3 k_3 & g_3 (1 - k_3) & \cdots \\
+            0 & 0 & g_4 (1 + k_3) & -g_4 k_3 & \cdots \\
+            \vdots & \vdots & \vdots & \vdots & \ddots
         \end{bmatrix}.
 
-    The block :math:`G_j` of each inner junction, :math:`j = 1, \dots, S - 1`,
-    covers sections :math:`j` and :math:`j + 1`, and the 1-by-1 block
-    :math:`g_S k_S` of junction :math:`S` ends the matrix of its parity. With
-    ``normalised=True``, :math:`c_j` replaces :math:`1 + k_j` and
-    :math:`1 - k_j` in :math:`G_j`. A sample is the two halves:
+    Row and column :math:`i` are section :math:`i`'s. Each inner junction
+    :math:`j` fills the 2-by-2 block of sections :math:`j` and :math:`j + 1`,
+    and the matrix of the parity of :math:`S` ends with :math:`g_S k_S`, from
+    junction :math:`S`. With ``normalised=True``, :math:`c_j` replaces
+    :math:`1 + k_j` and :math:`1 - k_j`. A sample is the two halves:
 
     .. math::
         A = \Phi_\text{o} \Phi_\text{e}.

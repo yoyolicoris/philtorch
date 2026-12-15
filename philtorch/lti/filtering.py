@@ -954,6 +954,7 @@ def waveguide(
     (Smith, 2010):
 
     .. image:: /figures/waveguide_junction.svg
+        :align: center
         :alt: An inner junction j: R_j reaches R'_j through the gain 1 + k_j
             and L'_j through k_j, and L_{j+1} reaches L'_j through 1 - k_j
             and R'_j through -k_j.
@@ -1004,6 +1005,7 @@ def waveguide(
     :math:`c_j = \sqrt{1 - k_j^2}`, which is NaN for :math:`|k_j| > 1`:
 
     .. image:: /figures/waveguide_junction_normalised.svg
+        :align: center
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j in place of 1 + k_j and 1 - k_j.
 

@@ -543,6 +543,7 @@ def waveguide(
             and half a sample of delay.
 
     .. image:: /figures/waveguide_junction_lpv.svg
+        :align: center
         :alt: An inner junction j: R_j reaches R'_j through the gain
             1 + k_j[n] and L'_j through k_j[n], and L_{j+1} reaches L'_j
             through 1 - k_j[n] and R'_j through -k_j[n].
@@ -555,6 +556,7 @@ def waveguide(
     :math:`c_j[n] = \sqrt{1 - k_j[n]^2}`:
 
     .. image:: /figures/waveguide_junction_normalised_lpv.svg
+        :align: center
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 

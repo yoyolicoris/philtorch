@@ -29,6 +29,7 @@ SCATTER_WIDTH = 1.4  # the width of a junction's box in the chain
 MARGIN = 2.0  # from a junction's inputs to its first tap
 LEFT_TO_RIGHT = 4.2  # between the two vertical branches of a junction
 CAPTION = -1.9  # the height of the captions of the junctions
+SMALLEST = 0.5  # the least a figure shrinks, relative to one WIDTH_FIT wide
 
 HALF_DELAY = r"$z^{-\frac{1}{2}}$"
 
@@ -38,17 +39,18 @@ def half_delay():
 
 
 def at_scale(d):
-    """Draw ``d`` at the scale of a drawing ``WIDTH_FIT`` wide.
+    """Draw ``d`` with its labels at the size of the chain's.
 
-    ``render`` enlarges a wider drawing; this also shrinks a narrower one,
-    which schemdraw would otherwise stretch to the same figure, so that the
-    labels of every figure come out the same size.
+    ``render`` enlarges a drawing wider than ``WIDTH_FIT``; this also shrinks
+    a narrower one, which schemdraw would otherwise stretch to the same figure
+    and so shrink against its labels, but by no less than ``SMALLEST``, so that
+    a small drawing still shows large.
     """
     fig = render(d)
     bbox = d.get_bbox()
     scale = (bbox.xmax - bbox.xmin) / WIDTH_FIT
     if scale < 1:
-        fig.set_size_inches(fig.get_size_inches() * scale)
+        fig.set_size_inches(fig.get_size_inches() * max(scale, SMALLEST))
     return fig
 
 
