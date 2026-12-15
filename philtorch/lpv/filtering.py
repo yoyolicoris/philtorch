@@ -550,9 +550,8 @@ def waveguide(
 
     Junction :math:`j` scatters with :math:`k_j[n]`, at step :math:`n` for an
     even :math:`j` and half a sample later for an odd one, and the waves that
-    leave it take the gain :math:`g_i[n]` of the section they enter. No
-    coefficients are interpolated between the steps. With ``normalised=True``,
-    :math:`c_j[n] = \sqrt{1 - k_j[n]^2}`:
+    leave it take the gain :math:`g_i[n]` of the section they enter. With
+    ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}`:
 
     .. image:: /figures/waveguide_junction_normalised_lpv.svg
         :align: center
@@ -594,7 +593,8 @@ def waveguide(
             Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, as in
             :func:`philtorch.lti.waveguide`, of shape
-            :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``, all 0.
+            :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
+            all zero.
         unroll_factor (int, optional): see :func:`philtorch.lpv.state_space`.
             Default: ``None``.
 
@@ -613,8 +613,9 @@ def waveguide(
             :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
             tensor on the device of :attr:`k` or is out of range; the number of
             columns of :attr:`x` differs from the number of input indices;
-            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
-            signal, or :attr:`gain` per step; or ``unroll_factor`` is below 1.
+            :attr:`zi` has other than :math:`S` entries per signal, or
+            :attr:`gain` other than :math:`S` per step; or ``unroll_factor``
+            is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
             larger than 128 on CUDA and MPS; an integer ``unroll_factor`` runs

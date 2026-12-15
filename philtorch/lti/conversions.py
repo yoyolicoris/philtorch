@@ -415,7 +415,7 @@ def wg2ss(
     from it. The odd junctions scatter half a sample after the even ones, so
     each comes in two parts: the inputs and outputs at even junctions go in
     :math:`U_\text{e}` and :math:`Y_\text{e}`, those at odd junctions in
-    :math:`U_\text{o}` and :math:`Y_\text{o}`, and every other entry is 0.
+    :math:`U_\text{o}` and :math:`Y_\text{o}`, and all other entries are 0.
 
     :math:`U_\text{e}` and :math:`U_\text{o}`, of shape :math:`(S, P)`, have a
     column per input, in the order of :attr:`right_in_idx` and then
@@ -477,11 +477,9 @@ def wg2ss(
         :math:`(\text{batch}, Q, S)` and :math:`(\text{batch}, Q, P)`, or
         without the batch dimension when :attr:`k` and :attr:`gain` are
         unbatched. :math:`P` is the total number of entries of
-        :attr:`right_in_idx` and :attr:`left_in_idx`, and the columns of
-        :math:`B` go to the right inputs and then the left ones. :math:`Q` is
-        the total number of entries of :attr:`out_idx`,
-        :attr:`right_out_idx` and :attr:`left_out_idx`, or :math:`S + 1` by
-        default, and the rows of :math:`C` go in that order.
+        :attr:`right_in_idx` and :attr:`left_in_idx`, and :math:`Q` that of
+        :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`, or
+        :math:`S + 1` by default.
 
     Raises:
         ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,
@@ -590,7 +588,7 @@ def wg2ss(
         # as L_{S+1} = 0. Junction 0 is read from section 1, R'_0 + L_1.
         ll_out = (1 - k[..., out]).where(out == 0, rr[..., out])
     else:
-        ll_out = 1 - k[..., out].where(out < S, 0)  # L_{S+1} = 0
+        ll_out = 1 - k[..., out]
     order = torch.cat([out, right_out, left_out])
     q = torch.arange(order.numel(), device=k.device)
     rows = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)
