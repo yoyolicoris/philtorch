@@ -68,7 +68,8 @@ def _check_batching(time_varying: bool, **given: Tensor | None) -> None:
         steps = {
             name: t.size(-1 if name == "x" else -2) for name, t in given.items() if name != "zi"
         }
-        if len(set(steps.values())) > 1:
+        # compared, not put in a set: hashing a symbolic size specialises it
+        if any(n != steps["x"] for n in steps.values()):
             names = list(steps)
             raise ValueError(
                 f"{', '.join(names[:-1])} and {names[-1]} must have the same number of steps, "

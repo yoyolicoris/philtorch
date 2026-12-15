@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 import torch
+import torch._dynamo.testing
 from scipy import signal
 
 from philtorch import _ssm
@@ -974,3 +975,12 @@ def test_lfilter_mixed_dtypes_raise_a_value_error(b_dtype, a):
     b = torch.ones(3, dtype=b_dtype)
     with pytest.raises(ValueError, match="share a dtype and a device"):
         lfilter(b, a, torch.randn(10, dtype=torch.float64), backend="diag_ssm")
+
+
+def test_lfilter_zi_compiles_once_for_every_batch_size():
+    # Its shape checks must not specialise on the batch size.
+    counter = torch._dynamo.testing.CompileCounter()
+    compiled = torch.compile(lfilter_zi, backend=counter, fullgraph=True, dynamic=True)
+    for B in (4, 5):
+        compiled(0.1 * torch.randn(B, 2), torch.randn(B, 3))
+    assert counter.frame_count == 1

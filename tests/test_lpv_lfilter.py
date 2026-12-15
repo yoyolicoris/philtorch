@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 import torch
+import torch._dynamo.testing
 from scipy import signal
 
 import philtorch.lpv.filtering as lpv_filtering
@@ -162,3 +163,12 @@ def test_as_many_signals_as_steps(form: str, with_zi: bool, shared: bool):
     one_by_one = [run(slice(i, i + 1)) for i in range(B)]
     for j, y in enumerate(batched):
         torch.testing.assert_close(y, torch.cat([out[j] for out in one_by_one]))
+
+
+def test_lfilter_compiles_once_for_every_length():
+    # Its shape checks must not specialise on the number of steps.
+    counter = torch._dynamo.testing.CompileCounter()
+    compiled = torch.compile(lfilter, backend=counter, fullgraph=True, dynamic=True)
+    for N in (5, 7):
+        compiled(torch.randn(3, N, 3), 0.1 * torch.randn(3, N, 2), torch.randn(3, N))
+    assert counter.frame_count == 1
