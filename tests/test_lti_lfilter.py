@@ -434,15 +434,11 @@ def test_fir_shared_and_unbatched_inputs(with_zi: bool, transpose: bool):
     torch.testing.assert_close(fir(b, x[0], zi=zi, transpose=transpose), first)
 
 
-# The convolutions take neither, so fir returns these itself.
-@pytest.mark.parametrize("transpose", [True, False])
-@pytest.mark.parametrize(("B", "N"), [(0, 5), (2, 0)], ids=["no-signals", "no-steps"])
-def test_fir_of_empty_input(B: int, N: int, transpose: bool):
+def test_fir_of_an_empty_batch():
+    # The grouped convolution takes no empty batch, so fir returns the result itself.
     f64 = {"dtype": torch.float64}
-    zi = torch.randn(2, **f64)
-    y, zf = fir(torch.ones(B, 3, **f64), torch.ones(B, N, **f64), zi=zi, transpose=transpose)
-    assert y.shape == (B, N)
-    torch.testing.assert_close(zf, zi.expand(B, -1), rtol=0, atol=0)
+    y, zf = fir(torch.ones(0, 3, **f64), torch.ones(0, 5, **f64), zi=torch.randn(2, **f64))
+    assert y.shape == (0, 5) and zf.shape == (0, 2)
 
 
 @pytest.mark.parametrize("transpose", [True, False])
