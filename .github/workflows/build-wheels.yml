@@ -352,14 +352,16 @@ jobs:
           report_type: test_results
           files: junit.xml
 
-      - name: Upload test results as an artifact
-        # Keeps the counts of each run (tests, failures, skips) for
-        # `gh run download`, up to the repository's retention period.
+      - name: Summarise test counts
+        # Shows the number of tests, failures, errors and skips on the run's
+        # summary page.
         if: ${{ !cancelled() && env.UPLOAD_COVERAGE == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results-cpu
-          path: junit.xml
+        run: >-
+          python -c "import xml.etree.ElementTree as E;
+          s = E.parse('junit.xml').getroot();
+          s = s.find('testsuite') if s.tag == 'testsuites' else s;
+          print('Tests: {tests}, failures: {failures}, errors: {errors},
+          skipped: {skipped}'.format(**s.attrib))" >> "$GITHUB_STEP_SUMMARY"
 
   build-sdist:
     runs-on: ubuntu-latest
