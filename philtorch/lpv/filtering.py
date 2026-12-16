@@ -12,7 +12,6 @@ from ..lti.filtering import (
     _SSM_KWARGS,
     _check_kwargs,
     _check_lattice_args,
-    _check_unroll_factor,
     _fir_lattice,
     _lattice_model,
     _waveguide_model,
@@ -281,7 +280,10 @@ def lfilter(
             with ``"df1"`` or ``"tdf1"``, a batched :attr:`b`, :attr:`a` or
             :attr:`zi` has a batch size other than that of :attr:`x`, one for
             an unbatched :attr:`x`, :attr:`zi` has other than :math:`M`
-            states, or the numbers of steps differ.
+            states, the numbers of steps differ, or, with the ``"ssm"``
+            backend, if ``unroll_factor`` is below 1.
+        TypeError: with the ``"ssm"`` backend, if ``unroll_factor`` is not an
+            integer.
         NotImplementedError: with ``backend="torchlpc"``, for ``form="tdf2"``
             or an :attr:`x` that is floating point or complex but not float16,
             bfloat16, float32, float64, complex32, complex64 or complex128.
@@ -716,7 +718,7 @@ def _ssm_lfilter(
         # state is empty. The state-space functions of the general path would
         # have checked the keyword arguments and unroll_factor.
         _check_kwargs(kwargs, _SSM_KWARGS)
-        _check_unroll_factor(kwargs)
+        _ssm.check_unroll_factor(kwargs.get("unroll_factor"))
         y = b[..., 0] * x
         return y if zi is None else (y, zi.expand(y.size(0), 0))
 

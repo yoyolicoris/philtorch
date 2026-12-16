@@ -1,7 +1,9 @@
 """General-purpose helpers."""
 
+import operator
 from collections.abc import Callable
 from functools import reduce, wraps
+from typing import Any
 
 import torch
 from torch import Tensor
@@ -216,6 +218,24 @@ def _via_complex64(op: Callable[..., Tensor], t: Tensor, *args) -> Tensor:
 
 def _flip(t: Tensor, dim: int) -> Tensor:
     return _via_complex64(torch.flip, t, (dim,))
+
+
+def _as_index(value: Any) -> int | None:
+    """A Python, NumPy or one-element integer tensor scalar as ``int``, or
+    ``None`` for anything else, booleans included."""
+    # Booleans are integers to operator.index, so reject them first: Python
+    # bools, bool tensors, and NumPy bools (dtype kind "b"), which NumPy
+    # before 2.3 still converts to 0 or 1, with only a DeprecationWarning.
+    if (
+        isinstance(value, bool)
+        or (isinstance(value, Tensor) and value.dtype == torch.bool)
+        or getattr(getattr(value, "dtype", None), "kind", None) == "b"
+    ):
+        return None
+    try:
+        return operator.index(value)
+    except TypeError:
+        return None
 
 
 def _check_integer(name: str, t: Tensor) -> None:

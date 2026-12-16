@@ -47,8 +47,9 @@ def state_space_recursion(
 
     Raises:
         ValueError: if :attr:`A`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, if the shapes do not match, or :attr:`unroll_factor`
-            is 0 or negative.
+            and a device, if the shapes do not match, or if
+            :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
@@ -184,7 +185,9 @@ def state_space(
             :attr:`x` don't share a dtype and a device, if
             :attr:`B`, :attr:`C` or :attr:`D` has an unsupported shape, if
             :attr:`D` gives a different number of outputs from :attr:`C`,
-            :attr:`out_idx` or the states, or if the other shapes do not match.
+            :attr:`out_idx` or the states, if the other shapes do not match,
+            or if :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
 
     Example::
 

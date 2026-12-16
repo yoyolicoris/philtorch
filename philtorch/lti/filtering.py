@@ -1,6 +1,5 @@
 """IIR and FIR filtering with time-invariant coefficients."""
 
-import operator
 from collections.abc import Callable
 from functools import partial
 
@@ -58,8 +57,10 @@ def comb_filter(
         ValueError: if :attr:`delay` is less than 1, :attr:`a` is not 0-D or
             1-D, :attr:`x` or :attr:`zi` is not 1-D or 2-D, a batched
             :attr:`a` or :attr:`zi` has a batch size other than that of
-            :attr:`x`, :attr:`zi` doesn't have :math:`D` states, or :attr:`a`
-            or :attr:`zi` doesn't share a dtype and a device with :attr:`x`.
+            :attr:`x`, :attr:`zi` doesn't have :math:`D` states, :attr:`a`
+            or :attr:`zi` doesn't share a dtype and a device with :attr:`x`,
+            or ``unroll_factor`` is below 1.
+        TypeError: if ``unroll_factor`` is not an integer.
 
     Example::
 
@@ -1480,22 +1481,6 @@ def _check_kwargs(kwargs: dict, accepted: tuple[str, ...]) -> None:
             raise TypeError(f"lfilter() got an unexpected keyword argument {name!r}")
 
 
-def _check_unroll_factor(kwargs: dict) -> None:
-    """Raise the errors of the general path for a bad ``unroll_factor``."""
-    unroll_factor = kwargs.get("unroll_factor")
-    if unroll_factor is None:
-        return
-    if unroll_factor < 1:
-        raise ValueError(f"unroll_factor must be None or at least 1, got {unroll_factor}")
-    # Block sizes are integers: the general path fails on a float in a pad.
-    try:
-        operator.index(unroll_factor)
-    except TypeError:
-        raise TypeError(
-            f"unroll_factor must be None or an integer, got {unroll_factor!r}"
-        ) from None
-
-
 def _ssm_lfilter(
     b: Tensor,
     a: Tensor,
@@ -1512,7 +1497,7 @@ def _ssm_lfilter(
         # is empty. The state-space functions of the general path would have
         # checked the keyword arguments and unroll_factor.
         _check_kwargs(kwargs, _SSM_KWARGS)
-        _check_unroll_factor(kwargs)
+        _ssm.check_unroll_factor(kwargs.get("unroll_factor"))
         y = b[..., :1] * x
         return y if zi is None else (y, zi.expand(y.size(0), 0))
 
@@ -1569,7 +1554,7 @@ def _diag_ssm_lfilter(
         # With no poles, the filter is the FIR filter b. The general path
         # would have checked the keyword arguments and unroll_factor.
         _check_kwargs(kwargs, _DIAG_SSM_KWARGS)
-        _check_unroll_factor(kwargs)
+        _ssm.check_unroll_factor(kwargs.get("unroll_factor"))
         if b.size(-1) == 0:
             # fir needs a tap: no coefficient means a zero filter, as with
             # backend="ssm", which pads b to len(a) + 1.
@@ -1682,8 +1667,9 @@ def filtfilt(
             :attr:`padlen` is negative, :attr:`form` is not ``"df2"`` or
             ``"tdf2"``, a batched :attr:`b` or :attr:`a` has a batch size
             other than that of :attr:`x`, :attr:`b` or :attr:`a` doesn't share
-            a dtype and a device with :attr:`x`, or :attr:`x` is not floating
-            point or complex.
+            a dtype and a device with :attr:`x`, :attr:`x` is not floating
+            point or complex, or ``unroll_factor`` is below 1.
+        TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: if :attr:`method` is ``"gust"``.
 
     Note:

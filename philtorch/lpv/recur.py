@@ -41,8 +41,8 @@ def linear_recurrence(
             a batch size other than that of :attr:`x`, if :attr:`a` is not 1-D
             or 2-D or its last dimension is not the length of :attr:`x`, if
             :attr:`init` is not 0-D or 1-D or has a batch size other than 1
-            or that of :attr:`x`, or if :attr:`unroll_factor` is 0 or
-            negative.
+            or that of :attr:`x`, or if :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no kernel takes
             the input; an integer :attr:`unroll_factor` runs PyTorch ops, on
             any device.
