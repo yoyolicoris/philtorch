@@ -575,16 +575,25 @@ def wg2ss(
     sup = gain[..., :-1] * (ll * mask)[..., 1:S]
     (de, do), (le, lo), (ue, uo) = diag, sub, sup
     pad_sub, pad_sup = F.pad(sub, (1, 1)), F.pad(sup, (1, 1))
+    # The five bands are written at once: one write, whose backward gathers
+    # the bands from the gradient, rather than one copy of it per band.
+    offsets = (0, -1, 1, -2, 2)
+    section = torch.arange(S, device=k.device)
+    rows = [section[max(0, -o) : S - max(0, o)] for o in offsets]  # empty for a short S
+    cols = [r + o for r, o in zip(rows, offsets)]
     A = k.new_zeros(*batch, S, S)
-    A.diagonal(0, -2, -1).copy_(
-        do * de
-        + pad_sub[1, ..., :-1] * pad_sup[0, ..., :-1]
-        + pad_sup[1, ..., 1:] * pad_sub[0, ..., 1:]
+    A[..., torch.cat(rows), torch.cat(cols)] = torch.cat(
+        [
+            do * de
+            + pad_sub[1, ..., :-1] * pad_sup[0, ..., :-1]
+            + pad_sup[1, ..., 1:] * pad_sub[0, ..., 1:],
+            do[..., 1:] * le + lo * de[..., :-1],
+            do[..., :-1] * ue + uo * de[..., 1:],
+            lo[..., 1:] * le[..., :-1],
+            uo[..., :-1] * ue[..., 1:],
+        ],
+        -1,
     )
-    A.diagonal(-1, -2, -1).copy_(do[..., 1:] * le + lo * de[..., :-1])
-    A.diagonal(1, -2, -1).copy_(do[..., :-1] * ue + uo * de[..., 1:])
-    A.diagonal(-2, -2, -1).copy_(lo[..., 1:] * le[..., :-1])
-    A.diagonal(2, -2, -1).copy_(uo[..., :-1] * ue[..., 1:])
 
     # Each input enters the state of its wave, scaled by that section's gain.
     state = torch.cat([right_in, left_in - 1])
