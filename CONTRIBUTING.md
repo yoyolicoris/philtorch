@@ -76,6 +76,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 PyTorch's conventions fix a docstring's form. Its content follows these rules.
 
 - **What, not how.** Say what the function computes and returns: the formula, shapes, dtypes, errors, and the caveats that change the output or its accuracy. Leave out how it is computed when that changes nothing the user sees: kernels, scans, trees of products, solves, chunking. A definition of what is returned, such as the equation the result solves, is a what: keep it when only the computation changes.
+- **Enough to use it.** Give what a caller needs to call the function and read its result, at the depth of its SciPy, NumPy or PyTorch counterpart, and cite the paper or book for the theory behind its terms. Name with a symbol only what the function takes, returns or computes; describe in words anything the caller handles alone, such as a physical quantity to scale by.
 - **Numbers by example, not in the text.** Measured errors, timings and speed-ups go in pull requests and issue artifacts. State accuracy qualitatively in the text, as SciPy's `sosfilt` does ("designed to minimize numerical precision errors for high-order filters").
   - Where the function is the stabler of two ways to compute something, an example may show it as NumPy's `expm1` does: say the right value in a comment, then run both ways on a case where the difference is plain and print each one's output.
   - Don't show tolerances or thresholds, such as `atol` or `err < 1e-6`.
@@ -106,12 +107,15 @@ Filter equations follow Julius O. Smith's *Introduction to Digital Filters with 
 | `A_m(z)`, `\tilde{A}_m(z)` | the polynomial of stage `m` of a lattice and its backward polynomial `z^{-m} \overline{A_m(1 / \bar{z})}`, as in `rc2poly` |
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of stage `m` of a lattice, as in `latcfilt` |
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder, as in `latcfilt` |
-| `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of stage `m` of a normalised lattice, as in `latcfilt` |
+| `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of stage `m` of a normalised lattice, as in `latcfilt`; `c_j` for junction `j` of a normalised waveguide, as in `waveguide` |
+| `S`, `j` | the number of sections of a waveguide, and the index of its junctions, `j = 0, ..., S`, as in `waveguide`; `S` is the flat number of sections of all the filters in `sos2tf`, `sos2ss` and `sosfilt` |
+| `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going wave arriving at junction `j - 1` of a waveguide; the right- and left-going waves leaving junction `j`, as in `waveguide` |
+| `g_i` | the gain of section `i` of a waveguide, as in `waveguide`; `g` is a direct gain |
 | `D` | a delay in samples |
-| `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`), which take, return or show a matrix `B`, and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
+| `\text{batch}` | the batch size in the docstrings of the state-space functions (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`, `wg2ss`, `waveguide`), which take, return or show a matrix `B`, and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function, as in `delay_state_space` |
 
-`k` is only an index, never a gain or a coefficient. The exceptions are the functions that mirror SciPy (`residuez`, `invresz`), which keep SciPy's `k` for the direct term, and the lattice functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`), which keep MATLAB's `k` for the reflection coefficients. Where a function has two forms selected by an argument, such as `delayed_form`, show both equations rather than one parameterised equation. Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`. Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
+`k` is only an index, never a gain or a coefficient. The exceptions are the functions that mirror SciPy (`residuez`, `invresz`), which keep SciPy's `k` for the direct term, and the lattice and waveguide functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`, `wg2ss`, and `waveguide` in `lti` and `lpv`), which use `k` for the reflection coefficients, as MATLAB does for lattices. Where a function has two forms selected by an argument, such as `delayed_form`, show both equations rather than one parameterised equation. Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`. Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
 
 ## Pull requests
 

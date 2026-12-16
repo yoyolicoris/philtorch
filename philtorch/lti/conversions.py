@@ -17,10 +17,83 @@ from torch import Tensor
 from .. import _ssm
 from ..mat import _confluent_vandermonde, companion
 from ..poly import polymul
-from ..utils import _abs_squared, _check_shared, _in_accumulation_dtype
-from .filtering import _check_lattice_types, _check_sos, _sections_by_row
+from ..utils import (
+    _REAL_DTYPES,
+    _abs_squared,
+    _check_integer,
+    _check_shared,
+    _in_accumulation_dtype,
+)
 
 _RTYPES = ("max", "maximum", "min", "minimum", "avg", "mean")
+
+
+def _check_lattice_types(**named: Tensor) -> None:
+    """Check that the tensors of a lattice function are floating-point or complex and
+    share a dtype and a device."""
+    for name, t in named.items():
+        if not (t.is_floating_point() or t.is_complex()):
+            raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
+    _check_shared(**named)
+
+
+def _check_sos(sos: Tensor) -> None:
+    if sos.dim() != 2:
+        raise ValueError(
+            "Sections sos must be 2D: (K, 5) for one cascade, or (S, 5) with a "
+            f"batch_index for one per row, got shape {tuple(sos.shape)}."
+        )
+    if sos.size(-1) != 5:
+        raise ValueError(f"The last dimension of sos must be 5, got {sos.size(-1)}.")
+    if sos.size(-2) == 0:
+        raise ValueError("sos must have at least one section.")
+
+
+def _sections_by_row(
+    sos: Tensor, batch_index: Tensor, batch_size: int | None = None
+) -> tuple[Tensor, Tensor, Tensor]:
+    """Group flat sections by their row, keeping their listed order in each.
+
+    Args:
+        sos: the sections, (S, 5), checked by :func:`_check_sos`.
+        batch_index: the row of each section, (S,).
+        batch_size: the number of rows B; ``None`` takes max(batch_index) + 1.
+
+    Returns:
+        The sections padded with identity sections [1, 0, 0, 0, 0] to
+        (B, K, 5), K being the most sections of a row; each row's number of
+        sections, (B,); and each section's place in the padded rows flattened
+        to (B * K,), (S,).
+
+    Raises:
+        ValueError: if ``batch_index`` is not of shape (S,), not int32 or int64,
+            not on sos's device, or out of range.
+    """
+    S = sos.size(0)
+    if batch_index.shape != (S,):
+        raise ValueError(f"batch_index must be of shape ({S},), got {tuple(batch_index.shape)}.")
+    if batch_index.dtype not in (torch.int32, torch.int64):
+        raise ValueError(f"batch_index must be int32 or int64, got {batch_index.dtype}.")
+    if batch_index.device != sos.device:
+        raise ValueError(
+            f"batch_index must be on sos's device, {sos.device}, got {batch_index.device}."
+        )
+    if (batch_index < 0).any():
+        raise ValueError("batch_index must not be negative.")
+    if batch_size is None:
+        batch_size = int(batch_index.max()) + 1
+    elif (batch_index >= batch_size).any():
+        raise ValueError(f"batch_index must be from 0 to B - 1 = {batch_size - 1}.")
+    batch_index = batch_index.long()
+    counts = torch.bincount(batch_index, minlength=batch_size)
+    K = int(counts.max())
+    order = torch.argsort(batch_index, stable=True)
+    rows = batch_index[order]
+    position = torch.arange(S, device=sos.device) - (counts.cumsum(0) - counts)[rows]
+    place = torch.empty_like(order).index_copy_(0, order, rows * K + position)
+    identity = sos.new_tensor([1.0, 0.0, 0.0, 0.0, 0.0]).expand(batch_size * K, 5)
+    padded = identity.index_copy(0, place, sos).view(batch_size, K, 5)
+    return padded, counts, place
 
 
 def _tree_prod(polys: Tensor, length: int | None = None) -> Tensor:
@@ -266,6 +339,293 @@ def _sos2ss(sos: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     )
     A, B, C, D = _cascade([*models])
     return A, B[..., 0], C[..., 0, :], D[..., 0, 0]
+
+
+def _times_tridiagonal(v: Tensor, diag: Tensor, sub: Tensor, sup: Tensor) -> Tensor:
+    """Return ``v @ M`` for the tridiagonal ``M`` given by its three diagonals,
+    whose batch dimensions broadcast with those of ``v``."""
+    diag, sub, sup = diag[..., None, :], sub[..., None, :], sup[..., None, :]
+    out = v * diag
+    out[..., :-1].addcmul_(v[..., 1:], sub)
+    out[..., 1:].addcmul_(v[..., :-1], sup)
+    return out
+
+
+@_in_accumulation_dtype
+def wg2ss(
+    k: Tensor,
+    right_in_idx: Tensor | None = None,
+    left_in_idx: Tensor | None = None,
+    out_idx: Tensor | None = None,
+    right_out_idx: Tensor | None = None,
+    left_out_idx: Tensor | None = None,
+    gain: Tensor | None = None,
+    normalised: bool = False,
+) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
+    r"""Convert a waveguide to a state-space model.
+
+    The matrices are those of the model of :func:`~philtorch.lti.state_space`
+    that runs :func:`~philtorch.lti.waveguide`, which defines the waves, the
+    junctions and the arguments. The state :math:`\mathbf{h}[n]` holds the
+    :math:`S` waves that arrive at the even junctions at step :math:`n`, one
+    per section, :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`i - 1` is
+    the wave in section :math:`i`. The input :math:`\mathbf{x}[n]` has an
+    entry per input index, and the output :math:`\mathbf{y}[n]` one per
+    output index.
+
+    Below, the rows and columns of the matrices are numbered by section,
+    :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
+    the section gains, half a sample is the scattering of the junctions of one
+    parity, followed by :math:`G`. The subscripts e and o mark the even and
+    the odd junctions: :math:`K_\text{e}` scatters at the even ones and
+    :math:`K_\text{o}` at the odd ones. For an even :math:`S`,
+
+    .. math::
+        K_\text{e} = \begin{bmatrix}
+            -k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
+            0 & k_2 & 1 - k_2 & \cdots & 0 & 0 & 0 \\
+            0 & 1 + k_2 & -k_2 & \cdots & 0 & 0 & 0 \\
+            \vdots & \vdots & \vdots & \ddots & \vdots & \vdots & \vdots \\
+            0 & 0 & 0 & \cdots & k_{S-2} & 1 - k_{S-2} & 0 \\
+            0 & 0 & 0 & \cdots & 1 + k_{S-2} & -k_{S-2} & 0 \\
+            0 & 0 & 0 & \cdots & 0 & 0 & k_S
+        \end{bmatrix},
+
+    .. math::
+        K_\text{o} = \begin{bmatrix}
+            k_1 & 1 - k_1 & 0 & \cdots & 0 & 0 \\
+            1 + k_1 & -k_1 & 0 & \cdots & 0 & 0 \\
+            0 & 0 & k_3 & \cdots & 0 & 0 \\
+            \vdots & \vdots & \vdots & \ddots & \vdots & \vdots \\
+            0 & 0 & 0 & \cdots & k_{S-1} & 1 - k_{S-1} \\
+            0 & 0 & 0 & \cdots & 1 + k_{S-1} & -k_{S-1}
+        \end{bmatrix};
+
+    for an odd :math:`S`, :math:`K_\text{o}` ends with :math:`k_S` and
+    :math:`K_\text{e}` with the block of junction :math:`S - 1`. These shapes
+    hold from :math:`S = 3`; with fewer sections only the blocks of the
+    junctions that exist remain: :math:`K_\text{e} = [-k_0]` and
+    :math:`K_\text{o} = [k_1]` for :math:`S = 1`, and
+    :math:`K_\text{e} = \operatorname{diag}(-k_0, k_2)` with
+    :math:`K_\text{o}` the block of junction 1 for :math:`S = 2`. With
+    ``normalised=True``, :math:`\sqrt{1 - k_j^2}` replaces :math:`1 + k_j` and
+    :math:`1 - k_j` in :math:`K_\text{e}` and :math:`K_\text{o}`. Then
+
+    .. math::
+        A = G K_\text{o} G K_\text{e}, \qquad
+        B = G K_\text{o} G U_\text{e} + G U_\text{o}, \qquad
+        C = Y_\text{e} + Y_\text{o} G K_\text{e}, \qquad
+        D = Y_\text{o} G U_\text{e}.
+
+    :math:`U` places the inputs in the state and :math:`Y` reads the outputs
+    from it. The odd junctions scatter half a sample after the even ones, so
+    each comes in two parts: the inputs and outputs at even junctions go in
+    :math:`U_\text{e}` and :math:`Y_\text{e}`, those at odd junctions in
+    :math:`U_\text{o}` and :math:`Y_\text{o}`, and all other entries are 0.
+
+    :math:`U_\text{e}` and :math:`U_\text{o}`, of shape :math:`(S, F)`, have a
+    column per input, in the order of :attr:`right_in_idx` and then
+    :attr:`left_in_idx`. An input at junction :math:`j` has a single 1, in
+    the row of the section its wave enters: row :math:`j + 1` for
+    :math:`R'_j` and row :math:`j` for :math:`L'_j`.
+
+    :math:`Y_\text{e}` and :math:`Y_\text{o}`, of shape :math:`(P, S)`, have a
+    row per output, in the order of :attr:`out_idx`, :attr:`right_out_idx`
+    and :attr:`left_out_idx`. An output at junction :math:`j` has these
+    entries in the columns of sections :math:`j` and :math:`j + 1`:
+
+    .. list-table::
+        :header-rows: 1
+        :stub-columns: 1
+
+        * - output
+          - column :math:`j`
+          - column :math:`j + 1`
+        * - wave variable (:attr:`out_idx`)
+          - :math:`1 + k_j`
+          - :math:`1 - k_j`, or :math:`\sqrt{1 - k_j^2}` with
+            ``normalised=True``
+        * - :math:`R_j` (:attr:`right_out_idx`)
+          - 1
+          - 0
+        * - :math:`L_{j+1}` (:attr:`left_out_idx`)
+          - 0
+          - 1
+
+    At junction 0 there is no column 0, and at junction :math:`S` no column
+    :math:`S + 1`: those entries are left out. The wave variable at junction
+    0 is read from section 1, so its entry is :math:`1 - k_0` in both forms.
+
+    Args:
+        k (Tensor): reflection coefficients, of shape
+            :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
+            across the batch, with :math:`S \ge 1`.
+        right_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
+            Default: ``None``, no input.
+        left_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
+            Default: ``None``, no input.
+        out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
+            Default: ``None``, as there.
+        right_out_idx (Tensor, optional): see
+            :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
+        left_out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
+            Default: ``None``, no output.
+        gain (Tensor, optional): see :func:`~philtorch.lti.waveguide`. If
+            only one of :attr:`k` and :attr:`gain` is batched, the other is
+            shared across the batch. Default: ``None``, all 1.
+        normalised (bool, optional): use normalised junctions.
+            Default: ``False``.
+
+    Returns:
+        tuple of Tensor or None: the matrices :math:`A`, :math:`B`,
+        :math:`C` and :math:`D`, of :attr:`k`'s dtype, of shapes
+        :math:`(\text{batch}, S, S)`, :math:`(\text{batch}, S, F)`,
+        :math:`(\text{batch}, P, S)` and :math:`(\text{batch}, P, F)`, or
+        without the batch dimension when :attr:`k` and :attr:`gain` are
+        unbatched. :math:`F` is the total number of entries of
+        :attr:`right_in_idx` and :attr:`left_in_idx`, and :math:`P` that of
+        :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`, or
+        :math:`S + 1` by default. With no input index, :math:`F = 0`:
+        :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`, and
+        :math:`D` is ``None``, as :func:`~philtorch.lti.state_space` takes
+        for no feedthrough.
+
+    Raises:
+        ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,
+            is not 1-D or 2-D, or has fewer than 2 junctions; if :attr:`gain`
+            doesn't share a dtype and a device with :attr:`k`, is not 1-D or
+            2-D, or has other than :math:`S` entries per signal; if
+            :attr:`k` and :attr:`gain` are both batched, with different batch
+            sizes; or if an index is not a 1-D integer tensor on :attr:`k`'s
+            device, or is out of range.
+
+    Example::
+
+        >>> from philtorch.lti import wg2ss
+        >>> k = torch.zeros(3)  # 2 sections, no reflection
+        >>> A, B, C, D = wg2ss(
+        ...     k, right_in_idx=torch.tensor([0]),
+        ...     right_out_idx=torch.tensor([2]),
+        ... )
+        >>> A.shape
+        torch.Size([2, 2])
+        >>> # the input enters entry 1 of h, the wave R_2, and the output reads
+        >>> # it: y[n] = x[n - 1]
+        >>> B.flatten(), C.flatten()
+        (tensor([0., 1.]), tensor([0., 1.]))
+    """
+    if k.dtype not in _REAL_DTYPES:
+        raise ValueError(f"k must be float16, bfloat16, float32 or float64, got {k.dtype}.")
+    if k.dim() not in (1, 2):
+        raise ValueError(f"k must be 1D or 2D, got {tuple(k.shape)}.")
+    S = k.size(-1) - 1
+    if S < 1:
+        raise ValueError("k must have at least 2 junctions.")
+    if gain is None:
+        gain = k.new_ones(S)
+    _check_shared(k=k, gain=gain)
+    if gain.dim() not in (1, 2) or gain.size(-1) != S:
+        raise ValueError(f"gain must be of shape (batch, {S}) or ({S}), got {tuple(gain.shape)}.")
+    if k.dim() == gain.dim() == 2 and k.size(0) != gain.size(0):
+        raise ValueError(
+            f"k and gain must have the same batch size, got k: {k.size(0)}, gain: {gain.size(0)}."
+        )
+
+    indices = []
+    for name, idx, low, high in (
+        ("right_in_idx", right_in_idx, 0, S - 1),
+        ("left_in_idx", left_in_idx, 1, S),
+        ("out_idx", out_idx, 0, S),
+        ("right_out_idx", right_out_idx, 1, S),
+        ("left_out_idx", left_out_idx, 0, S - 1),
+    ):
+        if idx is None:
+            indices.append(k.new_empty(0, dtype=torch.long))
+            continue
+        if idx.dim() != 1:
+            raise ValueError(f"{name} must be 1D, got {tuple(idx.shape)}.")
+        _check_integer(name, idx)
+        if idx.device != k.device:
+            raise ValueError(f"{name} must be on k's device, {k.device}, got {idx.device}.")
+        # long first: PyTorch compares no unsigned type wider than 8 bits on CPU
+        idx = idx.long()
+        if ((idx < low) | (idx > high)).any():
+            raise ValueError(f"{name} must be from {low} to {high}.")
+        indices.append(idx)
+    right_in, left_in, out, right_out, left_out = indices
+    if out_idx is None and right_out_idx is None and left_out_idx is None:
+        out = torch.arange(S + 1, device=k.device)
+    state = torch.cat([right_in, left_in - 1])  # the state entry each input enters
+    order = torch.cat([out, right_out, left_out])
+    batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
+
+    # The junction's matrix [[rr, lr], [rl, ll]]; the waves are R_j and L_{j+1}
+    # arriving at junction j.
+    if normalised:  # c_0 and c_S meet no wave in A
+        rr = ll = F.pad((1 - k[..., 1:S].square()).sqrt(), (1, 1))
+    else:
+        rr, ll = 1 + k, 1 - k
+    # State p holds R_{p+1} or L_{p+1}, whichever arrives at an even junction. A scatter
+    # matrix takes the waves arriving at the junctions of one parity to the
+    # waves after their next section. It is tridiagonal, kept as its diagonals,
+    # of which the first dimension is the parity; A, the product of the two, is
+    # pentadiagonal.
+    parity = torch.arange(2, device=k.device).view(2, *[1] * max(k.dim(), gain.dim()))
+    mask = torch.arange(S + 1, device=k.device) % 2 == parity
+    diag = gain * torch.where(mask[..., 1:], k[..., 1:], -k[..., :-1])
+    sub = gain[..., 1:] * (rr * mask)[..., 1:S]
+    sup = gain[..., :-1] * (ll * mask)[..., 1:S]
+    (de, do), (le, lo), (ue, uo) = diag, sub, sup
+    pad_sub, pad_sup = F.pad(sub, (1, 1)), F.pad(sup, (1, 1))
+    # The five bands are written at once: one write, whose backward gathers
+    # the bands from the gradient, rather than one copy of it per band.
+    offsets = (0, -1, 1, -2, 2)
+    section = torch.arange(S, device=k.device)
+    rows = [section[max(0, -o) : S - max(0, o)] for o in offsets]  # empty for a short S
+    cols = [r + o for r, o in zip(rows, offsets)]
+    A = k.new_zeros(*batch, S, S)
+    A[..., torch.cat(rows), torch.cat(cols)] = torch.cat(
+        [
+            do * de
+            + pad_sub[1, ..., :-1] * pad_sup[0, ..., :-1]
+            + pad_sup[1, ..., 1:] * pad_sub[0, ..., 1:],
+            do[..., 1:] * le + lo * de[..., :-1],
+            do[..., :-1] * ue + uo * de[..., 1:],
+            lo[..., 1:] * le[..., :-1],
+            uo[..., :-1] * ue[..., 1:],
+        ],
+        -1,
+    )
+
+    # Each input enters the state of its wave, scaled by that section's gain.
+    odd_in = torch.cat([right_in, left_in]) % 2 == 1
+    E = gain[..., None] * F.one_hot(state, S).T.to(k.dtype)
+    Eo = E * odd_in
+    B = _times_tridiagonal((E - Eo).mT, do, uo, lo).mT + Eo
+
+    # Output rows over columns 0 to S + 1, one per section, sections 0 and S + 1
+    # lying beyond the ends; they are cropped to the S sections of the chain.
+    if normalised:
+        # The inner c_j come from rr, so that an infinite derivative of c_j is
+        # not split over two square roots that cancel to NaN; c_S is padded,
+        # as L_{S+1} = 0. Junction 0 is read from section 1, R'_0 + L_1.
+        ll_out = (1 - k[..., out]).where(out == 0, rr[..., out])
+    else:
+        ll_out = 1 - k[..., out]
+    q = torch.arange(order.numel(), device=k.device)
+    Y = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)
+    Y[..., q[: out.numel()], out] = (1 + k)[..., out]
+    Y[..., q[: out.numel()], out + 1] = ll_out
+    Y[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
+    Y = Y[..., 1 : S + 1]
+    odd = (order % 2 == 1)[:, None]
+    C = torch.where(odd, _times_tridiagonal(Y, de, le, ue), Y)
+
+    if not state.numel():
+        return A, B, C, None
+    # An output at an odd junction reads an input at an even one in the same step.
+    D = torch.where(odd & ~odd_in, Y[..., state] * gain[..., None, state], 0)
+    return A, B, C, D
 
 
 @_in_accumulation_dtype

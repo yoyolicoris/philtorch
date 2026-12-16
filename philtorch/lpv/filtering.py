@@ -15,6 +15,7 @@ from ..lti.filtering import (
     _check_unroll_factor,
     _fir_lattice,
     _lattice_model,
+    _waveguide_model,
 )
 from ..mat import companion
 from ..utils import _check_shared, _squeeze_first_result, chain_functions
@@ -513,6 +514,150 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     _check_lattice_args(True, k, x, zi=zi)
     y, zf = _fir_lattice(k, x, zi)
     return y if zi is None else (y, zf)
+
+
+def waveguide(
+    k: Tensor,
+    x: Tensor,
+    right_in_idx: Tensor | None = None,
+    left_in_idx: Tensor | None = None,
+    out_idx: Tensor | None = None,
+    right_out_idx: Tensor | None = None,
+    left_out_idx: Tensor | None = None,
+    gain: Tensor | None = None,
+    normalised: bool = False,
+    zi: Tensor | None = None,
+    unroll_factor: int | None = None,
+) -> Tensor | tuple[Tensor, Tensor]:
+    r"""Filter signals with a time-varying digital waveguide.
+
+    This is :func:`philtorch.lti.waveguide`, which explains the waves, the
+    junctions and the arguments, with the reflection coefficients
+    :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`:
+
+    .. image:: /figures/waveguide_lpv.svg
+        :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
+            its reflection coefficient k_j[n], joined by the sections 1 to S,
+            which carry the right-going waves on the upper path and the
+            left-going waves on the lower path, each through the gain g_i[n]
+            and half a sample of delay.
+
+    .. image:: /figures/waveguide_junction_lpv.svg
+        :align: center
+        :alt: An inner junction j: R_j reaches R'_j through the gain
+            1 + k_j[n] and L'_j through k_j[n], and L_{j+1} reaches L'_j
+            through 1 - k_j[n] and R'_j through -k_j[n].
+
+    Junction :math:`j` scatters with :math:`k_j[n]`, at step :math:`n` for an
+    even :math:`j` and half a sample later for an odd one, and the waves that
+    leave it take the gain :math:`g_i[n]` of the section they enter. With
+    ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
+    junctions:
+
+    .. image:: /figures/waveguide_junction_normalised_lpv.svg
+        :align: center
+        :alt: A normalised inner junction j: as the junction above, with the
+            gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
+
+    Then, if :math:`|k_j[n]| \le 1` and :math:`|g_i[n]| \le 1` at every step
+    and there is no input, the energy of the state, the sum of squares of its
+    entries, never increases from one step to the next, however the
+    coefficients vary; with Kelly-Lochbaum junctions it can.
+
+    Args:
+        k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
+            :math:`(\text{batch}, N, S + 1)`, with :math:`\text{batch}` the
+            number of signals and :math:`S \ge 1`, or :math:`(N, S + 1)` to
+            share them across the signals. Step :math:`n` is along the
+            second-to-last dimension and junction :math:`j` along the last.
+        x (Tensor): input signals of :math:`N` steps, of shape
+            :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with a column per
+            input index and :math:`F = 0` with none, as in
+            :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
+            batch of one.
+        right_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
+            Default: ``None``, no input.
+        left_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
+            Default: ``None``, no input.
+        out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
+            Default: ``None``: every junction when :attr:`right_out_idx` and
+            :attr:`left_out_idx` are also ``None``, and none otherwise.
+        right_out_idx (Tensor, optional): see
+            :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
+        left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
+            Default: ``None``, no output.
+        gain (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
+            shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share
+            them, with step :math:`n` along the second-to-last dimension and
+            :math:`g_1, \dots, g_S` along the last. Default: ``None``, all 1.
+        normalised (bool, optional): use normalised junctions.
+            Default: ``False``.
+        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, as in
+            :func:`philtorch.lti.waveguide`, of shape
+            :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
+            all zero.
+        unroll_factor (int, optional): see :func:`philtorch.lpv.state_space`.
+            Default: ``None``.
+
+    Returns:
+        Tensor or tuple of Tensor: as in :func:`philtorch.lti.waveguide`, the
+        outputs :math:`\mathbf{y}`, or with :attr:`zi` the tuple of
+        :math:`\mathbf{y}` and :math:`\mathbf{h}[N]`.
+
+    Raises:
+        ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
+            float16, bfloat16, float32 or float64, doesn't share a dtype and a
+            device with the others, or has the wrong number of dimensions; a
+            batched :attr:`k`, :attr:`gain` or :attr:`zi` has a batch size
+            other than that of :attr:`x`, one for an unbatched :attr:`x`; the
+            numbers of steps of :attr:`k`, :attr:`x` and :attr:`gain` differ;
+            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
+            tensor on the device of :attr:`k` or is out of range; the number of
+            columns of :attr:`x` differs from the number of input indices;
+            :attr:`zi` has other than :math:`S` entries per signal, or
+            :attr:`gain` other than :math:`S` per step; or ``unroll_factor``
+            is below 1.
+        TypeError: if ``unroll_factor`` is not an integer.
+        NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
+            larger than 128 on CUDA and MPS; an integer ``unroll_factor`` runs
+            PyTorch ops on any device instead.
+
+    Example::
+
+        >>> from philtorch.lpv import waveguide
+        >>> # 4 sections in volume-velocity waves, k from the section areas, the
+        >>> # last area shrinking; ends k_0 = 0.75, k_4 = 0.85; an impulse into
+        >>> # R'_0, and the wave variable at junction 4 as the output.
+        >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
+        >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
+        >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
+        >>> ends = torch.tensor([0.75, 0.85]).expand(8, 2)
+        >>> k = torch.cat([ends[:, :1], k, ends[:, 1:]], 1)
+        >>> x = torch.zeros(1, 8, 1)
+        >>> x[:, 0] = 1.0
+        >>> y = waveguide(
+        ...     k[None], x, right_in_idx=torch.tensor([0]),
+        ...     out_idx=torch.tensor([4]),
+        ... )
+        >>> y.flatten()
+        tensor([ 0.0000,  0.0000,  2.0468,  0.6013, -1.1965, -0.3697, -0.2379,
+                -0.5734])
+    """
+    A, B, C, D, x, unbatched = _waveguide_model(
+        True,
+        k,
+        x,
+        right_in_idx,
+        left_in_idx,
+        out_idx,
+        right_out_idx,
+        left_out_idx,
+        gain,
+        normalised,
+        zi,
+    )
+    out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
+    return _squeeze_first_result(out, unbatched)
 
 
 def _torchlpc_lfilter(

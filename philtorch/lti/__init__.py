@@ -16,6 +16,7 @@ from .conversions import (
     sos2tf,
     tf2latc,
     unique_roots,
+    wg2ss,
 )
 from .delay import delay_state_space
 from .filtering import (
@@ -31,6 +32,7 @@ from .filtering import (
     sosfilt,
     sosfilt_zi,
     sosfiltfilt,
+    waveguide,
 )
 from .interp import cubic_spline, resample
 from .recur import linear_recurrence
@@ -40,6 +42,7 @@ __all__ = [
     "lfilter",
     "latcfilt",
     "latcfir",
+    "waveguide",
     "lfilter_zi",
     "pfefilt",
     "sosfilt",
@@ -47,6 +50,7 @@ __all__ = [
     "sosfiltfilt",
     "sos2tf",
     "sos2ss",
+    "wg2ss",
     "sos2pfe",
     "cascade_ss",
     "residuez",

@@ -245,6 +245,81 @@ _LPV_FILTERING_CASES = [
         "k, v and x must have the same number of steps, got k: 5, v: 4, x: 5",
         id="latcfilt-steps",
     ),
+    # waveguide(k, x, right_in_idx, ..., gain, zi): x, gain and zi of k's dtype and device, k 2D
+    # or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, a batched k of the batch size of x,
+    # k of at least 2 junctions, checked before gain with S sections and zi with S states, and
+    # one column of x per input index; lti.waveguide runs the same checks, and the checks of
+    # wg2ss and of state_space are made by the other functions' cases
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1).float(), right_in_idx=torch.tensor([0])),
+        "k and x must share a dtype and a device",
+        id="waveguide-x-dtype",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), gain=_ones(6, 4).float()
+        ),
+        "k, x and gain must share a dtype and a device",
+        id="waveguide-gain-dtype",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(4).float()
+        ),
+        "k, x and zi must share a dtype and a device",
+        id="waveguide-zi-dtype",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6), right_in_idx=torch.tensor([0])),
+        "x must be 2D or 3D",
+        id="waveguide-x-1d",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(1, 1, 4)
+        ),
+        "zi must be 1D or 2D",
+        id="waveguide-zi-3d",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(1, 2, 6, 5), _ones(6, 1), right_in_idx=torch.tensor([0])),
+        "k must be 2D or 3D",
+        id="waveguide-k-4d",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(1, 6, 5), _ones(3, 6, 1), right_in_idx=torch.tensor([0])),
+        "Batch size of k must match batch size of x, got k: 1, x: 3",
+        id="waveguide-k-batch",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(7, 5), _ones(6, 1), right_in_idx=torch.tensor([0])),
+        "k and x must have the same number of steps, got k: 7, x: 6",
+        id="waveguide-steps",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 2), right_in_idx=torch.tensor([0])),
+        "x must have one column per input index, 1, got 2",
+        id="waveguide-x-columns",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(3)
+        ),
+        "zi must have 4 states, got 3",
+        id="waveguide-zi-states",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 0), _ones(6, 0), zi=_zeros(3)),
+        "k must have at least 2 junctions",
+        id="waveguide-k-junctions",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(
+            _zeros(2, 6, 5), _ones(2, 6, 1), right_in_idx=torch.tensor([0]), gain=_ones(2, 6, 3)
+        ),
+        "gain must have 4 sections, got 3",
+        id="waveguide-gain-sections",
+    ),
 ]
 
 
@@ -1098,6 +1173,80 @@ _LTI_FILTERING_CASES = [
         "zi must have 3 states, got 2",
         id="latcfilt-zi-states",
     ),
+    # wg2ss(k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, gain): k 1D or 2D
+    # of real values with S + 1 > 1 junctions, gain of S sections and k's dtype, device and
+    # batch size, 1-D integer indices on k's device within their ranges; lti.waveguide and
+    # lpv.waveguide make these checks through it
+    pytest.param(
+        lambda: lti.wg2ss(torch.zeros(5, dtype=torch.complex128)),
+        "k must be float16, bfloat16, float32 or float64",
+        id="wg2ss-k-complex",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(1, 2, 5)),
+        "k must be 1D or 2D",
+        id="wg2ss-k-3d",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(1)),
+        "k must have at least 2 junctions",
+        id="wg2ss-k-no-section",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), gain=_ones(4).float()),
+        "k and gain must share a dtype and a device",
+        id="wg2ss-gain-dtype",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), gain=_ones(3)),
+        r"gain must be of shape \(batch, 4\) or \(4\), got \(3,\)",
+        id="wg2ss-gain-sections",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), gain=_ones(1, 2, 4)),
+        "gain must be of shape",
+        id="wg2ss-gain-3d",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(2, 5), gain=_ones(3, 4)),
+        "k and gain must have the same batch size, got k: 2, gain: 3",
+        id="wg2ss-gain-batch",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), right_in_idx=torch.zeros(1, 1, dtype=torch.long)),
+        "right_in_idx must be 1D",
+        id="wg2ss-index-2d",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), right_in_idx=_zeros(1)),
+        "right_in_idx must be an integer tensor",
+        id="wg2ss-index-float",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), left_out_idx=torch.zeros(1, dtype=torch.bool)),
+        "left_out_idx must be an integer tensor",
+        id="wg2ss-index-bool",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), out_idx=torch.zeros(1, dtype=torch.long, device="meta")),
+        "out_idx must be on k's device",
+        id="wg2ss-index-device",
+    ),
+    # each index just outside one end of its range, with S = 4
+    *[
+        pytest.param(
+            lambda name=name, bad=bad: lti.wg2ss(_zeros(5), **{name: torch.tensor([bad])}),
+            f"{name} must be from {low} to {high}",
+            id=f"wg2ss-{name}-{bad}",
+        )
+        for name, low, high, bad in (
+            ("right_in_idx", 0, 3, 4),
+            ("left_in_idx", 1, 4, 0),
+            ("out_idx", 0, 4, 5),
+            ("right_out_idx", 1, 4, 0),
+            ("left_out_idx", 0, 3, 4),
+        )
+    ],
     # unique_roots(p, tol, rtype): p 1D or 2D
     pytest.param(
         lambda: lti.unique_roots(_ones(1, 2, 3)),
