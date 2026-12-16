@@ -13,7 +13,7 @@
   .span button[aria-pressed="true"] { background: #0969da; border-color: #0969da; color: #fff; }
   .span label { margin-left: 0.5rem; }
   .span input { font: inherit; }
-  .chart { position: relative; height: 18rem; }
+  .chart { position: relative; height: 30rem; }
   #message { padding: 1rem; background: #fff8c5; border: 1px solid #d4a72c; border-radius: 0.4rem; }
   .table-wrap { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
@@ -28,7 +28,7 @@
 </head>
 <body>
 <h1>PhilTorch test counts</h1>
-<p>The tests CI ran on each push to <code>dev</code>: CPU counts from the Ubuntu job on the oldest supported PyTorch, GPU counts from the CUDA tests when the push ran them.</p>
+<p>The tests CI ran on each push to <code>dev</code>. CPU counts come from the Ubuntu job on the oldest supported PyTorch, which collects every test and skips the CUDA ones; GPU counts from the CUDA tests, when the push ran them. The dashed CPU + GPU lines count a CUDA test that ran on the GPU as passed or failed, not skipped, so that passed, skipped and failed add up to the tests. A day with several pushes shows the one with the most tests.</p>
 
 <div class="span" role="group" aria-label="Time span">
   <button type="button" data-days="7" aria-pressed="false">7 days</button>
@@ -42,10 +42,7 @@
 
 <p id="message" hidden></p>
 <div id="content">
-  <h2>CPU</h2>
-  <div class="chart"><canvas id="cpu-chart"></canvas></div>
-  <h2>GPU</h2>
-  <div class="chart"><canvas id="gpu-chart"></canvas></div>
+  <div class="chart"><canvas id="chart"></canvas></div>
   <h2>Runs</h2>
   <div class="table-wrap">
     <table>
@@ -69,7 +66,7 @@ const REPO = "yoyolicoris/philtorch";
 const KINDS = ["total", "passed", "skipped", "failed"];
 const COLOURS = { total: "#0072B2", passed: "#009E73", skipped: "#E69F00", failed: "#D55E00" };
 const DAY = 86400000;
-const charts = {};
+let chart = null;
 let rows = [];
 let preset = null;
 
@@ -127,34 +124,67 @@ function writeQuery() {
   history.replaceState(null, "", "?" + query.toString());
 }
 
+// One push per UTC day: the one with the most tests, the latest on a tie.
+function daily(data) {
+  const days = new Map();
+  data.forEach((row) => {
+    const day = isoDate(row.time);
+    const kept = days.get(day);
+    if (!kept || Number(row.cpu_total) >= Number(kept.cpu_total)) days.set(day, row);
+  });
+  return Array.from(days.values());
+}
+
 function selected() {
   const start = fromInput.value ? Date.parse(fromInput.value) : -Infinity;
   const end = toInput.value ? Date.parse(toInput.value) + DAY : Infinity;
-  return rows.filter((row) => row.time >= start && row.time < end);
+  return daily(rows.filter((row) => row.time >= start && row.time < end));
 }
 
-function points(data, prefix, kind) {
-  return data
-    .filter((row) => row[prefix + "_total"] !== "")
-    .map((row) => ({ x: row.time, y: Number(row[prefix + "_" + kind]) }));
+// The counts of all the tests, from the CPU job, and those over both jobs:
+// a CUDA test the CPU job skipped and the GPU ran counts as the GPU's result.
+function combined(row) {
+  const n = (kind) => Number(row["cpu_" + kind]);
+  const g = (kind) => Number(row["gpu_" + kind]);
+  return {
+    passed: n("passed") + g("passed"),
+    failed: n("failed") + g("failed"),
+    skipped: n("skipped") - g("passed") - g("failed"),
+  };
 }
 
-function drawChart(prefix, data) {
-  const datasets = KINDS.map((kind) => ({
-    label: kind,
-    data: points(data, prefix, kind),
-    borderColor: COLOURS[kind],
-    backgroundColor: COLOURS[kind],
+function line(label, colour, values, dashed) {
+  return {
+    label,
+    data: values,
+    borderColor: colour,
+    backgroundColor: colour,
+    borderDash: dashed ? [6, 4] : [],
     borderWidth: 2,
     pointRadius: 2,
     tension: 0,
-  }));
-  if (charts[prefix]) {
-    charts[prefix].data.datasets = datasets;
-    charts[prefix].update();
+  };
+}
+
+function drawChart(data) {
+  const ran = data.filter((row) => row.gpu_total !== "");
+  const datasets = [
+    line("tests", COLOURS.total, data.map((row) => ({ x: row.time, y: Number(row.cpu_total) }))),
+  ];
+  ["passed", "skipped", "failed"].forEach((kind) => {
+    datasets.push(
+      line(kind + ", CPU", COLOURS[kind],
+        data.map((row) => ({ x: row.time, y: Number(row["cpu_" + kind]) }))),
+      line(kind + ", CPU + GPU", COLOURS[kind],
+        ran.map((row) => ({ x: row.time, y: combined(row)[kind] })), true),
+    );
+  });
+  if (chart) {
+    chart.data.datasets = datasets;
+    chart.update();
     return;
   }
-  charts[prefix] = new Chart(document.getElementById(prefix + "-chart"), {
+  chart = new Chart(document.getElementById("chart"), {
     type: "line",
     data: { datasets },
     options: {
@@ -217,8 +247,7 @@ function update() {
   });
   writeQuery();
   const data = selected();
-  drawChart("cpu", data);
-  drawChart("gpu", data);
+  drawChart(data);
   drawTable(data);
 }
 

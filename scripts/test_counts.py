@@ -69,7 +69,12 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # the shorter banner of the GPU job.
 _RESULT = re.compile(r"^(?:\S+Z )?=+ (.+) in [\d.]+s(?: \([\d:]+\))? =+\s*$")
 _ITEM = re.compile(r"(\d+) (\w+)")
-_CPU_JOB = re.compile(r"test ubuntu-latest, torch ([\d.]+), Python ([\d.]+)")
+# The Ubuntu test jobs, by PyTorch and Python version; the second, their names
+# until November 2026.
+_CPU_JOBS = (
+    re.compile(r"test ubuntu-latest, torch ([\d.]+), Python ([\d.]+)"),
+    re.compile(r"test-ubuntu \(([\d.]+)\) / test \(([\d.]+)\)"),
+)
 
 
 def parse_counts(log: str) -> dict[str, int] | None:
@@ -118,7 +123,7 @@ def run_counts(repo: str, run_id: int | str) -> dict | None:
         jobs = json.loads(_gh(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"))["jobs"]
         cpu_jobs = []
         for job in jobs:
-            match = _CPU_JOB.fullmatch(job["name"])
+            match = next(filter(None, (name.fullmatch(job["name"]) for name in _CPU_JOBS)), None)
             if match and job["conclusion"] in RAN:
                 version = tuple(tuple(map(int, group.split("."))) for group in match.groups())
                 cpu_jobs.append((version, job))
