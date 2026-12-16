@@ -104,7 +104,8 @@ def comb_filter(
     if zi is not None:
         # The last D outputs, which reach back into zi when N < D. Only the
         # last D of y can be part of it, so copy just those.
-        y = y, torch.cat([history.flip(1), y[:, -delay:]], dim=1)[:, -delay:].flip(1)
+        zf = torch.cat([history.flip(1), y[:, -delay:]], dim=1)[:, -delay:].flip(1)
+        return _squeeze_first_result((y, zf), squeeze_first)
     return _squeeze_first_result(y, squeeze_first)
 
 
@@ -319,8 +320,8 @@ def fir(
     b = torch.atleast_2d(b)
     groups, dim = (1, 1) if shared else (B, 0)
 
-    if N == 0:
-        # The convolutions reject empty signals.
+    if x.numel() == 0:
+        # The convolutions reject empty signals and empty batches.
         y = x.new_empty(x.shape)
         out = y if zi is None else (y, zi.clone())
     elif transpose:
@@ -1525,14 +1526,14 @@ def _ssm_lfilter(
         case "df1":
             zi = x.new_zeros((x.size(0), A.size(-1)))
             filt = chain_functions(
-                partial(fir, b.broadcast_to((x.size(0), -1))),
+                partial(fir, b),
                 partial(state_space_recursion, A, zi, out_idx=0, **kwargs),
             )
         case "tdf1":
             zi = x.new_zeros((x.size(0), A.size(-1)))
             filt = chain_functions(
                 partial(state_space_recursion, A.mT, zi, out_idx=0, **kwargs),
-                partial(fir, b.broadcast_to((x.size(0), -1)), transpose=True),
+                partial(fir, b, transpose=True),
             )
         case _:
             raise ValueError(f"Unknown filter form: {form}")
@@ -1573,13 +1574,9 @@ def _diag_ssm_lfilter(
             # fir needs a tap: no coefficient means a zero filter, as with
             # backend="ssm", which pads b to len(a) + 1.
             b = F.pad(b, (0, 1))
-        if zi is not None and zi.dim() == 1:
-            zi = zi.unsqueeze(0).expand(x.size(0), -1)
-        return fir(b.broadcast_to((x.size(0), -1)), x, zi)
+        return fir(b, x, zi)
 
     if too_long:
-        # fir takes one filter per signal.
-        b = b.broadcast_to((x.size(0), b.size(-1)))
         if delayed_form:
             q, r = polydiv(b, F.pad(a, (1, 0), value=1.0))
             direct_filt = partial(fir, q)
