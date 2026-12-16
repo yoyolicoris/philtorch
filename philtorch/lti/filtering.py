@@ -785,7 +785,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     .. _Digital lattice and ladder filter synthesis:
         https://doi.org/10.1109/TAU.1973.1162522
     """
-    _, squeeze_first = _check_lattice_args(False, k, x, zi=zi)
+    k, squeeze_first = _check_lattice_args(False, k, x, zi=zi)
     if x.dim() == 1:
         x = x.unsqueeze(0)
     if zi is not None:
@@ -1629,7 +1629,7 @@ def _diag_ssm_lfilter(
     match form:
         case "df2":
             filt = partial(diag_state_space, B=None, C=terms, D=D, zi=zi, **kwargs)
-        case "tdf2":
+        case _:  # "tdf2", the only other form checked above
             filt = partial(diag_state_space, B=terms, C=None, D=D, zi=zi, out_idx=0, **kwargs)
 
     results = filt(x)

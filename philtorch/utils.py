@@ -46,8 +46,8 @@ def _check_batching(time_varying: bool, **given: Tensor | None) -> bool:
     coefficient: (B, N, M) or (N, M) when ``time_varying``, (B, M) or (M,)
     otherwise. A batched tensor has the batch size of ``x``, one for an
     unbatched ``x``. When ``time_varying``, ``x`` and the coefficients have
-    one number of steps. Returns whether every tensor is unbatched, and with
-    it the filter's result.
+    one number of steps. Returns whether every tensor is unbatched, in which
+    case the caller drops the batch dimension of its result.
     """
     given = {name: t for name, t in given.items() if t is not None}
     # the number of dimensions of each tensor with its batch dimension

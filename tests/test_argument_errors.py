@@ -142,6 +142,21 @@ _LPV_FILTERING_CASES = [
         "b, a and x must share a dtype and a device",
         id="lfilter-b-dtype",
     ),
+    pytest.param(
+        lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), backend="unknown"),
+        "Unknown backend",
+        id="lpv-lfilter-backend",
+    ),
+    *(
+        pytest.param(
+            lambda backend=backend: lpv.lfilter(
+                _ones(4, 2), _zeros(4, 1), _ones(4), form="unknown", backend=backend
+            ),
+            "Unknown filter form",
+            id=f"lpv-lfilter-{backend}-form",
+        )
+        for backend in ("ssm", "torchlpc")
+    ),
     # waveguide(k, x, right_in_idx, ..., gain, zi): x, gain and zi of k's dtype and device, k 2D
     # or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, a batched k of the batch size of x,
     # k of at least 2 junctions, checked before gain with S sections and zi with S states, and
@@ -527,6 +542,16 @@ _LTI_FILTERING_CASES = [
         lambda: lti.lfilter(_ones(2).to(torch.complex128), _zeros(1), _ones(4)),
         "b, a and x must share a dtype and a device",
         id="lfilter-b-complex",
+    ),
+    pytest.param(
+        lambda: lti.lfilter(_ones(2), _zeros(1), _ones(4), backend="unknown"),
+        "Unknown backend",
+        id="lfilter-backend",
+    ),
+    pytest.param(
+        lambda: lti.lfilter(_ones(2), _zeros(1), _ones(4), form="unknown"),
+        "Unknown filter form",
+        id="lfilter-form",
     ),
     pytest.param(
         # checked before the backend is picked, for every backend
@@ -1189,6 +1214,25 @@ def test_cubic_spline_rejects_unknown_keywords():
 def test_cubic_spline_of_factor_one_is_the_input():
     x = _ones(2, 5)
     assert lti.cubic_spline(x, 1) is x
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            lambda: lpv.lfilter(
+                _ones(4, 2), _zeros(4, 1), _ones(4), form="tdf2", backend="torchlpc"
+            ),
+            id="torchlpc-tdf2",
+        ),
+        pytest.param(
+            lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(40), method="gust"), id="gust"
+        ),
+    ],
+)
+def test_rejects_unimplemented_options(call):
+    with pytest.raises(NotImplementedError, match="not implemented yet"):
+        call()
 
 
 @pytest.mark.parametrize("m", [1, 2])

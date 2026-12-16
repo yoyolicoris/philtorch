@@ -494,7 +494,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         >>> latcfir(k, torch.ones(1, 4))
         tensor([[1.0000, 1.3000, 1.6000, 1.9000]])
     """
-    _, squeeze_first = _check_lattice_args(True, k, x, zi=zi)
+    k, squeeze_first = _check_lattice_args(True, k, x, zi=zi)
     x = torch.atleast_2d(x)
     if zi is not None:
         zi = zi.expand(x.size(0), -1)

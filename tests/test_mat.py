@@ -27,6 +27,16 @@ def test_matrices_cumdot(M: int):
     assert torch.allclose(matrices_cumdot(A), expected)
 
 
+# n = 0 and n = 1 have paths of their own, and a negative n inverts A first.
+@pytest.mark.parametrize("n", [0, 1, -3, 5])
+def test_matrix_power_accumulate(n: int):
+    torch.manual_seed(0)
+    A = torch.randn(2, 3, 3, dtype=torch.float64) + 3 * torch.eye(3, dtype=torch.float64)
+    powers = [k if n > 0 else -k for k in range(1, abs(n) + 1)] if n else [0]
+    expected = torch.stack([torch.linalg.matrix_power(A, k) for k in powers], dim=-3)
+    torch.testing.assert_close(matrix_power_accumulate(A, n), expected)
+
+
 @pytest.mark.parametrize("name", ["eigenvectors", "power", "cumdot"])
 def test_half_precision(name: str):
     torch.manual_seed(0)
