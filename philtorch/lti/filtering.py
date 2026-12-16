@@ -879,11 +879,13 @@ def _waveguide_model(
                 f"got {name}: {t.size(0)}, x: {batch}"
             )
     S = k.size(-1) - 1
+    if S < 1:
+        raise ValueError("k must have at least 2 junctions.")
     if gain is not None and gain.size(-1) != S:
         raise ValueError(f"gain must have {S} sections, got {gain.size(-1)}.")
-    P = sum(0 if idx is None else idx.numel() for idx in (right_in_idx, left_in_idx))
-    if x.size(-1) != P:
-        raise ValueError(f"x must have one column per input index, {P}, got {x.size(-1)}.")
+    n_in = sum(0 if idx is None else idx.numel() for idx in (right_in_idx, left_in_idx))
+    if x.size(-1) != n_in:
+        raise ValueError(f"x must have one column per input index, {n_in}, got {x.size(-1)}.")
     if zi is not None and zi.size(-1) != S:
         raise ValueError(f"zi must have {S} states, got {zi.size(-1)}.")
 
@@ -1027,10 +1029,10 @@ def waveguide(
             of signals, or :math:`(S + 1)` to share them across the signals,
             with :math:`S \ge 1`.
         x (Tensor): input signals of :math:`N` steps, of shape
-            :math:`(\text{batch}, N, P)` or :math:`(N, P)`. The first
+            :math:`(\text{batch}, N, F)` or :math:`(N, F)`. The first
             ``len(right_in_idx)`` columns feed :attr:`right_in_idx`, in order,
-            and the rest feed :attr:`left_in_idx`, so :math:`P` is the total
-            number of input indices. With no input, :math:`P = 0`: :attr:`x`
+            and the rest feed :attr:`left_in_idx`, so :math:`F` is the total
+            number of input indices. With no input, :math:`F = 0`: :attr:`x`
             only sets :math:`N`, and the filter runs from :attr:`zi` alone.
             An unbatched :attr:`x` counts as a batch of one.
         right_in_idx (Tensor, optional): the junctions :math:`0` to
@@ -1062,11 +1064,11 @@ def waveguide(
 
     Returns:
         Tensor or tuple of Tensor: without :attr:`zi`, the outputs
-        :math:`\mathbf{y}`, of shape :math:`(\text{batch}, N, Q)`, with
-        :math:`Q` the total number of output indices, or :math:`S + 1` by
+        :math:`\mathbf{y}`, of shape :math:`(\text{batch}, N, P)`, with
+        :math:`P` the total number of output indices, or :math:`S + 1` by
         default. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
         state :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, S)`. Both
-        have the dtype of :attr:`x`, and the shapes :math:`(N, Q)` and
+        have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
         :math:`(S)` when the given :attr:`k`, :attr:`x`, :attr:`gain` and
         :attr:`zi` are all unbatched; a shared :attr:`zi` with batched signals
         still gives one final state per signal.

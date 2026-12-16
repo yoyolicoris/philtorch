@@ -361,7 +361,7 @@ def wg2ss(
     left_out_idx: Tensor | None = None,
     gain: Tensor | None = None,
     normalised: bool = False,
-) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
     r"""Convert a waveguide to a state-space model.
 
     The matrices are those of the model of :func:`~philtorch.lti.state_space`
@@ -423,13 +423,13 @@ def wg2ss(
     :math:`U_\text{e}` and :math:`Y_\text{e}`, those at odd junctions in
     :math:`U_\text{o}` and :math:`Y_\text{o}`, and all other entries are 0.
 
-    :math:`U_\text{e}` and :math:`U_\text{o}`, of shape :math:`(S, P)`, have a
+    :math:`U_\text{e}` and :math:`U_\text{o}`, of shape :math:`(S, F)`, have a
     column per input, in the order of :attr:`right_in_idx` and then
     :attr:`left_in_idx`. An input at junction :math:`j` has a single 1, in
     the row of the section its wave enters: row :math:`j + 1` for
     :math:`R'_j` and row :math:`j` for :math:`L'_j`.
 
-    :math:`Y_\text{e}` and :math:`Y_\text{o}`, of shape :math:`(Q, S)`, have a
+    :math:`Y_\text{e}` and :math:`Y_\text{o}`, of shape :math:`(P, S)`, have a
     row per output, in the order of :attr:`out_idx`, :attr:`right_out_idx`
     and :attr:`left_out_idx`. An output at junction :math:`j` has these
     entries in the columns of sections :math:`j` and :math:`j + 1`:
@@ -479,13 +479,13 @@ def wg2ss(
     Returns:
         tuple of Tensor or None: the matrices :math:`A`, :math:`B`,
         :math:`C` and :math:`D`, of :attr:`k`'s dtype, of shapes
-        :math:`(\text{batch}, S, S)`, :math:`(\text{batch}, S, P)`,
-        :math:`(\text{batch}, Q, S)` and :math:`(\text{batch}, Q, P)`, or
+        :math:`(\text{batch}, S, S)`, :math:`(\text{batch}, S, F)`,
+        :math:`(\text{batch}, P, S)` and :math:`(\text{batch}, P, F)`, or
         without the batch dimension when :attr:`k` and :attr:`gain` are
-        unbatched. :math:`P` is the total number of entries of
-        :attr:`right_in_idx` and :attr:`left_in_idx`, and :math:`Q` that of
+        unbatched. :math:`F` is the total number of entries of
+        :attr:`right_in_idx` and :attr:`left_in_idx`, and :math:`P` that of
         :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`, or
-        :math:`S + 1` by default. With no input index, :math:`P = 0`:
+        :math:`S + 1` by default. With no input index, :math:`F = 0`:
         :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`, and
         :math:`D` is ``None``, as :func:`~philtorch.lti.state_space` takes
         for no feedthrough.
@@ -613,18 +613,18 @@ def wg2ss(
         ll_out = 1 - k[..., out]
     order = torch.cat([out, right_out, left_out])
     q = torch.arange(order.numel(), device=k.device)
-    rows = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)
-    rows[..., q[: out.numel()], out] = (1 + k)[..., out]
-    rows[..., q[: out.numel()], out + 1] = ll_out
-    rows[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
-    rows = rows[..., 1 : S + 1]
+    Y = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)
+    Y[..., q[: out.numel()], out] = (1 + k)[..., out]
+    Y[..., q[: out.numel()], out + 1] = ll_out
+    Y[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
+    Y = Y[..., 1 : S + 1]
     odd = (order % 2 == 1)[:, None]
     B = _times_tridiagonal(Ee.mT, do, uo, lo).mT + Eo
-    C = torch.where(odd, _times_tridiagonal(rows, de, le, ue), rows)
+    C = torch.where(odd, _times_tridiagonal(Y, de, le, ue), Y)
     # An output at an odd junction reads an input at an even one in the same step.
-    D = torch.where(odd & ~odd_in, rows[..., state] * gain[..., None, state], 0)
+    D = torch.where(odd & ~odd_in, Y[..., state] * gain[..., None, state], 0)
     # Empty matrices are built anew, so that they carry no autograd graph.
-    B, C, D = (t.new_empty(t.shape) if t.numel() == 0 else t for t in (B, C, D))
+    A, B, C, D = (t.new_empty(t.shape) if t.numel() == 0 else t for t in (A, B, C, D))
     return A, B, C, D if state.numel() else None
 
 

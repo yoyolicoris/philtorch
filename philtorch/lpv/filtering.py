@@ -571,8 +571,8 @@ def waveguide(
             share them across the signals. Step :math:`n` is along the
             second-to-last dimension and junction :math:`j` along the last.
         x (Tensor): input signals of :math:`N` steps, of shape
-            :math:`(\text{batch}, N, P)` or :math:`(N, P)`, with a column per
-            input index and :math:`P = 0` with none, as in
+            :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with a column per
+            input index and :math:`F = 0` with none, as in
             :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
             batch of one.
         right_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.

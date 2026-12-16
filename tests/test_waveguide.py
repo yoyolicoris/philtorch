@@ -55,13 +55,12 @@ def _reference(
 ):
     """Both wave classes of the chain, every junction scattering on every half step.
 
-    k is (B, T, S + 1), gain (B, T, S), x (B, T, P) and zi (B, S). The wave R[:, j]
+    k is (B, T, S + 1), gain (B, T, S), x (B, T, F) and zi (B, S). The wave R[:, j]
     arrives at junction j from the left and L[:, j + 1] from the right; a section
     delays a wave by one half step. Even junctions take their inputs and outputs at
     the first half step of a sample, odd ones at the second, with the coefficients of
-    the sample. The state
-    is the waves that arrive at the even junctions at the start of a sample: entry
-    q - 1 is R_q for even q and L_q for odd q, q = 1, ..., S.
+    the sample. The state is the waves that arrive at the even junctions at the start
+    of a sample: entry i - 1 is R_i for even i and L_i for odd i, i = 1, ..., S.
     """
     B, T, S1 = k.shape
     S = S1 - 1
@@ -73,11 +72,11 @@ def _reference(
     outputs += [(j, "R") for j in (right_out_idx if right_out_idx is not None else [])]
     outputs += [(j, "L") for j in (left_out_idx if left_out_idx is not None else [])]
     R, L = k.new_zeros(2, B, S + 2)
-    q = torch.arange(1, S + 1)
-    even = q % 2 == 0
+    i = torch.arange(1, S + 1)
+    even = i % 2 == 0
     if zi is not None:
-        R[:, q[even]] = zi[:, q[even] - 1]
-        L[:, q[~even]] = zi[:, q[~even] - 1]
+        R[:, i[even]] = zi[:, i[even] - 1]
+        L[:, i[~even]] = zi[:, i[~even] - 1]
     y = k.new_zeros(B, T, len(outputs))
     for n in range(2 * T):
         t = n // 2

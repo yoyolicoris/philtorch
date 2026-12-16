@@ -247,9 +247,9 @@ _LPV_FILTERING_CASES = [
     ),
     # waveguide(k, x, right_in_idx, ..., gain, zi): x, gain and zi of k's dtype and device, k 2D
     # or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, a batched k of the batch size of x,
-    # one column of x per input index, gain with S sections, zi with S states; lti.waveguide
-    # runs the same checks, and the checks of wg2ss and of state_space are made by the other
-    # functions' cases
+    # k of at least 2 junctions, checked before gain with S sections and zi with S states, and
+    # one column of x per input index; lti.waveguide runs the same checks, and the checks of
+    # wg2ss and of state_space are made by the other functions' cases
     pytest.param(
         lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1).float(), right_in_idx=torch.tensor([0])),
         "k and x must share a dtype and a device",
@@ -307,6 +307,11 @@ _LPV_FILTERING_CASES = [
         ),
         "zi must have 4 states, got 3",
         id="waveguide-zi-states",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 0), _ones(6, 0), zi=_zeros(3)),
+        "k must have at least 2 junctions",
+        id="waveguide-k-junctions",
     ),
     pytest.param(
         lambda: lpv.waveguide(
