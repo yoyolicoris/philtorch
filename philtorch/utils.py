@@ -39,14 +39,15 @@ def chain_functions(*functions: Callable) -> Callable:
     return closure
 
 
-def _check_batching(time_varying: bool, **given: Tensor | None) -> None:
+def _check_batching(time_varying: bool, **given: Tensor | None) -> bool:
     """Check the shapes of a filter's tensors, given by name; None is skipped.
 
     ``x`` is (B, N) or (N,), ``zi`` (B, M) or (M,), and any other name is a
     coefficient: (B, N, M) or (N, M) when ``time_varying``, (B, M) or (M,)
     otherwise. A batched tensor has the batch size of ``x``, one for an
     unbatched ``x``. When ``time_varying``, ``x`` and the coefficients have
-    one number of steps.
+    one number of steps. Returns whether every tensor is unbatched, and with
+    it the filter's result.
     """
     given = {name: t for name, t in given.items() if t is not None}
     # the number of dimensions of each tensor with its batch dimension
@@ -75,6 +76,7 @@ def _check_batching(time_varying: bool, **given: Tensor | None) -> None:
                 f"{', '.join(names[:-1])} and {names[-1]} must have the same number of steps, "
                 f"got {', '.join(f'{name}: {n}' for name, n in steps.items())}"
             )
+    return all(t.dim() < batched_dim[name] for name, t in given.items())
 
 
 def _squeeze_first_result(

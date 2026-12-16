@@ -80,9 +80,8 @@ def fir(
         >>> fir(b, x)  # y[n] = b_0[n] x[n] + b_1[n - 1] x[n - 1]
         tensor([[1., 3., 5.]])
     """
-    squeeze_first = all(t is None or t.dim() == d for t, d in ((b, 2), (x, 1), (zi, 1)))
     _check_shared(b=b, zi=zi, x=x)
-    _check_batching(True, b=b, x=x, zi=zi)
+    squeeze_first = _check_batching(True, b=b, x=x, zi=zi)
     if zi is not None and zi.size(-1) != b.size(-1) - 1:
         raise ValueError(f"zi must have {b.size(-1) - 1} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
@@ -179,9 +178,8 @@ def allpole(
         >>> allpole(a, torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
         tensor([[1.0000, 0.5000, 0.2500, 0.1250]])
     """
-    squeeze_first = all(t is None or t.dim() == d for t, d in ((a, 2), (x, 1), (zi, 1)))
     _check_shared(a=a, zi=zi, x=x)
-    _check_batching(True, a=a, x=x, zi=zi)
+    squeeze_first = _check_batching(True, a=a, x=x, zi=zi)
     if zi is not None and zi.size(-1) != a.size(-1):
         raise ValueError(f"zi must have {a.size(-1)} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
@@ -299,13 +297,8 @@ def lfilter(
         >>> lfilter(b, a, torch.tensor([1.0, 0.0, 0.0, 0.0]))
         tensor([0.5000, 0.2500, 0.1250, 0.0625])
     """
-
-    squeeze_first = (
-        (x.dim() == 1) & (b.dim() == 2) & (a.dim() == 2) & ((zi is None) or (zi.dim() == 1))
-    )
-
     _check_shared(b=b, a=a, zi=zi, x=x)
-    _check_batching(True, b=b, a=a, x=x, zi=zi)
+    squeeze_first = _check_batching(True, b=b, a=a, x=x, zi=zi)
     M = max(a.size(-1), b.size(-1) - 1)
     if zi is not None and zi.size(-1) != M:
         raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
@@ -434,8 +427,7 @@ def latcfilt(
     .. _State-space structures of ladder canonical forms:
         https://doi.org/10.1109/CDC.1980.271997
     """
-    squeeze_first = all(t is None or t.dim() == d for t, d in ((k, 2), (v, 2), (x, 1), (zi, 1)))
-    k = _check_lattice_args(True, k, x, v, zi)
+    k, squeeze_first = _check_lattice_args(True, k, x, v, zi)
     A, B, C, D = _lattice_model(k, v, normalised)
     x = torch.atleast_2d(x)
     # state_space reads a C of shape (B, N, M) as (N, Q, M) with Q outputs when
@@ -502,8 +494,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         >>> latcfir(k, torch.ones(1, 4))
         tensor([[1.0000, 1.3000, 1.6000, 1.9000]])
     """
-    squeeze_first = all(t is None or t.dim() == d for t, d in ((k, 2), (x, 1), (zi, 1)))
-    _check_lattice_args(True, k, x, zi=zi)
+    _, squeeze_first = _check_lattice_args(True, k, x, zi=zi)
     x = torch.atleast_2d(x)
     if zi is not None:
         zi = zi.expand(x.size(0), -1)

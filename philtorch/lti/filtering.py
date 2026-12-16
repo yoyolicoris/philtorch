@@ -429,8 +429,8 @@ def lfilter(
             ``backend`` is ``"diag_ssm"`` and :attr:`x` is neither
             floating-point nor complex, or, with a non-empty :attr:`a`, is
             bfloat16 without the poles ``L`` (PyTorch has no complex dtype of
-            its precision to compute them in), or :attr:`zi` has states for a
-            pure gain (one coefficient in :attr:`b` and an empty :attr:`a`).
+            its precision to compute them in), or :attr:`zi` doesn't have
+            :math:`M` states.
         TypeError: if a keyword argument is not one the backend takes, or
             ``unroll_factor`` is not an integer.
 
@@ -442,11 +442,10 @@ def lfilter(
         >>> lfilter(b, a, torch.tensor([1.0, 0.0, 0.0, 0.0]))
         tensor([0.5000, 0.2500, 0.1250, 0.0625])
     """
-
-    squeeze_first = (
-        (x.dim() == 1) & (b.dim() == 1) & (a.dim() == 1) & ((zi is None) or (zi.dim() == 1))
-    )
-    _check_batching(False, b=b, a=a, x=x, zi=zi)
+    squeeze_first = _check_batching(False, b=b, a=a, x=x, zi=zi)
+    M = max(a.size(-1), b.size(-1) - 1)
+    if zi is not None and zi.size(-1) != M:
+        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
     # An empty a holds no values, so it may have any dtype, as a bare
     # ``torch.tensor([])`` does.
@@ -471,22 +470,23 @@ def _check_lattice_args(
     x: Tensor,
     v: Tensor | None = None,
     zi: Tensor | None = None,
-) -> Tensor:
+) -> tuple[Tensor, bool]:
     """Check the arguments of a lattice filter and return ``k`` padded with zeros to the
-    M' = max(M, M_b) stages of the lattice, M' = M without the ladder ``v``.
+    M' = max(M, M_b) stages of the lattice, M' = M without the ladder ``v``, and whether
+    the result is unbatched.
 
     The shapes are those of :func:`_check_batching`.
     """
     given = {"k": k, "v": v, "x": x, "zi": zi}
     given = {name: t for name, t in given.items() if t is not None}
     _check_lattice_types(**given)
-    _check_batching(time_varying, **given)
+    unbatched = _check_batching(time_varying, **given)
     if v is not None and v.size(-1) == 0:
         raise ValueError("v must have at least one coefficient.")
     M = k.size(-1) if v is None else max(k.size(-1), v.size(-1) - 1)
     if zi is not None and zi.size(-1) != M:
         raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
-    return F.pad(k, (0, M - k.size(-1)))
+    return F.pad(k, (0, M - k.size(-1))), unbatched
 
 
 @_in_accumulation_dtype
@@ -713,8 +713,7 @@ def latcfilt(
     .. _State-space structures of ladder canonical forms:
         https://doi.org/10.1109/CDC.1980.271997
     """
-    squeeze_first = all(t is None or t.dim() == 1 for t in (k, v, x, zi))
-    k = _check_lattice_args(False, k, x, v, zi)
+    k, squeeze_first = _check_lattice_args(False, k, x, v, zi)
     if x.dim() == 1:
         x = x.unsqueeze(0)
     A, B, C, D = _lattice_model(k, v, normalised)
@@ -781,8 +780,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     .. _Digital lattice and ladder filter synthesis:
         https://doi.org/10.1109/TAU.1973.1162522
     """
-    squeeze_first = all(t is None or t.dim() == 1 for t in (k, x, zi))
-    _check_lattice_args(False, k, x, zi=zi)
+    _, squeeze_first = _check_lattice_args(False, k, x, zi=zi)
     if x.dim() == 1:
         x = x.unsqueeze(0)
     if zi is not None:
@@ -1525,8 +1523,6 @@ def _ssm_lfilter(
         # checked the keyword arguments and unroll_factor.
         _check_kwargs(kwargs, _SSM_KWARGS)
         _check_unroll_factor(kwargs)
-        if zi is not None and zi.size(-1) != 0:
-            raise ValueError(f"zi must have 0 states for a pure gain, got {zi.size(-1)}.")
         y = b[..., :1] * x
         return y if zi is None else (y, zi.expand(y.size(0), 0))
 

@@ -529,6 +529,12 @@ _LTI_FILTERING_CASES = [
         id="lfilter-b-complex",
     ),
     pytest.param(
+        # checked before the backend is picked, for every backend
+        lambda: lti.lfilter(_ones(3), _zeros(2), _ones(8), zi=_zeros(3), backend="diag_ssm"),
+        "zi must have 2 states, got 3",
+        id="lfilter-zi-states",
+    ),
+    pytest.param(
         lambda: lti.lfilter(
             *(torch.ones(n, dtype=torch.long) for n in (2, 1, 4)), backend="diag_ssm"
         ),
