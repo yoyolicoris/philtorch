@@ -168,6 +168,25 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
         torch.testing.assert_close(zf[b], zf_b, **TIGHT)
 
 
+@pytest.mark.parametrize("shared", [False, True])
+def test_lpv_waveguide_as_many_signals_as_steps(shared):
+    # B = N makes a per-signal matrix also read as shared and time-varying
+    torch.manual_seed(0)
+    B = N = S = 3
+    k = _reflection(*((N,) if shared else (B, N)), S + 1)
+    x = torch.randn(B, N, 1, dtype=F64)
+    zi = torch.randn(B, S, dtype=F64)
+    idx = _index(0)
+
+    def run(rows):
+        return lpv.waveguide(k if shared else k[rows], x[rows], right_in_idx=idx, zi=zi[rows])
+
+    y, zf = run(slice(None))
+    singles = [run(slice(i, i + 1)) for i in range(B)]
+    torch.testing.assert_close(y, torch.cat([r[0] for r in singles]), **TIGHT)
+    torch.testing.assert_close(zf, torch.cat([r[1] for r in singles]), **TIGHT)
+
+
 @pytest.mark.parametrize(
     ("waveguide", "B", "N", "out_idx", "with_zi"),
     [

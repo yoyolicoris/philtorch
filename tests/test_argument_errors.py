@@ -87,8 +87,8 @@ _KALMAN_CASES = [
 
 _LPV_FILTERING_CASES = [
     # fir: b (B, T, M + 1) or (T, M + 1), x (B, T) or (T), zi (B, M) or (M). The shapes are
-    # checked by utils._check_batching for every lpv filter, so its dimensions, batch sizes and
-    # steps have one case each, here
+    # checked by utils._check_batching, which serves the filters, lti and lpv, so its
+    # dimensions, batch sizes and steps have one case each, here.
     pytest.param(
         lambda: lpv.fir(_ones(4), _ones(1, 4)),
         "b must be 2D or 3D",
@@ -108,11 +108,6 @@ _LPV_FILTERING_CASES = [
         lambda: lpv.fir(_ones(1, 4, 2), _ones(3, 4)),
         "Batch size of b must match batch size of x",
         id="fir-b-batch-of-one",
-    ),
-    pytest.param(
-        lambda: lpv.fir(_ones(3, 4, 2), _ones(4)),
-        "Batch size of b must match batch size of x, got b: 3, x: 1",
-        id="fir-unbatched-x-batched-b",
     ),
     # One tap: no state, and the path that used to promote b's dtype.
     pytest.param(

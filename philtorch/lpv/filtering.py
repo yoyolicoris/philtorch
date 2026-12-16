@@ -430,9 +430,7 @@ def latcfilt(
     k, squeeze_first = _check_lattice_args(True, k, x, v, zi)
     A, B, C, D = _lattice_model(k, v, normalised)
     x = torch.atleast_2d(x)
-    # state_space reads a C of shape (B, N, M) as (N, Q, M) with Q outputs when
-    # B = N, and a D of shape (B, N) as (N, Q): C gets a unit axis, and D x is
-    # added here.
+    # As in _ssm.form2_state_space: C gets a unit axis, and D x is added here.
     out = state_space(A, x, B, C[..., None, :], zi=zi, unroll_factor=unroll_factor)
     y, zf = out if zi is not None else (out, None)
     y = y.squeeze(-1) + D * x

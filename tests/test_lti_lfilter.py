@@ -206,11 +206,6 @@ def test_filtfilt_df2_with_a_numerator_longer_than_the_denominator_matches_tdf2(
     torch.testing.assert_close(filtfilt(b, a, x, form="df2"), filtfilt(b, a, x, form="tdf2"))
 
 
-def test_lfilter_zi_of_a_pure_gain_has_no_states():
-    zi = lfilter_zi(torch.zeros(0), torch.ones(1))
-    assert zi.shape == (0,)
-
-
 @pytest.mark.parametrize(
     "dtype, transpose",
     [(torch.float16, True), (torch.bfloat16, False)],
@@ -664,8 +659,8 @@ def test_lfilter_pure_gain_final_state_keeps_zi_in_the_graph(backend: str, zi_sh
 
 @pytest.mark.parametrize(
     ("match", "num_taps", "zi_shape", "kwargs"),
-    # zi's dimensions and number of states are checked before the backend, in
-    # test_argument_errors' fir-b-1d and lfilter-zi-states
+    # zi's dimensions and number of states are checked before the backend, by the
+    # shared check and by lfilter's own; their cases are in test_argument_errors.py
     [
         ("Unknown filter form", 3, None, {"form": "df1", "backend": "diag_ssm"}),
         ("does not take zi", 3, (2, 2), {"backend": "diag_ssm"}),

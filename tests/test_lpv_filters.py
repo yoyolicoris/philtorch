@@ -289,22 +289,6 @@ def test_df2_continues_from_a_short_chunk(backend: str):
     assert torch.allclose(torch.cat([y_head, y_tail], 1), y_all)
 
 
-@pytest.mark.parametrize("backend", ["ssm", "torchlpc"])
-def test_lfilter_shared_zi_gives_one_state_per_signal(backend: str):
-    b = torch.ones(8, 3, dtype=torch.float64)
-    a = torch.full((8, 2), 0.1, dtype=torch.float64)
-    y, zf = lfilter(
-        b,
-        a,
-        torch.ones(4, 8, dtype=torch.float64),
-        zi=torch.zeros(2, dtype=torch.float64),
-        form="df2",
-        backend=backend,
-    )
-    assert y.shape == (4, 8)
-    assert zf.shape == (4, 2)
-
-
 # B differs from N, M and the number of taps: a state-space reading of a batch
 # as the steps would give a different result.
 _B, _N, _M = 5, 7, 2

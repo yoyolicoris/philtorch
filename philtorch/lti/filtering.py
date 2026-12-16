@@ -156,9 +156,7 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
         tensor([3.3750, 5.1875])
     """
     _check_shared(b=b, a=a, y=y, x=x)
-    given = {"b": b, "a": a, "y": y, "x": x}
-    (b, a, y, *x), batched = _as_batch(**{name: t for name, t in given.items() if t is not None})
-    x = x[0] if x else None
+    (b, a, y, x), batched = _as_batch(b=b, a=a, y=y, x=x)
 
     n = a.size(-1)
     m = b.size(-1) - 1
@@ -240,8 +238,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
     if transpose and b is None:
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
-    tensors, batched = _as_batch(**{"a": a} if b is None else {"a": a, "b": b})
-    a, b = tensors[0], None if b is None else tensors[1]
+    (a, b), batched = _as_batch(a=a, b=b)
     dc = 1 + a.sum(-1, keepdim=True)  # A(1), the denominator at z = 1
     if not transpose:
         # every state of the steady response to a constant input is the same,
@@ -419,17 +416,17 @@ def lfilter(
 
     Raises:
         ValueError: if :attr:`form` or :attr:`backend` is unknown,
-            :attr:`b` or :attr:`a` is not 1-D or 2-D, :attr:`x` has more
-            than 2 dimensions, :attr:`zi` is not 1-D or 2-D or is given to a
-            form or backend that does not take it, ``unroll_factor`` is below
-            1, a batched :attr:`b`, :attr:`a` or :attr:`zi` has a batch size
-            other than that of :attr:`x`, :attr:`b`, a non-empty :attr:`a` or
-            :attr:`zi` has a dtype or device other than that of :attr:`x`,
-            ``backend`` is ``"diag_ssm"`` and :attr:`x` is neither
-            floating-point nor complex, or, with a non-empty :attr:`a`, is
-            bfloat16 without the poles ``L`` (PyTorch has no complex dtype of
-            its precision to compute them in), or :attr:`zi` doesn't have
-            :math:`M` states.
+            :attr:`b`, :attr:`a` or :attr:`x` is not 1-D or 2-D,
+            :attr:`zi` is not 1-D or 2-D or is given to a form or backend
+            that does not take it, :attr:`zi` doesn't have :math:`M` states,
+            ``unroll_factor`` is below 1, a batched :attr:`b`, :attr:`a` or
+            :attr:`zi` has a batch size other than that of :attr:`x`,
+            :attr:`b`, a non-empty :attr:`a` or :attr:`zi` has a dtype or
+            device other than that of :attr:`x`, ``backend`` is
+            ``"diag_ssm"`` and :attr:`x` is neither floating-point nor
+            complex, or, with a non-empty :attr:`a`, is bfloat16 without the
+            poles ``L`` (PyTorch has no complex dtype of its precision to
+            compute them in).
         TypeError: if a keyword argument is not one the backend takes, or
             ``unroll_factor`` is not an integer.
 
@@ -719,8 +716,7 @@ def latcfilt(
         https://doi.org/10.1109/CDC.1980.271997
     """
     k, squeeze_first = _check_lattice_args(False, k, x, v, zi)
-    if x.dim() == 1:
-        x = x.unsqueeze(0)
+    x = torch.atleast_2d(x)
     A, B, C, D = _lattice_model(k, v, normalised)
     out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
     return _squeeze_first_result(out, squeeze_first)
@@ -786,8 +782,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         https://doi.org/10.1109/TAU.1973.1162522
     """
     k, squeeze_first = _check_lattice_args(False, k, x, zi=zi)
-    if x.dim() == 1:
-        x = x.unsqueeze(0)
+    x = torch.atleast_2d(x)
     if zi is not None:
         zi = zi.expand(x.size(0), -1)
     out = _fir_lattice(torch.atleast_2d(k)[:, None], x, zi)
@@ -1181,7 +1176,7 @@ def sosfilt(
     """
     _check_sos(sos)
     if x.dim() not in (1, 2):
-        raise ValueError("Input signal x must be 1D or 2D.")
+        raise ValueError(f"x must be 1D or 2D, got {tuple(x.shape)}.")
     batched = x.dim() == 2
     x = x if batched else x.unsqueeze(0)
     B = x.size(0)
@@ -1416,7 +1411,7 @@ def pfefilt(
         tensor([1.0000, 1.0000, 0.7500, 0.5000])
     """
     if x.dim() not in (1, 2):
-        raise ValueError("Input signal x must be 1D or 2D.")
+        raise ValueError(f"x must be 1D or 2D, got {tuple(x.shape)}.")
     if g.dim() not in (0, 1):
         raise ValueError("Gain g must be 0D or 1D.")
     if p.dim() != 1:
@@ -1440,7 +1435,7 @@ def pfefilt(
         )
     batched = x.dim() == 2
     x = x if batched else x.unsqueeze(0)
-    B, N = x.shape
+    B = x.size(0)
     shared = batch_index is None
     zshape = (B, M) if shared and batched else (M,)
     if zi is not None and zi.shape != zshape:
@@ -1846,7 +1841,7 @@ def sosfiltfilt(
         tensor([0.1291, 0.2875, 0.4680, 0.5508, 0.4680, 0.2875, 0.1291])
     """
     if x.dim() not in (1, 2):
-        raise ValueError("Input signal x must be 1D or 2D.")
+        raise ValueError(f"x must be 1D or 2D, got {tuple(x.shape)}.")
     _check_shared(sos=sos, x=x)
     zi = sosfilt_zi(sos, batch_index)  # checks sos and batch_index's layout
     if batch_index is None:
