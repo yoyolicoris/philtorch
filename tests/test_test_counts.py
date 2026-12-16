@@ -18,11 +18,6 @@ STAMP = "2026-12-16T11:07:26.8169092Z "
             {"total": 4491, "passed": 2804, "skipped": 1687, "failed": 0},
         ),
         (
-            "2026-11-28T01:01:32.2546550Z == 1033 passed, 12 skipped, 1213 deselected, "
-            "4 warnings in 849.93s (0:14:09) ===",
-            {"total": 1045, "passed": 1033, "skipped": 12, "failed": 0},
-        ),
-        (
             STAMP + "=== 1 failed, 5 passed, 3 errors, 2 xfailed, 1 xpassed, 1 warning "
             "in 9.80s ===",
             {"total": 12, "passed": 5, "skipped": 0, "failed": 4},

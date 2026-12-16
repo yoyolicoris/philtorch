@@ -2,17 +2,19 @@
 """Track the number of tests PhilTorch's CI runs, one row per push to ``dev``.
 
 The series is ``counts.csv`` on the ``test-counts`` branch. Each deploy of the
-GitHub Pages site adds to it the rows of the ``dev`` pushes of the last week
-that it lacks, commits it there, and publishes it with the page::
+GitHub Pages site reads the ``dev`` pushes of the last week into it, commits it
+there, and publishes it with the page::
 
     <site>/tests/counts.csv     the series
     <site>/tests/index.html     a chart and a table of it (test_counts.html)
 
 A row comes from a ``dev`` push's run of ``build-wheels.yml`` that succeeded
-or failed: a run whose tests failed is recorded with its failures. Adding the
+or failed: a run whose tests failed is recorded with its failures. Reading the
 whole last week, not only the run that triggered the deploy, adds the rows a
-failed or cancelled deploy missed. Without a series yet, it is seeded from
-every run whose job logs still exist (GitHub keeps them for 90 days).
+failed or cancelled deploy missed and updates those of runs that were re-run;
+a run whose counts can't be read keeps its row. Without a series yet, it is
+seeded from every run whose job logs still exist (GitHub keeps them for 90
+days).
 
 The columns of the CSV:
 
@@ -45,7 +47,7 @@ WORKFLOW = "build-wheels.yml"
 DEFAULT_REPO = "yoyolicoris/philtorch"
 # GitHub deletes job logs after 90 days; older runs are not worth a request.
 SEED_DAYS = 100
-# Each deploy adds the runs of this many days that the series lacks.
+# Each deploy reads the runs of this many days again.
 RECENT_DAYS = 7
 # Conclusions of a test job, or of a run, that has pytest counts to read: a
 # failing test fails its job.
@@ -110,10 +112,11 @@ def _job_counts(repo: str, job: dict) -> dict[str, int] | None:
     return parse_counts(log)
 
 
-def run_counts(repo: str, run_id: int | str) -> dict | None:
-    """The row of a run, or None, with a warning, if its counts are gone."""
+def run_counts(repo: str, run: dict) -> dict | None:
+    """The row of a run, an entry of the API's list of runs, or None, with a
+    warning, if its counts can't be read."""
+    run_id = run["id"]
     try:
-        run = json.loads(_gh(f"repos/{repo}/actions/runs/{run_id}"))
         jobs = json.loads(_gh(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"))["jobs"]
         cpu_jobs = []
         for job in jobs:
@@ -129,16 +132,13 @@ def run_counts(repo: str, run_id: int | str) -> dict | None:
     except (RuntimeError, KeyError, ValueError) as error:
         print(f"warning: run {run_id} skipped: {error}", file=sys.stderr)
         return None
-    gpu_jobs = sorted(
-        (job for job in jobs if "GPU test" in job["name"] and job["conclusion"] in RAN),
-        key=lambda job: job["name"],
-    )
     gpu = None
-    if gpu_jobs:
-        try:
-            gpu = _job_counts(repo, gpu_jobs[0])
-        except RuntimeError as error:
-            print(f"warning: run {run_id} has no GPU counts: {error}", file=sys.stderr)
+    for job in sorted(jobs, key=lambda job: job["name"]):
+        if gpu is None and "GPU test" in job["name"] and job["conclusion"] in RAN:
+            try:
+                gpu = _job_counts(repo, job)
+            except RuntimeError as error:
+                print(f"warning: run {run_id}, {job['name']}: {error}", file=sys.stderr)
     row = {
         "date": run["head_commit"]["timestamp"],
         "commit": run["head_sha"],
@@ -150,30 +150,20 @@ def run_counts(repo: str, run_id: int | str) -> dict | None:
     return row
 
 
-def new_rows(repo: str, days: int, known: set[str]) -> list[dict]:
-    """The rows of the finished ``dev`` pushes of the last ``days`` days that
-    ``known``, a set of run IDs, lacks."""
-    runs = json.loads(
+def recent_rows(repo: str, days: int) -> list[dict]:
+    """The rows of the finished ``dev`` pushes of the last ``days`` days whose
+    counts can be read."""
+    since = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%d")
+    pages = json.loads(
         _gh(
             "--paginate",
             "--slurp",
             f"repos/{repo}/actions/workflows/{WORKFLOW}/runs"
-            "?branch=dev&event=push&status=completed&per_page=100",
+            f"?branch=dev&event=push&status=completed&created=%3E%3D{since}&per_page=100",
         )
     )
-    cutoff = datetime.now(UTC) - timedelta(days=days)
-    rows = []
-    for page in runs:
-        for run in page["workflow_runs"]:
-            created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
-            if created < cutoff:
-                return rows
-            if run["conclusion"] not in RAN or str(run["id"]) in known:
-                continue
-            row = run_counts(repo, run["id"])
-            if row is not None:
-                rows.append(row)
-    return rows
+    runs = [run for page in pages for run in page["workflow_runs"] if run["conclusion"] in RAN]
+    return [row for row in (run_counts(repo, run) for run in runs) if row is not None]
 
 
 def main() -> None:
@@ -191,13 +181,16 @@ def main() -> None:
     )
     arguments = parser.parse_args()
     seed = not arguments.csv.exists()
-    rows = [] if seed else list(csv.DictReader(arguments.csv.open(newline="")))
+    rows = {}
+    if not seed:
+        with arguments.csv.open(newline="") as file:
+            rows = {row["run_id"]: row for row in csv.DictReader(file)}
     try:
-        days = SEED_DAYS if seed else RECENT_DAYS
-        added = new_rows(arguments.repo, days, {row["run_id"] for row in rows})
+        read = recent_rows(arguments.repo, SEED_DAYS if seed else RECENT_DAYS)
     except (RuntimeError, ValueError) as error:
         parser.exit(1, f"error: cannot list the runs: {error}\n")
-    rows = sorted(rows + added, key=lambda row: row["date"])
+    rows.update((row["run_id"], row) for row in read)
+    rows = sorted(rows.values(), key=lambda row: row["date"])
     with arguments.csv.open("w", newline="") as file:
         writer = csv.DictWriter(file, COLUMNS, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
@@ -206,7 +199,7 @@ def main() -> None:
     directory.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(arguments.csv, directory / "counts.csv")
     shutil.copyfile(Path(__file__).with_name("test_counts.html"), directory / "index.html")
-    print(f"{arguments.csv}: {len(rows)} rows, {len(added)} added")
+    print(f"{arguments.csv}: {len(rows)} rows, {len(read)} read")
 
 
 if __name__ == "__main__":

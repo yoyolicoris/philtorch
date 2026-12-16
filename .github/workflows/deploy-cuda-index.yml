@@ -65,10 +65,13 @@ jobs:
           python3 scripts/generate_simple_index.py releases.json --output site --base-url "$BASE_URL"
 
       - name: Track test counts
-        # Adds the dev pushes of the last week that counts.csv on the
-        # test-counts branch lacks, commits them there, and puts the series on
-        # the site (scripts/test_counts.py). The first run creates the branch;
-        # a failure to reach it stops the deploy rather than start a new one.
+        # Reads the dev pushes of the last week into counts.csv on the
+        # test-counts branch, commits it there, and puts the series on the
+        # site (scripts/test_counts.py). The first run creates the branch; a
+        # failure to reach it stops the step rather than create a new branch.
+        # A failure here leaves tests/ out of this deploy but deploys the
+        # wheel index; the next deploy reads the week again.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

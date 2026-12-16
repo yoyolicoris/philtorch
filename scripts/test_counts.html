@@ -28,7 +28,7 @@
 </head>
 <body>
 <h1>PhilTorch test counts</h1>
-<p>The tests CI ran on each push to <code>dev</code>. CPU counts come from the Ubuntu job on the oldest supported PyTorch, which collects every test and skips the CUDA ones; GPU counts from the CUDA tests, when the push ran them. The dashed CPU + GPU lines count a CUDA test that ran on the GPU as passed or failed, not skipped, so that passed, skipped and failed add up to the tests. A day with several pushes shows the one with the most tests.</p>
+<p>The tests CI ran on each push to <code>dev</code>. CPU counts come from the Ubuntu job on the oldest supported PyTorch, which collects every test and skips the CUDA ones; GPU counts from the CUDA tests, when the push ran them. The dashed CPU + GPU lines count a CUDA test that ran on the GPU as passed or failed, not skipped, so that passed, skipped and failed add up to the tests. For each day, the chart shows the push with the most tests, and the dashed lines the push with the most tests among those that ran the GPU tests; the table lists every push.</p>
 
 <div class="span" role="group" aria-label="Time span">
   <button type="button" data-days="7" aria-pressed="false">7 days</button>
@@ -95,7 +95,7 @@ function applyPreset(value) {
   if (value === "all") {
     fromInput.value = rows.length ? isoDate(rows[0].time) : end;
   } else {
-    fromInput.value = isoDate(Date.now() - Number(value) * DAY);
+    fromInput.value = isoDate(Date.now() - (Number(value) - 1) * DAY);
   }
   toInput.value = end;
 }
@@ -138,7 +138,7 @@ function daily(data) {
 function selected() {
   const start = fromInput.value ? Date.parse(fromInput.value) : -Infinity;
   const end = toInput.value ? Date.parse(toInput.value) + DAY : Infinity;
-  return daily(rows.filter((row) => row.time >= start && row.time < end));
+  return rows.filter((row) => row.time >= start && row.time < end);
 }
 
 // The counts of all the tests, from the CPU job, and those over both jobs:
@@ -166,8 +166,11 @@ function line(label, colour, values, dashed) {
   };
 }
 
-function drawChart(data) {
-  const ran = data.filter((row) => row.gpu_total !== "");
+// The CPU lines show each day's push with the most tests; the CPU + GPU lines
+// the same among the pushes that ran the GPU tests.
+function drawChart(span) {
+  const data = daily(span);
+  const ran = daily(span.filter((row) => row.gpu_total !== ""));
   const datasets = [
     line("tests", COLOURS.total, data.map((row) => ({ x: row.time, y: Number(row.cpu_total) }))),
   ];
