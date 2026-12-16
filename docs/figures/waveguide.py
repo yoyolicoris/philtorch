@@ -148,7 +148,7 @@ if __name__ == "__main__":
     here = Path(__file__).parent
     figures = {
         "waveguide": draw_chain,
-        "waveguide_junction": lambda n: draw_junction(n),
+        "waveguide_junction": draw_junction,
         "waveguide_junction_normalised": lambda n: draw_junction(n, normalised=True),
     }
     for suffix, n in {"": "", "_lpv": "[n]"}.items():

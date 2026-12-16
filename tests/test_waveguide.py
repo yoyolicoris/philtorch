@@ -145,10 +145,10 @@ def test_waveguide_matches_the_half_step_chain(waveguide, S, normalised):
 @pytest.mark.parametrize("batched", ["k", "gain", "zi"])
 @pytest.mark.parametrize("waveguide", FILTERS)
 def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, batched):
-    # B = T = Q, so that a shared tensor read as batched, or a shared state-space
+    # B = T = P, so that a shared tensor read as batched, or a shared state-space
     # matrix read as one per signal, gives a wrong result or an error
     torch.manual_seed(0)
-    B = T = Q = 3
+    B = T = P = 3
     S = 5
     indices = dict(right_in_idx=_index(0, 2), left_in_idx=_index(3, 5), out_idx=_index(1, 4, 5))
     args = dict(
@@ -160,7 +160,7 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
     x = torch.randn(B, T, 4, dtype=F64)
     k, gain, zi = args["k"], args["gain"], args["zi"]
     y, zf = waveguide(k, x, gain=gain, zi=zi, **indices)
-    assert y.shape == (B, T, Q) and zf.shape == (B, S)
+    assert y.shape == (B, T, P) and zf.shape == (B, S)
     for b in range(B):
         k_b, gain_b, zi_b = (t[b] if name == batched else t for name, t in args.items())
         y_b, zf_b = waveguide(k_b, x[b], gain=gain_b, zi=zi_b, **indices)
