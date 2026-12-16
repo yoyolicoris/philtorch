@@ -57,8 +57,9 @@ def test_leg_label(name, expected):
     assert COUNTS.leg_label(name) == expected
 
 
-def _api(fail_gpu_log):
-    """A stand-in for ``gh api`` with one re-run run of three legs."""
+def _api(gpu_log):
+    """A stand-in for ``gh api`` with one re-run run of three legs, whose GPU
+    log is ``gpu_log``, or fails to load if None."""
     run = {
         "id": 1,
         "conclusion": "success",
@@ -74,7 +75,7 @@ def _api(fail_gpu_log):
     logs = {
         11: "== 5 passed, 3 skipped in 10.00s ==",
         12: "== 8 passed in 5.00s ==",
-        13: "== 3 passed in 20.00s ==",
+        13: gpu_log,
     }
 
     def gh(*arguments):
@@ -85,17 +86,17 @@ def _api(fail_gpu_log):
             jobs = [{"id": i, "name": name, "conclusion": "success"} for i, name in names.items()]
             return json.dumps({"jobs": jobs})
         job = int(path.split("/")[-2])
-        if fail_gpu_log and job == 13:
+        if logs[job] is None:
             raise RuntimeError("HTTP 502")
         return logs[job]
 
     return gh
 
 
-def test_a_run_with_a_failed_log_keeps_its_rows(tmp_path, monkeypatch):
+def test_a_rerun_replaces_its_rows_only_when_every_log_is_read(tmp_path, monkeypatch):
     arguments = ["test_counts.py", "--data", str(tmp_path), "--site", str(tmp_path / "site")]
     monkeypatch.setattr(sys, "argv", arguments)
-    monkeypatch.setattr(COUNTS, "_gh", _api(fail_gpu_log=False))
+    monkeypatch.setattr(COUNTS, "_gh", _api("== 3 passed in 20.00s =="))
     COUNTS.main()
     files = {name: (tmp_path / name).read_text() for name in ("counts.csv", "durations.csv")}
     assert (
@@ -106,7 +107,12 @@ def test_a_run_with_a_failed_log_keeps_its_rows(tmp_path, monkeypatch):
         ["torch 2.12.1 / Python 3.11", "10.00"],
         ["torch 2.15.0 / Python 3.15", "5.00"],
     ]
-    # The run was re-run, so the next deploy reads it again; one log fails.
-    monkeypatch.setattr(COUNTS, "_gh", _api(fail_gpu_log=True))
+    # The run was re-run, so each deploy reads it again: a failed log keeps
+    # its rows, and a full read replaces them.
+    monkeypatch.setattr(COUNTS, "_gh", _api(None))
     COUNTS.main()
     assert {name: (tmp_path / name).read_text() for name in files} == files
+    monkeypatch.setattr(COUNTS, "_gh", _api("== 4 passed in 21.00s =="))
+    COUNTS.main()
+    assert (tmp_path / "counts.csv").read_text().splitlines()[1].endswith(",4,4,0,0")
+    assert "GPU cu13 / torch 2.15.0 / CUDA 13.4,21.00" in (tmp_path / "durations.csv").read_text()

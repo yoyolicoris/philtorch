@@ -16,8 +16,8 @@ the whole last week, not only the run that triggered the deploy, adds the rows
 a failed or cancelled deploy missed. A run any of whose logs can't be read is
 skipped, keeping any rows it has, and read again by the next deploy. If the
 runs can't be listed, the stored files are published unchanged and the script
-fails. Without both files, they are seeded from every run whose job logs still
-exist (GitHub keeps them for 90 days); that takes more API calls than a
+fails. Without stored rows, the files are seeded from every run whose job logs
+still exist (GitHub keeps them for 90 days); that takes more API calls than a
 workflow's token is allowed in an hour, so a seed is run locally.
 
 The columns of ``counts.csv``, one row per run:
@@ -168,11 +168,8 @@ def run_rows(repo: str, run: dict) -> tuple[dict | None, list[dict]]:
         for job in jobs
         if (versions := _cpu_versions(job["name"]))
     ]
-    if not cpu_jobs:
-        print(f"warning: run {run_id} has no counts: no CPU test job that ran", file=sys.stderr)
-        return None, durations
-    cpu = results[min(cpu_jobs, key=lambda item: item[0])[1]["id"]]
-    if cpu is None:
+    cpu = cpu_jobs and results[min(cpu_jobs, key=lambda item: item[0])[1]["id"]]
+    if not cpu:
         print(f"warning: run {run_id} has no counts: no CPU result line", file=sys.stderr)
         return None, durations
     gpu = next(
@@ -248,14 +245,13 @@ def main() -> None:
     arguments = parser.parse_args()
     counts_path = arguments.data / "counts.csv"
     durations_path = arguments.data / "durations.csv"
-    seed = not (counts_path.exists() and durations_path.exists())
     counts = {row["run_id"]: row for row in _read(counts_path)}
     durations = _read(durations_path)
     known = set(counts) | {row["run_id"] for row in durations}
     failed = False
     try:
         read_counts, read_durations = recent_rows(
-            arguments.repo, SEED_DAYS if seed else RECENT_DAYS, known
+            arguments.repo, RECENT_DAYS if known else SEED_DAYS, known
         )
     except (RuntimeError, ValueError) as error:
         print(f"error: cannot list the runs: {error}", file=sys.stderr)

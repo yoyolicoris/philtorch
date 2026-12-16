@@ -65,13 +65,13 @@ jobs:
           python3 scripts/generate_simple_index.py releases.json --output site --base-url "$BASE_URL"
 
       - name: Track test counts
-        # Reads the dev pushes of the last week into counts.csv and
-        # durations.csv on the test-counts branch, commits them there, and
-        # puts them on the site (scripts/test_counts.py), which a failure may
-        # leave without tests/ or with series not yet committed. Either way the
-        # wheel index deploys, and the next deploy reads the week again. The
-        # branch is seeded by hand: seeding takes more API calls than this
-        # token is allowed.
+        # Reads the dev pushes of the last week that counts.csv and
+        # durations.csv on the test-counts branch lack, or that were re-run,
+        # into them, commits them there, and puts them on the site
+        # (scripts/test_counts.py), which a failure may leave without tests/
+        # or with rows not yet committed. Either way the wheel index deploys,
+        # and the next deploy reads what the files lack. The branch is seeded
+        # by hand: seeding takes more API calls than this token is allowed.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
