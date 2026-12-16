@@ -402,9 +402,14 @@ def wg2ss(
         \end{bmatrix};
 
     for an odd :math:`S`, :math:`K_\text{o}` ends with :math:`k_S` and
-    :math:`K_\text{e}` with the block of junction :math:`S - 1`. With
+    :math:`K_\text{e}` with the block of junction :math:`S - 1`. These shapes
+    hold from :math:`S = 3`; with fewer sections only the blocks of the
+    junctions that exist remain: :math:`K_\text{e} = [-k_0]` and
+    :math:`K_\text{o} = [k_1]` for :math:`S = 1`, and
+    :math:`K_\text{e} = \operatorname{diag}(-k_0, k_2)` with
+    :math:`K_\text{o}` the block of junction 1 for :math:`S = 2`. With
     ``normalised=True``, :math:`\sqrt{1 - k_j^2}` replaces :math:`1 + k_j` and
-    :math:`1 - k_j`. Then
+    :math:`1 - k_j` in :math:`K_\text{e}` and :math:`K_\text{o}`. Then
 
     .. math::
         A = G K_\text{o} G K_\text{e}, \qquad
@@ -517,7 +522,7 @@ def wg2ss(
     if S < 1:
         raise ValueError("k must have at least 2 junctions.")
     if gain is None:
-        gain = k.new_ones(*k.shape[:-1], S)
+        gain = k.new_ones(S)
     _check_shared(k=k, gain=gain)
     if gain.dim() not in (1, 2) or gain.size(-1) != S:
         raise ValueError(f"gain must be of shape (batch, {S}) or ({S}), got {tuple(gain.shape)}.")
@@ -526,8 +531,6 @@ def wg2ss(
             f"k and gain must have the same batch size, got k: {k.size(0)}, gain: {gain.size(0)}."
         )
 
-    if out_idx is None and right_out_idx is None and left_out_idx is None:
-        out_idx = torch.arange(S + 1, device=k.device)
     indices = []
     for name, idx, low, high in (
         ("right_in_idx", right_in_idx, 0, S - 1),
@@ -537,16 +540,21 @@ def wg2ss(
         ("left_out_idx", left_out_idx, 0, S - 1),
     ):
         if idx is None:
-            idx = k.new_empty(0, dtype=torch.long)
-        elif idx.dim() != 1:
+            indices.append(k.new_empty(0, dtype=torch.long))
+            continue
+        if idx.dim() != 1:
             raise ValueError(f"{name} must be 1D, got {tuple(idx.shape)}.")
         _check_integer(name, idx)
         if idx.device != k.device:
             raise ValueError(f"{name} must be on k's device, {k.device}, got {idx.device}.")
+        # long first: PyTorch compares no unsigned type wider than 8 bits on CPU
+        idx = idx.long()
         if ((idx < low) | (idx > high)).any():
             raise ValueError(f"{name} must be from {low} to {high}.")
-        indices.append(idx.long())
+        indices.append(idx)
     right_in, left_in, out, right_out, left_out = indices
+    if out_idx is None and right_out_idx is None and left_out_idx is None:
+        out = torch.arange(S + 1, device=k.device)
 
     # The junction's matrix [[rr, lr], [rl, ll]]; the waves are R_j and L_{j+1}
     # arriving at junction j.
@@ -579,9 +587,10 @@ def wg2ss(
     A.diagonal(2, -2, -1).copy_(uo[..., :-1] * ue[..., 1:])
 
     # Each input enters the state of its wave, scaled by that section's gain.
-    in_state = F.one_hot(torch.cat([right_in, left_in - 1]), S).T.to(k.dtype)
-    E = gain[..., None] * in_state
-    Eo = E * (torch.cat([right_in, left_in]) % 2)
+    state = torch.cat([right_in, left_in - 1])
+    odd_in = torch.cat([right_in, left_in]) % 2 == 1
+    E = gain[..., None] * F.one_hot(state, S).T.to(k.dtype)
+    Eo = E * odd_in
     Ee = E - Eo
 
     # Output rows over the padded states R_0, L_1 = state 0, ..., R_S, L_{S+1}
@@ -603,8 +612,11 @@ def wg2ss(
     odd = (order % 2 == 1)[:, None]
     B = _times_tridiagonal(Ee.mT, do, uo, lo).mT + Eo
     C = torch.where(odd, _times_tridiagonal(rows, de, le, ue), rows)
-    D = torch.where(odd, rows @ Ee, 0) if E.size(-1) else None  # no input, no feedthrough
-    return A, B, C, D
+    # An output at an odd junction reads an input at an even one in the same step.
+    D = torch.where(odd & ~odd_in, rows[..., state] * gain[..., None, state], 0)
+    # Empty matrices are built anew, so that they carry no autograd graph.
+    B, C, D = (t.new_empty(t.shape) if t.numel() == 0 else t for t in (B, C, D))
+    return A, B, C, D if state.numel() else None
 
 
 @_in_accumulation_dtype

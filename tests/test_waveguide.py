@@ -186,10 +186,10 @@ def test_no_input_index_runs_from_the_initial_state(waveguide):
     B, T, S = 2, 12, 5
     k = _reflection(B, *_steps(waveguide, T), S + 1)
     zi = torch.randn(B, S, dtype=F64)
-    y, zf = waveguide(k, torch.empty(B, T, 0, dtype=F64), zi=zi, out_idx=_index(1, 4))
-    y_ref, zf_ref = waveguide(
-        k, torch.zeros(B, T, 1, dtype=F64), right_in_idx=_index(0), zi=zi, out_idx=_index(1, 4)
-    )
+    x = torch.empty(B, T, 0, dtype=F64)
+    y, zf = waveguide(k, x, zi=zi, out_idx=_index(1, 4))
+    k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
+    y_ref, zf_ref = _reference(k_t, x, zi=zi, out_idx=[1, 4])
     torch.testing.assert_close(y, y_ref, **TIGHT)
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
 
@@ -205,9 +205,13 @@ def test_without_an_output_index_every_junction_is_output():
     )
 
 
-def test_wg2ss_without_an_input_index_has_an_empty_B_and_no_D():
-    A, B, C, D = lti.wg2ss(_reflection(6))
-    assert B.shape == (5, 0) and D is None
+def test_wg2ss_empty_matrices_carry_no_graph():
+    # no input and an empty, unsigned out_idx: B and C are empty, D is None
+    k = _reflection(6).requires_grad_()
+    A, B, C, D = lti.wg2ss(k, out_idx=torch.tensor([], dtype=torch.uint16))
+    assert B.shape == (5, 0) and B.grad_fn is None
+    assert C.shape == (0, 5) and C.grad_fn is None
+    assert D is None
 
 
 def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once():
