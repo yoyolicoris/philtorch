@@ -386,8 +386,8 @@ def lfilter(
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
             :math:`(M)` and the dtype of :attr:`x`, where
-            :math:`M = \max(M_a, M_b)`, or :math:`M_a` with
-            ``backend="diag_ssm"``. For ``form="tdf2"`` it is SciPy's ``zi``
+            :math:`M = \max(M_a, M_b)`; ``backend="diag_ssm"`` takes it only
+            when :math:`M_b \le M_a`. For ``form="tdf2"`` it is SciPy's ``zi``
             (see :func:`lfiltic` and :func:`lfilter_zi`); for ``form="df2"``,
             the direct form II state. ``"df1"`` and ``"tdf1"`` do not take
             it, nor does ``"diag_ssm"`` when :math:`M_b > M_a`.
@@ -443,9 +443,15 @@ def lfilter(
         tensor([0.5000, 0.2500, 0.1250, 0.0625])
     """
     squeeze_first = _check_batching(False, b=b, a=a, x=x, zi=zi)
-    M = max(a.size(-1), b.size(-1) - 1)
-    if zi is not None and zi.size(-1) != M:
-        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
+    if zi is not None:
+        if backend == "diag_ssm" and b.size(-1) > a.size(-1) + 1:
+            raise ValueError(
+                "backend='diag_ssm' does not take zi when b has more than "
+                "len(a) + 1 coefficients; use backend='ssm'."
+            )
+        M = max(a.size(-1), b.size(-1) - 1)
+        if zi.size(-1) != M:
+            raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
     # An empty a holds no values, so it may have any dtype, as a bare
     # ``torch.tensor([])`` does.
@@ -1574,11 +1580,6 @@ def _diag_ssm_lfilter(
         raise ValueError(f"Unknown filter form: {form}")
 
     too_long = b.size(-1) > a.size(-1) + 1
-    if too_long and zi is not None:
-        raise ValueError(
-            "backend='diag_ssm' does not take zi when b has more than "
-            "len(a) + 1 coefficients; use backend='ssm'."
-        )
 
     if a.size(-1) == 0:
         # With no poles, the filter is the FIR filter b. The general path
