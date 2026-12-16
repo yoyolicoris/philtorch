@@ -83,9 +83,9 @@ jobs:
             2) git worktree add --orphan -b test-counts counts ;;
             *) exit "$status" ;;
           esac
-          python3 scripts/test_counts.py --csv counts/counts.csv --site site
+          python3 scripts/test_counts.py --data counts --site site
           cd counts
-          git add counts.csv
+          git add counts.csv durations.csv
           if ! git diff --cached --quiet; then
             git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \

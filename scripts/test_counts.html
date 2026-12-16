@@ -28,7 +28,7 @@
 </head>
 <body>
 <h1>PhilTorch test counts</h1>
-<p>The tests CI ran on each push to <code>dev</code>. CPU counts come from the Ubuntu job on the oldest supported PyTorch, which collects every test and skips the CUDA ones; GPU counts from the CUDA tests, when the push ran them. The dashed CPU + GPU lines count a CUDA test that ran on the GPU as passed or failed, not skipped, so that passed, skipped and failed add up to the tests. For each day, the chart shows the push with the most tests, and the dashed lines the push with the most tests among those that ran the GPU tests; the table lists every push.</p>
+<p>The tests CI ran on each push to <code>dev</code>. CPU counts come from the Ubuntu job on the oldest supported PyTorch, which collects every test and skips the CUDA ones; GPU counts from the CUDA tests, when the push ran them. The dashed CPU + GPU lines count a CUDA test that ran on the GPU as passed or failed, not skipped, so that passed, skipped and failed add up to the tests. For each day, the chart shows the push with the most tests, and the dashed lines the push with the most tests among those that ran the GPU tests; the table lists every push. The run-time chart shows each test leg's pytest time per push as dots, and as a line their mean weighted by a Gaussian of the time between runs, about 3 days wide.</p>
 
 <div class="span" role="group" aria-label="Time span">
   <button type="button" data-days="7" aria-pressed="false">7 days</button>
@@ -43,6 +43,8 @@
 <p id="message" hidden></p>
 <div id="content">
   <div class="chart"><canvas id="chart"></canvas></div>
+  <h2>Run time</h2>
+  <div class="chart"><canvas id="durations"></canvas></div>
   <h2>Runs</h2>
   <div class="table-wrap">
     <table>
@@ -65,9 +67,12 @@
 const REPO = "yoyolicoris/philtorch";
 const KINDS = ["total", "passed", "skipped", "failed"];
 const COLOURS = { total: "#0072B2", passed: "#009E73", skipped: "#E69F00", failed: "#D55E00" };
+const LEG_COLOURS = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#000000"];
 const DAY = 86400000;
 let chart = null;
+let timeChart = null;
 let rows = [];
+let durations = [];
 let preset = null;
 
 const fromInput = document.getElementById("from");
@@ -135,10 +140,10 @@ function daily(data) {
   return Array.from(days.values());
 }
 
-function selected() {
+function selected(data) {
   const start = fromInput.value ? Date.parse(fromInput.value) : -Infinity;
   const end = toInput.value ? Date.parse(toInput.value) + DAY : Infinity;
-  return rows.filter((row) => row.time >= start && row.time < end);
+  return data.filter((row) => row.time >= start && row.time < end);
 }
 
 // The counts of all the tests, from the CPU job, and those over both jobs:
@@ -212,6 +217,91 @@ function drawChart(span) {
   });
 }
 
+// The standard deviation of the Gaussian kernel that smooths the run times.
+const WIDTH = 3 * DAY;
+
+// Each run of a leg, with the Gaussian-weighted mean of the leg's run times
+// around it, in minutes.
+function smoothed(runs) {
+  return runs.map((run) => {
+    let total = 0;
+    let weights = 0;
+    runs.forEach((other) => {
+      const weight = Math.exp(-0.5 * ((run.time - other.time) / WIDTH) ** 2);
+      total += weight * Number(other.seconds);
+      weights += weight;
+    });
+    return { run, y: total / weights / 60 };
+  });
+}
+
+// For each test leg, its runs in the span as dots and their smoothed run time
+// as a line, smoothed over all its runs so that the span doesn't bend the
+// ends. The legs in the span take the colours in turn.
+function drawTimes(span) {
+  const shown = new Set(span);
+  const legs = Array.from(new Set(span.map((row) => row.leg))).sort();
+  const datasets = [];
+  legs.forEach((leg, i) => {
+    const colour = LEG_COLOURS[i % LEG_COLOURS.length];
+    const curve = smoothed(durations.filter((row) => row.leg === leg))
+      .filter(({ run }) => shown.has(run));
+    datasets.push(
+      { ...line(leg, colour, curve.map(({ run, y }) => ({ x: run.time, y }))), pointRadius: 0, leg },
+      {
+        label: leg + " (runs)",
+        leg,
+        data: curve.map(({ run }) => ({ x: run.time, y: Number(run.seconds) / 60 })),
+        showLine: false,
+        pointRadius: 2,
+        borderColor: colour + "66",
+        backgroundColor: colour + "66",
+      },
+    );
+  });
+  if (timeChart) {
+    timeChart.data.datasets = datasets;
+    timeChart.update();
+    return;
+  }
+  timeChart = new Chart(document.getElementById("durations"), {
+    type: "line",
+    data: { datasets },
+    options: {
+      parsing: false,
+      maintainAspectRatio: false,
+      interaction: { mode: "nearest", intersect: false },
+      scales: {
+        x: {
+          type: "linear",
+          ticks: { maxTicksLimit: 8, callback: (value) => isoDate(value) },
+        },
+        y: { beginAtZero: true, title: { display: true, text: "minutes" } },
+      },
+      plugins: {
+        // One legend entry per leg, which shows or hides its line and dots.
+        legend: {
+          labels: { filter: (item, data) => data.datasets[item.datasetIndex].showLine !== false },
+          onClick: (event, item, legend) => {
+            const chart = legend.chart;
+            const leg = chart.data.datasets[item.datasetIndex].leg;
+            chart.data.datasets.forEach((dataset, j) => {
+              if (dataset.leg === leg) chart.setDatasetVisibility(j, !chart.isDatasetVisible(j));
+            });
+            chart.update();
+          },
+        },
+        tooltip: {
+          callbacks: {
+            title: (items) => formatTime(items[0].parsed.x),
+            label: (item) => item.dataset.label + ": " + item.parsed.y.toFixed(1) + " min",
+          },
+        },
+      },
+    },
+  });
+}
+
 function formatTime(ms) {
   return new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 }
@@ -249,8 +339,9 @@ function update() {
     button.setAttribute("aria-pressed", String(button.dataset.days === preset));
   });
   writeQuery();
-  const data = selected();
+  const data = selected(rows);
   drawChart(data);
+  drawTimes(selected(durations));
   drawTable(data);
 }
 
@@ -271,13 +362,17 @@ buttons.forEach((button) => {
   input.addEventListener("change", () => { preset = null; update(); });
 });
 
-fetch("counts.csv")
-  .then((response) => {
-    if (!response.ok) throw new Error("HTTP " + response.status);
+function load(url) {
+  return fetch(url).then((response) => {
+    if (!response.ok) throw new Error(url + ": HTTP " + response.status);
     return response.text();
-  })
-  .then((text) => {
-    rows = parseCsv(text);
+  });
+}
+
+Promise.all([load("counts.csv"), load("durations.csv")])
+  .then(([counts, times]) => {
+    rows = parseCsv(counts);
+    durations = parseCsv(times);
     readQuery();
     update();
   })

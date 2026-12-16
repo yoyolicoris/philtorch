@@ -1,32 +1,39 @@
 #!/usr/bin/env python3
-"""Track the number of tests PhilTorch's CI runs, one row per push to ``dev``.
+"""Track how many tests PhilTorch's CI runs on each push to ``dev``, and how long.
 
-The series is ``counts.csv`` on the ``test-counts`` branch. Each deploy of the
-GitHub Pages site reads the ``dev`` pushes of the last week into it, commits it
-there, and publishes it with the page::
+The series are ``counts.csv`` and ``durations.csv`` on the ``test-counts``
+branch. Each deploy of the GitHub Pages site reads the ``dev`` pushes of the
+last week into them, commits them there, and publishes them with the page::
 
-    <site>/tests/counts.csv     the series
-    <site>/tests/index.html     a chart and a table of it (test_counts.html)
+    <site>/tests/counts.csv      the counts
+    <site>/tests/durations.csv   the run time of each test leg
+    <site>/tests/index.html      charts and a table of them (test_counts.html)
 
 A row comes from a ``dev`` push's run of ``build-wheels.yml`` that succeeded
 or failed: a run whose tests failed is recorded with its failures. Reading the
 whole last week, not only the run that triggered the deploy, adds the rows a
 failed or cancelled deploy missed and updates those of runs that were re-run;
-a run whose counts can't be read keeps its row. Without a series yet, it is
-seeded from every run whose job logs still exist (GitHub keeps them for 90
+a run whose logs can't be read keeps its rows. Without both files yet, they
+are seeded from every run whose job logs still exist (GitHub keeps them for 90
 days).
 
-The columns of the CSV:
+The columns of ``counts.csv``, one row per run:
 
 - ``date``: the commit's timestamp, ISO 8601 in UTC.
 - ``commit``: the full SHA of the commit.
 - ``run_id``: the ID of the "Build wheels" run.
 - ``cpu_*``: pytest's counts from the Ubuntu job on the oldest supported
-  PyTorch and Python, the leg that uploads to Codecov.
+  PyTorch and Python, the leg that uploads to Codecov; a run whose log has no
+  result line has no row.
 - ``gpu_*``: the counts of the CUDA tests, empty when the push didn't run them.
 
 ``total`` is passed, failed, errors, skipped, xfailed and xpassed; ``failed``
 adds the errors. Deselected tests and warnings aren't counted.
+
+``durations.csv`` has ``date``, ``commit`` and ``run_id`` too, and a row for
+each test job of the run, a leg, whose log has a result line: ``leg`` names the
+leg, such as ``torch 2.12.1 / Python 3.11`` or ``GPU cu13 / torch 2.15.0 /
+CUDA 13.4``, and ``seconds`` is the run time pytest reports.
 """
 
 from __future__ import annotations
@@ -40,6 +47,7 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -53,17 +61,17 @@ RECENT_DAYS = 7
 # failing test fails its job.
 RAN = ("success", "failure")
 KINDS = ("total", "passed", "skipped", "failed")
-COLUMNS = [
-    "date",
-    "commit",
-    "run_id",
+KEY = ["date", "commit", "run_id"]
+COUNT_COLUMNS = [
+    *KEY,
     *(f"cpu_{kind}" for kind in KINDS),
     *(f"gpu_{kind}" for kind in KINDS),
 ]
+DURATION_COLUMNS = [*KEY, "leg", "seconds"]
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # "=== 2804 passed, 1687 skipped, 33 warnings in 376.49s (0:06:16) ===", or
 # the shorter banner of the GPU job.
-_RESULT = re.compile(r"^(?:\S+Z )?=+ (.+) in [\d.]+s(?: \([\d:]+\))? =+\s*$")
+_RESULT = re.compile(r"^(?:\S+Z )?=+ (.+) in ([\d.]+)s(?: \([\d:]+\))? =+\s*$")
 _ITEM = re.compile(r"(\d+) (\w+)")
 # The Ubuntu test jobs, by PyTorch and Python version; the second, their names
 # until November 2026.
@@ -73,17 +81,17 @@ _CPU_JOBS = (
 )
 
 
-def parse_counts(log: str) -> dict[str, int] | None:
-    """Read the counts of the last pytest result line of a job log."""
+def parse_counts(log: str) -> dict[str, int | float] | None:
+    """Read the counts and the seconds of the last pytest result line of a job log."""
     result = None
     for line in _ANSI.sub("", log).splitlines():
         match = _RESULT.match(line)
         if match:
-            result = match.group(1)
+            result = match.groups()
     if result is None:
         return None
     found: dict[str, int] = {}
-    for number, word in _ITEM.findall(result):
+    for number, word in _ITEM.findall(result[0]):
         found[word.rstrip("s")] = int(number)
     failed = found.get("failed", 0) + found.get("error", 0)
     counted = ("passed", "skipped", "xfailed", "xpassed")
@@ -92,6 +100,7 @@ def parse_counts(log: str) -> dict[str, int] | None:
         "passed": found.get("passed", 0),
         "skipped": found.get("skipped", 0),
         "failed": failed,
+        "seconds": float(result[1]),
     }
 
 
@@ -107,52 +116,82 @@ def _gh(*arguments: str) -> str:
     return result.stdout
 
 
-def _job_counts(repo: str, job: dict) -> dict[str, int] | None:
-    log = _gh(f"repos/{repo}/actions/jobs/{job['id']}/logs", "--allow-escape-sequences")
-    return parse_counts(log)
+def _cpu_versions(name: str) -> tuple[str, str] | None:
+    """The PyTorch and Python versions of a CPU test job, or None."""
+    match = next(filter(None, (pattern.fullmatch(name) for pattern in _CPU_JOBS)), None)
+    return match and match.groups()
 
 
-def run_counts(repo: str, run: dict) -> dict | None:
-    """The row of a run, an entry of the API's list of runs, or None, with a
-    warning, if its counts can't be read."""
+def leg_label(name: str) -> str | None:
+    """The leg of a test job, from its name, or None for any other job. Its
+    parts are joined by " / ", so that the CSV needs no quotes."""
+    versions = _cpu_versions(name)
+    if versions:
+        return "torch {} / Python {}".format(*versions)
+    if "GPU test" in name:
+        return "GPU " + name.partition("GPU test")[2].strip().replace(", ", " / ")
+    return None
+
+
+def run_rows(repo: str, run: dict) -> tuple[dict | None, list[dict]]:
+    """The counts row and the duration rows of a run, an entry of the API's
+    list of runs. A leg whose log can't be read has no duration row, and a run
+    whose oldest CPU leg has none has no counts row; each is warned about."""
     run_id = run["id"]
     try:
         jobs = json.loads(_gh(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"))["jobs"]
-        cpu_jobs = []
-        for job in jobs:
-            match = next(filter(None, (name.fullmatch(job["name"]) for name in _CPU_JOBS)), None)
-            if match and job["conclusion"] in RAN:
-                version = tuple(tuple(map(int, group.split("."))) for group in match.groups())
-                cpu_jobs.append((version, job))
-        if not cpu_jobs:
-            raise RuntimeError("no CPU test job that ran")
-        cpu = _job_counts(repo, min(cpu_jobs, key=lambda item: item[0])[1])
-        if cpu is None:
-            raise RuntimeError("no pytest result line in the CPU log")
+        jobs = [job for job in jobs if job["conclusion"] in RAN and leg_label(job["name"])]
     except (RuntimeError, KeyError, ValueError) as error:
         print(f"warning: run {run_id} skipped: {error}", file=sys.stderr)
-        return None
-    gpu = None
-    for job in sorted(jobs, key=lambda job: job["name"]):
-        if gpu is None and "GPU test" in job["name"] and job["conclusion"] in RAN:
-            try:
-                gpu = _job_counts(repo, job)
-            except RuntimeError as error:
-                print(f"warning: run {run_id}, {job['name']}: {error}", file=sys.stderr)
-    row = {
+        return None, []
+    results = {}
+    for job in jobs:
+        try:
+            log = _gh(f"repos/{repo}/actions/jobs/{job['id']}/logs", "--allow-escape-sequences")
+        except RuntimeError as error:
+            print(f"warning: run {run_id}, {job['name']}: {error}", file=sys.stderr)
+            continue
+        results[job["id"]] = parse_counts(log)
+    base = {
         "date": run["head_commit"]["timestamp"],
         "commit": run["head_sha"],
         "run_id": str(run_id),
     }
+    durations = [
+        {**base, "leg": leg_label(job["name"]), "seconds": f"{results[job['id']]['seconds']:.2f}"}
+        for job in sorted(jobs, key=lambda job: leg_label(job["name"]))
+        if results.get(job["id"])
+    ]
+    cpu_jobs = [
+        (tuple(tuple(map(int, version.split("."))) for version in versions), job)
+        for job in jobs
+        if (versions := _cpu_versions(job["name"]))
+    ]
+    if not cpu_jobs:
+        print(f"warning: run {run_id} has no counts: no CPU test job that ran", file=sys.stderr)
+        return None, durations
+    cpu = results.get(min(cpu_jobs, key=lambda item: item[0])[1]["id"])
+    if cpu is None:
+        print(f"warning: run {run_id} has no counts: no CPU result line", file=sys.stderr)
+        return None, durations
+    gpu = next(
+        (
+            results[job["id"]]
+            for job in sorted(jobs, key=lambda job: job["name"])
+            if "GPU test" in job["name"] and results.get(job["id"])
+        ),
+        None,
+    )
+    row = dict(base)
     for prefix, counts in (("cpu", cpu), ("gpu", gpu)):
         for kind in KINDS:
             row[f"{prefix}_{kind}"] = "" if counts is None else str(counts[kind])
-    return row
+    return row, durations
 
 
-def recent_rows(repo: str, days: int) -> list[dict]:
-    """The rows of the finished ``dev`` pushes of the last ``days`` days whose
-    counts can be read."""
+def recent_rows(repo: str, days: int) -> tuple[list[dict], list[dict]]:
+    """The counts rows and the duration rows of the finished ``dev`` pushes of
+    the last ``days`` days whose logs can be read."""
     since = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%d")
     pages = json.loads(
         _gh(
@@ -163,7 +202,29 @@ def recent_rows(repo: str, days: int) -> list[dict]:
         )
     )
     runs = [run for page in pages for run in page["workflow_runs"] if run["conclusion"] in RAN]
-    return [row for row in (run_counts(repo, run) for run in runs) if row is not None]
+    counts, durations = [], []
+    # Downloading the logs takes most of the time, about a second each.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        read = list(pool.map(lambda run: run_rows(repo, run), runs))
+    for row, legs in read:
+        if row is not None:
+            counts.append(row)
+        durations += legs
+    return counts, durations
+
+
+def _read(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with path.open(newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def _write(path: Path, columns: list[str], rows: list[dict]) -> None:
+    with path.open("w", newline="") as file:
+        writer = csv.DictWriter(file, columns, extrasaction="ignore", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def main() -> None:
@@ -171,7 +232,10 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
-        "--csv", required=True, type=Path, help="the series, updated in place or created"
+        "--data",
+        required=True,
+        type=Path,
+        help="directory of counts.csv and durations.csv, updated in place or created",
     )
     parser.add_argument("--site", required=True, type=Path, help="directory of the site")
     parser.add_argument(
@@ -180,26 +244,33 @@ def main() -> None:
         help="OWNER/NAME, default $GITHUB_REPOSITORY",
     )
     arguments = parser.parse_args()
-    seed = not arguments.csv.exists()
-    rows = {}
-    if not seed:
-        with arguments.csv.open(newline="") as file:
-            rows = {row["run_id"]: row for row in csv.DictReader(file)}
+    counts_path = arguments.data / "counts.csv"
+    durations_path = arguments.data / "durations.csv"
+    seed = not (counts_path.exists() and durations_path.exists())
     try:
-        read = recent_rows(arguments.repo, SEED_DAYS if seed else RECENT_DAYS)
+        read_counts, read_durations = recent_rows(
+            arguments.repo, SEED_DAYS if seed else RECENT_DAYS
+        )
     except (RuntimeError, ValueError) as error:
         parser.exit(1, f"error: cannot list the runs: {error}\n")
-    rows.update((row["run_id"], row) for row in read)
-    rows = sorted(rows.values(), key=lambda row: row["date"])
-    with arguments.csv.open("w", newline="") as file:
-        writer = csv.DictWriter(file, COLUMNS, extrasaction="ignore", lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+    counts = {row["run_id"]: row for row in _read(counts_path)}
+    counts.update((row["run_id"], row) for row in read_counts)
+    counts = sorted(counts.values(), key=lambda row: row["date"])
+    replaced = {row["run_id"] for row in read_durations}
+    durations = [row for row in _read(durations_path) if row["run_id"] not in replaced]
+    durations = sorted(durations + read_durations, key=lambda row: (row["date"], row["leg"]))
+    arguments.data.mkdir(parents=True, exist_ok=True)
+    _write(counts_path, COUNT_COLUMNS, counts)
+    _write(durations_path, DURATION_COLUMNS, durations)
     directory = arguments.site / "tests"
     directory.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(arguments.csv, directory / "counts.csv")
+    shutil.copyfile(counts_path, directory / "counts.csv")
+    shutil.copyfile(durations_path, directory / "durations.csv")
     shutil.copyfile(Path(__file__).with_name("test_counts.html"), directory / "index.html")
-    print(f"{arguments.csv}: {len(rows)} rows, {len(read)} read")
+    print(
+        f"{counts_path}: {len(counts)} rows, {len(read_counts)} read; "
+        f"{durations_path}: {len(durations)} rows, {len(read_durations)} read"
+    )
 
 
 if __name__ == "__main__":
