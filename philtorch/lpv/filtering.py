@@ -13,7 +13,6 @@ from ..lti.filtering import (
     _check_kwargs,
     _check_lattice_args,
     _check_unroll_factor,
-    _empty_waveguide_output,
     _fir_lattice,
     _lattice_model,
     _waveguide_model,
@@ -657,9 +656,7 @@ def waveguide(
         normalised,
         zi,
     )
-    out = _empty_waveguide_output(x, C, zi, unroll_factor)
-    if out is None:
-        out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
+    out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
     return _squeeze_first_result(out, unbatched)
 
 

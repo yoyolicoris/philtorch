@@ -557,13 +557,7 @@ def wg2ss(
         out = torch.arange(S + 1, device=k.device)
     state = torch.cat([right_in, left_in - 1])  # the state entry each input enters
     order = torch.cat([out, right_out, left_out])
-    n_in, n_out = state.numel(), order.numel()
     batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
-    # A matrix with no entries is built empty, with no computation and no autograd graph.
-    if 0 in batch:
-        shapes = ((S, S), (S, n_in), (n_out, S), (n_out, n_in))
-        A, B, C, D = (k.new_empty(*batch, *shape) for shape in shapes)
-        return A, B, C, D if n_in else None
 
     # The junction's matrix [[rr, lr], [rl, ll]]; the waves are R_j and L_{j+1}
     # arriving at junction j.
@@ -603,38 +597,32 @@ def wg2ss(
         -1,
     )
 
-    if n_in:
-        # Each input enters the state of its wave, scaled by that section's gain.
-        odd_in = torch.cat([right_in, left_in]) % 2 == 1
-        E = gain[..., None] * F.one_hot(state, S).T.to(k.dtype)
-        Eo = E * odd_in
-        B = _times_tridiagonal((E - Eo).mT, do, uo, lo).mT + Eo
-    else:
-        B = k.new_empty(*batch, S, 0)
+    # Each input enters the state of its wave, scaled by that section's gain.
+    odd_in = torch.cat([right_in, left_in]) % 2 == 1
+    E = gain[..., None] * F.one_hot(state, S).T.to(k.dtype)
+    Eo = E * odd_in
+    B = _times_tridiagonal((E - Eo).mT, do, uo, lo).mT + Eo
 
-    if n_out:
-        # Output rows over columns 0 to S + 1, one per section, sections 0 and S + 1
-        # lying beyond the ends; they are cropped to the S sections of the chain.
-        if normalised:
-            # The inner c_j come from rr, so that an infinite derivative of c_j is
-            # not split over two square roots that cancel to NaN; c_S is padded,
-            # as L_{S+1} = 0. Junction 0 is read from section 1, R'_0 + L_1.
-            ll_out = (1 - k[..., out]).where(out == 0, rr[..., out])
-        else:
-            ll_out = 1 - k[..., out]
-        q = torch.arange(n_out, device=k.device)
-        Y = k.new_zeros(*k.shape[:-1], n_out, S + 2)
-        Y[..., q[: out.numel()], out] = (1 + k)[..., out]
-        Y[..., q[: out.numel()], out + 1] = ll_out
-        Y[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
-        Y = Y[..., 1 : S + 1]
-        odd = (order % 2 == 1)[:, None]
-        C = torch.where(odd, _times_tridiagonal(Y, de, le, ue), Y)
+    # Output rows over columns 0 to S + 1, one per section, sections 0 and S + 1
+    # lying beyond the ends; they are cropped to the S sections of the chain.
+    if normalised:
+        # The inner c_j come from rr, so that an infinite derivative of c_j is
+        # not split over two square roots that cancel to NaN; c_S is padded,
+        # as L_{S+1} = 0. Junction 0 is read from section 1, R'_0 + L_1.
+        ll_out = (1 - k[..., out]).where(out == 0, rr[..., out])
     else:
-        C = k.new_empty(*batch, 0, S)
+        ll_out = 1 - k[..., out]
+    q = torch.arange(order.numel(), device=k.device)
+    Y = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)
+    Y[..., q[: out.numel()], out] = (1 + k)[..., out]
+    Y[..., q[: out.numel()], out + 1] = ll_out
+    Y[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
+    Y = Y[..., 1 : S + 1]
+    odd = (order % 2 == 1)[:, None]
+    C = torch.where(odd, _times_tridiagonal(Y, de, le, ue), Y)
 
-    if not (n_in and n_out):
-        return A, B, C, k.new_empty(*batch, 0, n_in) if n_in else None
+    if not state.numel():
+        return A, B, C, None
     # An output at an odd junction reads an input at an even one in the same step.
     D = torch.where(odd & ~odd_in, Y[..., state] * gain[..., None, state], 0)
     return A, B, C, D

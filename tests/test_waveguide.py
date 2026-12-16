@@ -173,19 +173,18 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
     [
         pytest.param(lti.waveguide, 2, 0, None, True, id="no-steps"),
         pytest.param(lpv.waveguide, 0, 6, None, True, id="no-signals"),
-        # with zi, the final state is still computed
         pytest.param(lti.waveguide, 2, 6, _index(), False, id="no-outputs"),
     ],
 )
-def test_empty_output_carries_no_graph(waveguide, B, N, out_idx, with_zi):
+def test_empty_input_gives_an_empty_output(waveguide, B, N, out_idx, with_zi):
     torch.manual_seed(0)
     S = 5
-    k = _reflection(*_steps(waveguide, N), S + 1).requires_grad_()
+    k = _reflection(*_steps(waveguide, N), S + 1)
     zi = torch.randn(S, dtype=F64) if with_zi else None
     x = torch.empty(B, N, 1, dtype=F64)
     out = waveguide(k, x, right_in_idx=_index(0), out_idx=out_idx, zi=zi)
     y = out[0] if with_zi else out
-    assert y.shape == (B, N, S + 1 if out_idx is None else 0) and not y.requires_grad
+    assert y.shape == (B, N, S + 1 if out_idx is None else 0)
     if with_zi:  # the initial state, one per signal
         torch.testing.assert_close(out[1], zi.expand(B, S), rtol=0, atol=0)
 
@@ -205,29 +204,11 @@ def test_without_indices_runs_from_the_initial_state_and_outputs_every_junction(
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
 
 
-@pytest.mark.parametrize(
-    ("batch", "right_in_idx", "out_idx", "shapes"),
-    [
-        pytest.param(
-            (0,), [0], None, [(0, 5, 5), (0, 5, 1), (0, 6, 5), (0, 6, 1)], id="no-signals"
-        ),
-        pytest.param((), [], [], [(5, 5), (5, 0), (0, 5), None], id="no-input-no-output"),
-        pytest.param((), [0], [], [(5, 5), (5, 1), (0, 5), (0, 1)], id="no-output"),
-    ],
-)
-def test_wg2ss_empty_matrices_carry_no_graph(batch, right_in_idx, out_idx, shapes):
-    k = _reflection(*batch, 6).requires_grad_()
+def test_wg2ss_of_an_empty_batch_with_no_input_or_output():
     # unsigned indices, which wg2ss casts before checking their range
-    matrices = lti.wg2ss(
-        k,
-        right_in_idx=torch.tensor(right_in_idx, dtype=torch.uint16),
-        out_idx=None if out_idx is None else torch.tensor(out_idx, dtype=torch.uint16),
-    )
-    for t, shape in zip(matrices, shapes):
-        if shape is None:
-            assert t is None
-        else:
-            assert t.shape == shape and t.requires_grad == (t.numel() > 0)
+    no_index = torch.tensor([], dtype=torch.uint16)
+    A, B, C, D = lti.wg2ss(_reflection(0, 6), right_in_idx=no_index, out_idx=no_index)
+    assert (A.shape, B.shape, C.shape, D) == ((0, 5, 5), (0, 5, 0), (0, 0, 5), None)
 
 
 def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once():
