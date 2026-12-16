@@ -116,22 +116,27 @@ def _tree_prod(polys: Tensor, length: int | None = None) -> Tensor:
     return reduce(halve, range((P - 1).bit_length()), polys)[..., 0, :end]
 
 
-def _as_batch(**named: Tensor) -> tuple[list[Tensor], bool]:
+def _as_batch(**named: Tensor | None) -> tuple[list[Tensor | None], bool]:
     """Make 1-D and 2-D arguments 2-D with one shared batch size.
 
+    ``None`` arguments are left out of the checks and come back as ``None``.
     Returns the arguments and whether any of them was batched.
     """
-    for name, t in named.items():
+    given = {name: t for name, t in named.items() if t is not None}
+    for name, t in given.items():
         if t.dim() not in (1, 2):
-            raise ValueError(f"{name} must be 1D or 2D.")
-    sizes = {t.size(0) for t in named.values() if t.dim() == 2}
-    if len(sizes) > 1:
-        raise ValueError(
-            f"Batched {', '.join(named)} must share a batch size, got {sorted(sizes)}."
-        )
+            raise ValueError(f"{name} must be 1D or 2D, got {tuple(t.shape)}.")
+    sizes = [t.size(0) for t in given.values() if t.dim() == 2]
+    # compared, not put in a set: hashing a symbolic size specialises it
+    if any(n != sizes[0] for n in sizes):
+        batched_names = ", ".join(name for name, t in given.items() if t.dim() == 2)
+        raise ValueError(f"Batched {batched_names} must share a batch size, got {sizes}.")
     batched = bool(sizes)
-    B = sizes.pop() if sizes else 1
-    tensors = [t.unsqueeze(0).expand(B, -1) if t.dim() == 1 else t for t in named.values()]
+    B = sizes[0] if sizes else 1
+    tensors = [
+        None if t is None else t.unsqueeze(0).expand(B, -1) if t.dim() == 1 else t
+        for t in named.values()
+    ]
     return tensors, batched
 
 
@@ -676,13 +681,10 @@ def unique_roots(p: Tensor, tol: float = 1e-3, rtype: str = "min") -> tuple[Tens
     """
     if rtype not in _RTYPES:
         raise ValueError(f"rtype must be one of {_RTYPES}, got {rtype!r}")
-    if p.ndim not in (1, 2):
-        raise ValueError(f"p must be 1D or 2D, got {p.ndim}D")
+    (roots,), batched = _as_batch(p=p)
     if not (p.is_floating_point() or p.is_complex()):
         raise ValueError(f"p must be floating-point or complex, got {p.dtype}")
 
-    batched = p.ndim == 2
-    roots = p if batched else p.unsqueeze(0)
     if roots.size(-1) == 0:
         none = torch.empty(0, dtype=torch.int64, device=p.device)
         return (roots.new_empty(0), none, none) if batched else (roots.new_empty(0), none)

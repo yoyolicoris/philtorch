@@ -23,7 +23,7 @@ def load_ddtw(gamma):
     if "DDTW_SRC" not in os.environ:
         return None
     sys.path.insert(0, os.environ["DDTW_SRC"])
-    from ddtw import dDTW
+    from ddtw import dDTW  # noqa: PLC0415 - optional package, found through DDTW_SRC
 
     return dDTW(
         min_function="softmin" if gamma > 0 else "hardmin",

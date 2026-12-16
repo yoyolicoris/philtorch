@@ -5,7 +5,7 @@ from functools import partial
 import torch
 from torch import Tensor
 
-from .. import _ssm
+from .. import _recur, _ssm
 from ..utils import _check_shared
 
 
@@ -87,7 +87,7 @@ def state_space_recursion(
             f"Last dimension of zi must match last dimension of A, got zi: {zi.size(1)}, A: {M}"
         )
 
-    return _ssm.recursion(_ssm.from_lpv(A), zi, x, unroll_factor=unroll_factor, out_idx=out_idx)
+    return _ssm.recursion(_recur.from_lpv(A), zi, x, unroll_factor=unroll_factor, out_idx=out_idx)
 
 
 def _prefixes(batch_size: int, N: int) -> str:

@@ -24,28 +24,9 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
+from ._recur import from_lpv, from_lti, recurrence, to_lpv, to_lti
 from .mat import matrices_cumdot, matrix_power_accumulate
 from .utils import _in_accumulation_dtype
-
-
-def from_lti(A: Tensor) -> Tensor:
-    """(M, M) or (B, M, M) time-invariant matrices, as (1 or B, 1, M, M)."""
-    return A[None, None] if A.dim() == 2 else A[:, None]
-
-
-def from_lpv(A: Tensor) -> Tensor:
-    """(T, M, M) or (B, T, M, M) time-varying matrices, as (1 or B, T, M, M)."""
-    return A[None] if A.dim() == 3 else A
-
-
-def to_lti(A: Tensor) -> Tensor:
-    """(1 or B, 1, M, M) matrices as time-invariant ones, (M, M) or (B, M, M)."""
-    return A[0, 0] if A.size(0) == 1 else A[:, 0]
-
-
-def to_lpv(A: Tensor) -> Tensor:
-    """(1 or B, T, M, M) matrices as time-varying ones, (T, M, M) or (B, T, M, M)."""
-    return A[0] if A.size(0) == 1 else A
 
 
 def _first_state(x: Tensor, M: int) -> Tensor:
@@ -85,9 +66,6 @@ _NO_KERNEL_HINT = (
 def _recurrence(A: Tensor, zi: Tensor, x: Tensor) -> Tensor:
     """:func:`philtorch._recur.recurrence`, its error for want of a kernel saying
     how to run PyTorch ops instead."""
-    # Imported here: _recur imports this module.
-    from ._recur import recurrence
-
     try:
         return recurrence(A, zi, x)
     except NotImplementedError as error:
@@ -413,10 +391,18 @@ def form2_state_space(
     b: Tensor,
     a: Tensor,
     zi: Tensor | None,
+    *,
+    time_varying: bool,
     **kwargs,
 ) -> Callable[[Tensor], Tensor | tuple[Tensor, Tensor]]:
     """A filter of x, as the module's ``state_space`` runs it for lfilter's
     ``form`` "df2" or "tdf2".
+
+    The lpv ``state_space`` reads a C of shape (B, N, M) also as (N, Q, M) with
+    Q outputs, and a D of shape (B, N) as (N, Q), when B = N. So lpv's df2 C
+    gets a unit axis (tdf2 has no C), and the filter adds D x itself. Every
+    matrix and ``out_idx`` is bound, so that one passed in ``kwargs`` raises a
+    ``TypeError``.
 
     Args:
         state_space: the module's state_space.
@@ -425,12 +411,26 @@ def form2_state_space(
         b: numerators.
         a: denominators without a0.
         zi: the initial state, as for ``state_space``.
+        time_varying: whether ``b`` and ``a`` have a time axis, as lpv's do.
         **kwargs: more arguments of ``state_space``.
     """
     _, _, terms, D = direct_form(b, a)
     if form == "df2":
-        return partial(state_space, A, B=None, C=terms, D=D, zi=zi, out_idx=None, **kwargs)
-    return partial(state_space, A.mT, B=terms, C=None, D=D, zi=zi, out_idx=0, **kwargs)
+        C = terms[..., None, :] if time_varying else terms
+        run = partial(state_space, A, B=None, C=C, D=None, zi=zi, out_idx=None, **kwargs)
+    else:
+        run = partial(state_space, A.mT, B=terms, C=None, D=None, zi=zi, out_idx=0, **kwargs)
+    if not time_varying:
+        D = D[..., None]
+
+    def filt(x: Tensor) -> Tensor | tuple[Tensor, Tensor]:
+        y, zf = run(x) if zi is not None else (run(x), None)
+        if form == "df2" and time_varying:
+            y = y.squeeze(-1)
+        y = y + D * x
+        return y if zf is None else (y, zf)
+
+    return filt
 
 
 def outputs(Ch: Tensor, Dx: Tensor | None) -> Tensor:

@@ -85,18 +85,23 @@ exclude_also = ["@triton\\.jit"]
 source = ["philtorch/", "*/site-packages/philtorch/"]
 
 [tool.ruff]
-# CI and pixi pin 0.16.9; formatting style can change between minor releases.
-required-version = ">=0.16,<0.18"
+# CI and pixi pin 0.17.6; formatting style can change between minor releases.
+required-version = ">=0.17.6,<0.18"
 line-length = 100
 target-version = "py311"
 extend-exclude = ["third_party"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "TID251"]
+select = ["E", "F", "W", "I", "UP", "PLC0415", "TID251"]
 
 [tool.ruff.lint.per-file-ignores]
 # The banned APIs below are banned in the benchmarks only.
 "!benchmarks/**" = ["TID251"]
+# These modules test Triton kernels, whose modules import triton at their top;
+# the CPU CI has no Triton, so the tests import them in the test body.
+"tests/test_align_ctc.py" = ["PLC0415"]
+"tests/test_align_dtw.py" = ["PLC0415"]
+"tests/test_pt2_comp.py" = ["PLC0415"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "time".msg = "Benchmarks time with torch.utils.benchmark (benchmarks/_timing.py) or torch.profiler."

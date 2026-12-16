@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 import torch
+import torch._dynamo.testing
 from scipy import signal
 
 import philtorch.lpv.filtering as lpv_filtering
@@ -121,3 +122,53 @@ def test_tdf2_zi(num_order: int, den_order: int):
     # Compare outputs
     assert np.allclose(y_torch.numpy(), y_scipy), np.max(np.abs(y_torch.numpy() - y_scipy))
     assert np.allclose(zf_torch.numpy(), zf_scipy), np.max(np.abs(zf_torch.numpy() - zf_scipy))
+
+
+@pytest.mark.parametrize(
+    ("form", "with_zi", "shared"),
+    [
+        ("df2", True, False),
+        ("tdf2", True, False),
+        ("tdf2", False, False),
+        ("df2", True, True),
+        ("tdf2", True, True),
+    ],
+)
+def test_as_many_signals_as_steps(form: str, with_zi: bool, shared: bool):
+    """The state-space reading of a (B, N, M) matrix as (N, Q, M) must not
+    take B = N signals for steps."""
+    B = N = M = 3
+    gen = torch.Generator().manual_seed(0)
+
+    def randn(*shape):
+        return torch.randn(*shape, generator=gen, dtype=torch.float64)
+
+    coeff_shape = (N,) if shared else (B, N)
+    b = randn(*coeff_shape, M + 1)
+    a = 0.3 * randn(*coeff_shape, M)
+    x = randn(B, N)
+    zi = randn(B, M) if with_zi else None
+
+    def run(rows):
+        out = lfilter(
+            b if shared else b[rows],
+            a if shared else a[rows],
+            x[rows],
+            zi=None if zi is None else zi[rows],
+            form=form,
+        )
+        return out if with_zi else (out,)
+
+    batched = run(slice(None))
+    one_by_one = [run(slice(i, i + 1)) for i in range(B)]
+    for j, y in enumerate(batched):
+        torch.testing.assert_close(y, torch.cat([out[j] for out in one_by_one]))
+
+
+def test_lfilter_compiles_once_for_every_length():
+    # Its shape checks must not specialise on the number of steps.
+    counter = torch._dynamo.testing.CompileCounter()
+    compiled = torch.compile(lfilter, backend=counter, fullgraph=True, dynamic=True)
+    for N in (5, 7):
+        compiled(torch.randn(3, N, 3), 0.1 * torch.randn(3, N, 2), torch.randn(3, N))
+    assert counter.frame_count == 1

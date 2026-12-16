@@ -39,11 +39,12 @@ pixi run python -m pytest
 
 For a focused change, run the smallest relevant test file while iterating, then run the full suite before requesting review when practical. If a test cannot be run on your platform, state that clearly in the pull request.
 
-Python lint and formatting are enforced by Ruff in CI, which checks the whole repository. The Pixi environment provides the same pinned Ruff version, so run the same commands through it:
+Python lint and formatting are enforced by Ruff in CI, which checks the whole repository, and import cycles among philtorch's modules by Pylint's `cyclic-import`. The Pixi environment provides the same pinned versions, so run the same commands through it:
 
 ```bash
 pixi run ruff check .
 pixi run ruff format --check .
+pixi run cycles
 ```
 
 Apply formatting only to files in the scope of your change.

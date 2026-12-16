@@ -380,8 +380,7 @@ def _dtw(
     """dtw's distances, the kernels' grid (None if no pair has a path), from the
     cost its accumulated costs (else None), and from frames, for DTW with
     gradients or ``path``, each pair's path on the grid (else None)."""
-    # Imported here so that philtorch.align imports without Triton.
-    from ._dtw_kernels import (
+    from ._dtw_kernels import (  # noqa: PLC0415 - triton is optional
         _seed_cells,
         dtw_dp,
         dtw_dp_features,
@@ -544,7 +543,7 @@ def _path_cost(g: _Grid, x, y, walk: Tensor) -> Tensor:
     """The cost of each pair's path on the grid, (B, R + L - 1, 2) with -1 past
     it: its cells' costs from the frames, by PyTorch ops, a diagonal step's
     times its weight."""
-    from ._dtw_kernels import _cell_costs
+    from ._dtw_kernels import _cell_costs  # noqa: PLC0415 - triton is optional
 
     r, col = walk.unbind(-1)
     p = torch.arange(walk.size(0), device=walk.device)[:, None].expand_as(r)
@@ -572,7 +571,7 @@ def _leaves(g: _Grid, x, y, items: Tensor) -> Tensor:
     """The cells (pair, row, column) of the optimal path of each item: the
     frontier's wavefront over the items, which keeps each cell's best step back
     in 2 bits, and a walk from the item's last cell."""
-    from ._dtw_kernels import leaf_paths
+    from ._dtw_kernels import leaf_paths  # noqa: PLC0415 - triton is optional
 
     p, r0, l0, h, w = items.unbind(-1)
     cells = leaf_paths(
@@ -607,7 +606,7 @@ def _cross(g: _Grid, x, y, items: Tensor) -> Tensor:
     Frontiers give the best cost to each cell of the middle row, from the
     item's first cell, and from each cell of the next row, to its last; the
     cheapest step across, up or diagonal, is on an optimal path."""
-    from ._dtw_kernels import _cell_costs, frontier
+    from ._dtw_kernels import _cell_costs, frontier  # noqa: PLC0415 - triton is optional
 
     p, r0, l0, h, w = items.unbind(-1)
     top = h // 2
@@ -794,7 +793,7 @@ def dtw_path(
         if cost is None:
             cells = walk
         else:
-            from ._dtw_kernels import backtrack
+            from ._dtw_kernels import backtrack  # noqa: PLC0415 - triton is optional
 
             cells = backtrack(D, g.cost, g.ends, g.steps, g.diag_weight)
         # From the kernels' grid back to (n, m): undo the transpose, then the

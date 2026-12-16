@@ -14,8 +14,7 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
-from . import _ssm
-from ._recur import _forward, _gradients
+from ._recur import _forward, _gradients, from_lpv, from_lti
 from ._torchlpc import _lpc_gradients
 from .utils import _accumulation_dtype
 
@@ -33,8 +32,8 @@ def _recurrence_backward(to_operator: Callable[[torch.Tensor], torch.Tensor]):
     """The backward of an order-M recurrence op.
 
     ``to_operator`` converts the op's A to the operator's (B or 1, T or 1, M,
-    M): ``_ssm.from_lpv`` for recur2's, recur3's and recurN's, A (T, M, M),
-    shared, or (B, T, M, M), and ``_ssm.from_lti`` for lti_recur2's,
+    M): ``from_lpv`` for recur2's, recur3's and recurN's, A (T, M, M),
+    shared, or (B, T, M, M), and ``from_lti`` for lti_recur2's,
     lti_recur3's and lti_recurN's, A (M, M), shared, or (B, M, M).
     """
 
@@ -264,7 +263,7 @@ for name, order, time_invariant in [
     torch.library.register_fake(f"philtorch::{name}", _recurrence_fake(order, time_invariant))
     torch.library.register_autograd(
         f"philtorch::{name}",
-        _recurrence_backward(_ssm.from_lti if time_invariant else _ssm.from_lpv),
+        _recurrence_backward(from_lti if time_invariant else from_lpv),
         setup_context=_setup_context,
     )
 torch.library.register_autograd(

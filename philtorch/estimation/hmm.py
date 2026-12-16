@@ -131,7 +131,7 @@ def _trans_grad(log_trans: Tensor, alpha: Tensor, beta: Tensor, fi: Tensor, fj: 
     that it is shared over, or (2, ...) for a stacked pair of chains, each
     half of the batch summed into its own matrices.
     """
-    from ._contract_kernels import weighted_contract
+    from ._contract_kernels import weighted_contract  # noqa: PLC0415 - triton is optional
 
     if log_trans.dim() == 5:
         halves = zip(log_trans, *(t.chunk(2) for t in (alpha, beta, fi, fj)), strict=True)
@@ -183,8 +183,7 @@ def _run_chain(
 
     The semiring is "log", "max" or "linear"; see :func:`._hmm_kernels.chain`.
     """
-    # Imported here so that philtorch.estimation imports without Triton.
-    from ._hmm_kernels import chain
+    from ._hmm_kernels import chain  # noqa: PLC0415 - triton is optional
 
     B, T, K = log_emit.shape
     # Half and bfloat16 inputs accumulate in float32: their messages are float32.
@@ -314,7 +313,7 @@ class _Viterbi(torch.autograd.Function):
 
     @staticmethod
     def forward(log_emit, log_trans, log_init):
-        from .._trace_kernels import trace
+        from .._trace_kernels import trace  # noqa: PLC0415 - triton is optional
 
         predicted, pointers = _viterbi_chain(log_emit, log_trans, log_init)
         score, last = (predicted[:, -1] + log_emit[:, -1]).max(dim=-1)

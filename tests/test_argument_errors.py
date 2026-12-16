@@ -86,36 +86,28 @@ _KALMAN_CASES = [
 
 
 _LPV_FILTERING_CASES = [
-    # fir: b (B, T, M + 1), x (B, T), zi (B, M).
+    # fir: b (B, T, M + 1) or (T, M + 1), x (B, T) or (T), zi (B, M) or (M). The shapes are
+    # checked by utils._check_batching, which serves the filters, lti and lpv, so its
+    # dimensions, batch sizes and steps have one case each, here.
     pytest.param(
-        lambda: lpv.fir(_ones(4, 2), _ones(1, 4)),
-        "b must be 3D",
-        id="fir-b-not-3d",
-    ),
-    pytest.param(
-        lambda: lpv.fir(_ones(1, 4, 2), _ones(4)),
-        "x must be 2D",
-        id="fir-x-not-2d",
+        lambda: lpv.fir(_ones(4), _ones(1, 4)),
+        "b must be 2D or 3D",
+        id="fir-b-1d",
     ),
     pytest.param(
         lambda: lpv.fir(_ones(1, 5, 2), _ones(1, 4)),
-        "first two dimensions of b",
+        "b and x must have the same number of steps",
         id="fir-b-time-mismatch",
     ),
     pytest.param(
-        lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 4), zi=_zeros(1)),
-        "zi must be 2D",
-        id="fir-zi-not-2d",
-    ),
-    pytest.param(
-        lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 4), zi=_zeros(2, 1)),
-        "first dimension of zi",
-        id="fir-zi-batch-mismatch",
-    ),
-    pytest.param(
         lambda: lpv.fir(_ones(1, 4, 2), _ones(1, 4), zi=_zeros(1, 2)),
-        "second dimension of zi",
+        "zi must have 1 states, got 2",
         id="fir-zi-order-mismatch",
+    ),
+    pytest.param(
+        lambda: lpv.fir(_ones(1, 4, 2), _ones(3, 4)),
+        "Batch size of b must match batch size of x",
+        id="fir-b-batch-of-one",
     ),
     # One tap: no state, and the path that used to promote b's dtype.
     pytest.param(
@@ -123,35 +115,10 @@ _LPV_FILTERING_CASES = [
         "b and x must share a dtype and a device",
         id="fir-b-dtype",
     ),
-    # allpole: a (B, T, M), x (B, T), zi (B, M).
-    pytest.param(
-        lambda: lpv.allpole(_zeros(4, 1), _ones(1, 4)),
-        "a must be 3D",
-        id="allpole-a-not-3d",
-    ),
-    pytest.param(
-        lambda: lpv.allpole(_zeros(1, 4, 1), _ones(4)),
-        "x must be 2D",
-        id="allpole-x-not-2d",
-    ),
-    pytest.param(
-        lambda: lpv.allpole(_zeros(1, 5, 1), _ones(1, 4)),
-        "first two dimensions of a",
-        id="allpole-a-time-mismatch",
-    ),
-    pytest.param(
-        lambda: lpv.allpole(_zeros(1, 4, 1), _ones(1, 4), zi=_zeros(1)),
-        "zi must be 2D",
-        id="allpole-zi-not-2d",
-    ),
-    pytest.param(
-        lambda: lpv.allpole(_zeros(1, 4, 1), _ones(1, 4), zi=_zeros(2, 1)),
-        "first dimension of zi",
-        id="allpole-zi-batch-mismatch",
-    ),
+    # allpole: a (B, T, M) or (T, M), x (B, T) or (T), zi (B, M) or (M).
     pytest.param(
         lambda: lpv.allpole(_zeros(1, 4, 1), _ones(1, 4), zi=_zeros(1, 2)),
-        "second dimension of zi",
+        "zi must have 1 states, got 2",
         id="allpole-zi-order-mismatch",
     ),
     pytest.param(
@@ -159,91 +126,31 @@ _LPV_FILTERING_CASES = [
         "a, zi and x must share a dtype and a device",
         id="allpole-zi-dtype",
     ),
-    # lfilter: b (T, Mb + 1) or (B, T, Mb + 1), a (T, Ma) or (B, T, Ma).
-    pytest.param(
-        lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(1, 1, 4)),
-        "x must be 1D or 2D",
-        id="lfilter-x-3d",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(2), _zeros(4, 1), _ones(4)),
-        "b must be 2D or 3D",
-        id="lfilter-b-1d",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(4, 2), _zeros(1), _ones(4)),
-        "a must be 2D or 3D",
-        id="lfilter-a-1d",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(5, 2), _zeros(4, 1), _ones(4), backend="torchlpc"),
-        "number of time steps in b and a",
-        id="torchlpc-b-time-mismatch",
-    ),
-    # a pure gain, M_b = M_a = 0, which the ssm backend runs without a state
-    pytest.param(
-        lambda: lpv.lfilter(_ones(1, 3, 1), _zeros(1, 4, 0), _ones(1, 4)),
-        "number of time steps in b and a",
-        id="ssm-pure-gain-time-mismatch",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(1, 4, 1), _zeros(1, 4, 0), _ones(1, 4), zi=_zeros(1, 1, 0)),
-        "zi must be 1D or 2D",
-        id="ssm-pure-gain-zi-3d",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(1, 4, 1), _zeros(1, 4, 0), _ones(1, 4), zi=_zeros(1, 2)),
-        "zi must have 0 states for a pure gain",
-        id="ssm-pure-gain-zi-states",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(3, 4, 1), _zeros(3, 4, 0), _ones(4)),
-        "Batch size of b must match batch size of x",
-        id="ssm-pure-gain-batched-b-1d-x",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(3, 4, 1), _zeros(3, 4, 0), _ones(3, 4), zi=_zeros(1, 0)),
-        "Batch size of zi must match batch size of x",
-        id="ssm-pure-gain-zi-batch-of-one",
-    ),
-    # A batch of one isn't broadcast to a batched x: torchlpc did.
-    pytest.param(
-        lambda: lpv.lfilter(_ones(1, 4, 2), _zeros(4, 1), _ones(3, 4), backend="torchlpc"),
-        "Batch size of b must match batch size of x",
-        id="lfilter-b-batch-of-one",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(_ones(4, 2), _zeros(1, 4, 1), _ones(3, 4), backend="torchlpc"),
-        "Batch size of a must match batch size of x",
-        id="lfilter-a-batch-of-one",
-    ),
+    # lfilter: zi's number of states, checked once for every backend, after the shapes
     pytest.param(
         lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), zi=_zeros(2), backend="torchlpc"),
-        "zi must match filter order",
-        id="torchlpc-1d-zi-order-mismatch",
-    ),
-    pytest.param(
-        lambda: lpv.lfilter(
-            _ones(4, 2), _zeros(4, 1), _ones(4), zi=_zeros(1, 2), backend="torchlpc"
-        ),
-        "zi must match filter order",
-        id="torchlpc-2d-zi-order-mismatch",
+        "zi must have 1 states, got 2",
+        id="lfilter-zi-states",
     ),
     pytest.param(
         lambda: lpv.lfilter(_ones(4, 2).float(), _zeros(4, 1), _ones(4)),
         "b, a and x must share a dtype and a device",
         id="lfilter-b-dtype",
     ),
-    # latcfilt(k, v, x, zi), latcfir(k, x, zi): k and v 3D, x and zi 2D, one number of steps
     pytest.param(
-        lambda: lpv.latcfir(_ones(2, 5), _ones(2, 5)),
-        "k must be 3D",
-        id="latcfir-k-2d",
+        lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), backend="unknown"),
+        "Unknown backend",
+        id="lpv-lfilter-backend",
     ),
-    pytest.param(
-        lambda: lpv.latcfilt(_ones(2, 5, 2), _ones(2, 4, 3), _ones(2, 5)),
-        "k, v and x must have the same number of steps, got k: 5, v: 4, x: 5",
-        id="latcfilt-steps",
+    *(
+        pytest.param(
+            lambda backend=backend: lpv.lfilter(
+                _ones(4, 2), _zeros(4, 1), _ones(4), form="unknown", backend=backend
+            ),
+            "Unknown filter form",
+            id=f"lpv-lfilter-{backend}-form",
+        )
+        for backend in ("ssm", "torchlpc")
     ),
     # waveguide(k, x, right_in_idx, ..., gain, zi): x, gain and zi of k's dtype and device, k 2D
     # or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, a batched k of the batch size of x,
@@ -544,63 +451,36 @@ def _cascade_with(name, index, kind):
 
 
 _LTI_FILTERING_CASES = [
-    # comb_filter(a, delay, x)
+    # comb_filter(a, delay, x, zi): a is () or (B); utils._check_batching checks the batch
+    # shapes, and comb_filter itself a's dimensions and zi's number of states.
     pytest.param(
         lambda: lti.comb_filter(_zeros(1, 1), 2, _ones(1, 4)),
-        "a must be at most 1D",
+        "a must be 0D or 1D",
         id="comb-a-2d",
     ),
     pytest.param(
-        lambda: lti.comb_filter(_zeros(()), 2, _ones(4)),
-        "x must be 2D",
-        id="comb-x-1d",
-    ),
-    pytest.param(
-        lambda: lti.comb_filter(_zeros(2), 2, _ones(1, 4)),
-        "first dimension of a must match the batch size",
-        id="comb-a-batch-mismatch",
+        lambda: lti.comb_filter(_zeros(()), 2, _ones(1, 4), zi=_zeros(3)),
+        "zi must have 2 states, got 3",
+        id="comb-zi-order-mismatch",
     ),
     pytest.param(
         lambda: lti.comb_filter(_zeros(()).float(), 2, _ones(1, 4)),
         "a and x must share a dtype and a device",
         id="comb-a-dtype",
     ),
-    # lfiltic(b, a, y)
-    pytest.param(
-        lambda: lti.lfiltic(_ones(()), _zeros(1), _zeros(1)),
-        "b must be at least 1D",
-        id="lfiltic-b-0d",
-    ),
-    pytest.param(
-        lambda: lti.lfiltic(_ones(2), _zeros(()), _zeros(1)),
-        "a must be at least 1D",
-        id="lfiltic-a-0d",
-    ),
+    # lfiltic(b, a, y, x): one dtype and device; the shapes are checked by _as_batch, as in
+    # residuez
     pytest.param(
         lambda: lti.lfiltic(_ones(2), _zeros(1), _zeros(1).float()),
         "b, a and y must share a dtype and a device",
         id="lfiltic-y-dtype",
     ),
-    # lfilter_zi(a, b)
-    pytest.param(
-        lambda: lti.lfilter_zi(_zeros(()), _ones(2)),
-        "a must be at least 1D",
-        id="lfilter_zi-a-0d",
-    ),
-    pytest.param(
-        lambda: lti.lfilter_zi(_zeros(1), _ones(())),
-        "b must be at least 1D",
-        id="lfilter_zi-b-0d",
-    ),
+    # lfilter_zi(a, b): b for transpose=True, one dtype and device, floating-point or complex a;
+    # the shapes are checked by _as_batch
     pytest.param(
         lambda: lti.lfilter_zi(_zeros(1)),
         "b must be provided for transpose=True",
         id="lfilter_zi-b-missing",
-    ),
-    pytest.param(
-        lambda: lti.lfilter_zi(_zeros(3, 1), _ones(2, 3, 2)),
-        "a and b must have the same batch dimensions",
-        id="lfilter_zi-b-batch",
     ),
     pytest.param(
         lambda: lti.lfilter_zi(_zeros(1), _ones(2).float()),
@@ -612,35 +492,11 @@ _LTI_FILTERING_CASES = [
         "a must be floating-point or complex",
         id="lfilter_zi-a-integer",
     ),
-    # fir: b (B, M + 1), x (B, T), zi (B, M).
-    pytest.param(
-        lambda: lti.fir(_ones(2), _ones(1, 4)),
-        "b must be 2D",
-        id="fir-b-1d",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(1, 2), _ones(4)),
-        "x must be 2D",
-        id="fir-x-1d",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(2, 2), _ones(1, 4)),
-        "first dimension of b must match the batch size",
-        id="fir-b-batch-mismatch",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(1, 2), _ones(1, 4), zi=_zeros(1)),
-        "zi must be 2D",
-        id="fir-zi-1d",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(1, 2), _ones(1, 4), zi=_zeros(2, 1)),
-        "first dimension of zi",
-        id="fir-zi-batch-mismatch",
-    ),
+    # fir(b, x, zi): b (B, M + 1) or (M + 1), x (B, T) or (T), zi (B, M) or (M);
+    # utils._check_batching checks the shapes, and fir itself zi's number of states.
     pytest.param(
         lambda: lti.fir(_ones(1, 2), _ones(1, 4), zi=_zeros(1, 2)),
-        "second dimension of zi",
+        "zi must have 1 states, got 2",
         id="fir-zi-order-mismatch",
     ),
     pytest.param(
@@ -648,26 +504,27 @@ _LTI_FILTERING_CASES = [
         "b, zi and x must share a dtype and a device",
         id="fir-zi-dtype",
     ),
-    # lfilter(b, a, x)
-    pytest.param(
-        lambda: lti.lfilter(_ones(2), _zeros(1), _ones(1, 1, 4)),
-        "x must be 1D or 2D",
-        id="lfilter-x-3d",
-    ),
-    pytest.param(
-        lambda: lti.lfilter(_ones(()), _zeros(1), _ones(4)),
-        "b must be 1D or 2D",
-        id="lfilter-b-0d",
-    ),
-    pytest.param(
-        lambda: lti.lfilter(_ones(2), _zeros(1, 1, 1), _ones(4)),
-        "a must be 1D or 2D",
-        id="lfilter-a-3d",
-    ),
+    # lfilter(b, a, x): the shapes are checked by utils._check_batching
     pytest.param(
         lambda: lti.lfilter(_ones(2).to(torch.complex128), _zeros(1), _ones(4)),
         "b, a and x must share a dtype and a device",
         id="lfilter-b-complex",
+    ),
+    pytest.param(
+        lambda: lti.lfilter(_ones(2), _zeros(1), _ones(4), backend="unknown"),
+        "Unknown backend",
+        id="lfilter-backend",
+    ),
+    pytest.param(
+        lambda: lti.lfilter(_ones(2), _zeros(1), _ones(4), form="unknown"),
+        "Unknown filter form",
+        id="lfilter-form",
+    ),
+    pytest.param(
+        # checked before the backend is picked, for every backend
+        lambda: lti.lfilter(_ones(3), _zeros(2), _ones(8), zi=_zeros(3), backend="diag_ssm"),
+        "zi must have 2 states, got 3",
+        id="lfilter-zi-states",
     ),
     pytest.param(
         lambda: lti.lfilter(
@@ -1151,18 +1008,8 @@ _LTI_FILTERING_CASES = [
         "k, x and zi must share a dtype and a device",
         id="latcfir-zi-dtype",
     ),
-    # latcfilt(k, v, x, zi), latcfir(k, x, zi): 1D or 2D tensors, a batched one of the batch
-    # size of x, v with a coefficient, zi with the lattice's states
-    pytest.param(
-        lambda: lti.latcfir(_ones(1, 2, 3), _ones(5)),
-        "k must be 1D or 2D",
-        id="latcfir-k-3d",
-    ),
-    pytest.param(
-        lambda: lti.latcfir(_ones(3, 2), _ones(2, 5)),
-        "Batch size of k must match batch size of x",
-        id="latcfir-k-batch",
-    ),
+    # latcfilt(k, v, x, zi), latcfir(k, x, zi): v with a coefficient, zi with the lattice's
+    # states; the shapes are checked by utils._check_batching
     pytest.param(
         lambda: lti.latcfilt(_ones(3), _ones(0), _ones(5)),
         "v must have at least one coefficient",
@@ -1293,21 +1140,6 @@ _LTI_FILTERING_CASES = [
         "a must be floating-point or complex",
         id="filtfilt-x-integer",
     ),
-    pytest.param(
-        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(1, 1, 100)),
-        "x must be 1D or 2D",
-        id="filtfilt-x-3d",
-    ),
-    pytest.param(
-        lambda: lti.filtfilt(_ones(()), _zeros(1), _ones(100)),
-        "b must be 1D or 2D",
-        id="filtfilt-b-0d",
-    ),
-    pytest.param(
-        lambda: lti.filtfilt(_ones(2, 3), _zeros(2, 1), _ones(3, 100)),
-        "Batch size of b must match batch size of x",
-        id="filtfilt-b-batch",
-    ),
     # sosfiltfilt shares these two checks, made by the helper both call
     pytest.param(
         lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(16), padmode="odd"),
@@ -1349,6 +1181,25 @@ def test_cubic_spline_rejects_unknown_keywords():
 def test_cubic_spline_of_factor_one_is_the_input():
     x = _ones(2, 5)
     assert lti.cubic_spline(x, 1) is x
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            lambda: lpv.lfilter(
+                _ones(4, 2), _zeros(4, 1), _ones(4), form="tdf2", backend="torchlpc"
+            ),
+            id="torchlpc-tdf2",
+        ),
+        pytest.param(
+            lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(40), method="gust"), id="gust"
+        ),
+    ],
+)
+def test_rejects_unimplemented_options(call):
+    with pytest.raises(NotImplementedError, match="not implemented yet"):
+        call()
 
 
 @pytest.mark.parametrize("m", [1, 2])

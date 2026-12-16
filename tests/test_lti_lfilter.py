@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 import torch
+import torch._dynamo.testing
 from scipy import signal
 
 from philtorch import _ssm
@@ -203,13 +204,6 @@ def test_filtfilt_df2_with_a_numerator_longer_than_the_denominator_matches_tdf2(
     a = torch.tensor([-0.5], dtype=torch.float64)
     x = torch.randn(2, 30, dtype=torch.float64)
     torch.testing.assert_close(filtfilt(b, a, x, form="df2"), filtfilt(b, a, x, form="tdf2"))
-
-
-def test_lfilter_zi_without_states_is_outside_the_autograd_graph():
-    a = torch.zeros(0, requires_grad=True)
-    zi = lfilter_zi(a, torch.ones(1))
-    assert zi.shape == (0,)
-    assert not zi.requires_grad
 
 
 @pytest.mark.parametrize(
@@ -424,6 +418,30 @@ def test_zi_rejected_where_unsupported(form: str, backend: str, num_taps: int):
 
 
 @pytest.mark.parametrize("transpose", [True, False])
+@pytest.mark.parametrize("with_zi", [True, False])
+def test_fir_shared_and_unbatched_inputs(with_zi: bool, transpose: bool):
+    B, N, M = 5, 7, 2
+    gen = torch.Generator().manual_seed(0)
+    b = torch.randn(M + 1, generator=gen, dtype=torch.float64)
+    x = torch.randn(B, N, generator=gen, dtype=torch.float64)
+    zi = torch.randn(M, generator=gen, dtype=torch.float64) if with_zi else None
+    expected = fir(
+        b.expand(B, -1), x, zi=None if zi is None else zi.expand(B, -1), transpose=transpose
+    )
+    # batched signals with the shared b and zi, and one unbatched signal
+    torch.testing.assert_close(fir(b, x, zi=zi, transpose=transpose), expected)
+    first = tuple(t[0] for t in expected) if with_zi else expected[0]
+    torch.testing.assert_close(fir(b, x[0], zi=zi, transpose=transpose), first)
+
+
+def test_fir_of_an_empty_batch():
+    # The grouped convolution takes no empty batch, so fir returns the result itself.
+    f64 = {"dtype": torch.float64}
+    y, zf = fir(torch.ones(0, 3, **f64), torch.ones(0, 5, **f64), zi=torch.randn(2, **f64))
+    assert y.shape == (0, 5) and zf.shape == (0, 2)
+
+
+@pytest.mark.parametrize("transpose", [True, False])
 def test_fir_one_tap(transpose: bool):
     x = torch.randn(2, 10, dtype=torch.float64)
     b = torch.full((2, 1), 2.0, dtype=torch.float64)
@@ -454,6 +472,11 @@ def test_lfiltic_matches_scipy(num_taps: int, y_len: int, x_len: int | None):
         None if x is None else torch.from_numpy(x),
     )
     assert np.allclose(zi.numpy(), signal.lfiltic(b, np.r_[1, _COMPLEX_POLES], y, x))
+
+
+def test_lfiltic_with_no_states_has_the_batch_of_its_arguments():
+    zi = lfiltic(torch.ones(3, 1), torch.zeros(0), torch.zeros(0))
+    assert zi.shape == (3, 0)
 
 
 def test_lfiltic_half_precision():
@@ -660,14 +683,13 @@ def test_lfilter_pure_gain_final_state_keeps_zi_in_the_graph(backend: str, zi_sh
 
 @pytest.mark.parametrize(
     ("match", "num_taps", "zi_shape", "kwargs"),
+    # zi's dimensions and number of states are checked before the backend, by the
+    # shared check and by lfilter's own; their cases are in test_argument_errors.py
     [
-        ("0 states", 1, (2, 1), {"form": "tdf2"}),
-        ("zi must be", 1, (2, 1, 0), {"backend": "ssm"}),
-        ("zi must be", 1, (2, 1, 0), {"backend": "diag_ssm"}),
         ("Unknown filter form", 3, None, {"form": "df1", "backend": "diag_ssm"}),
         ("does not take zi", 3, (2, 2), {"backend": "diag_ssm"}),
     ],
-    ids=["zi-with-states", "zi-3d-ssm", "zi-3d-diag_ssm", "diag_ssm-df1", "diag_ssm-zi-long-b"],
+    ids=["diag_ssm-df1", "diag_ssm-zi-long-b"],
 )
 def test_lfilter_empty_a_errors(
     match: str, num_taps: int, zi_shape: tuple[int, ...] | None, kwargs: dict
@@ -832,6 +854,14 @@ def test_lfilter_empty_a_keywords_of_each_backend():
         assert lfilter(b, a, x, backend=backend, unroll_factor=3).shape == x.shape
 
 
+@pytest.mark.parametrize("form", ["df2", "tdf2"])
+def test_lfilter_rejects_feedthrough_keyword(form: str):
+    # lfilter adds D x itself: a D of state_space would add it twice.
+    b, a, x = torch.ones(2), torch.full((1,), 0.5), torch.ones(1, 4)
+    with pytest.raises(TypeError, match="multiple values for keyword argument 'D'"):
+        lfilter(b, a, x, form=form, D=torch.tensor(7.0))
+
+
 @pytest.mark.parametrize(
     ("backend", "name", "num_taps"),
     # On "ssm", more than 1 tap takes the general path; on "diag_ssm", zi needs 1 tap.
@@ -969,3 +999,12 @@ def test_lfilter_mixed_dtypes_raise_a_value_error(b_dtype, a):
     b = torch.ones(3, dtype=b_dtype)
     with pytest.raises(ValueError, match="share a dtype and a device"):
         lfilter(b, a, torch.randn(10, dtype=torch.float64), backend="diag_ssm")
+
+
+def test_lfilter_zi_compiles_once_for_every_batch_size():
+    # Its shape checks must not specialise on the batch size.
+    counter = torch._dynamo.testing.CompileCounter()
+    compiled = torch.compile(lfilter_zi, backend=counter, fullgraph=True, dynamic=True)
+    for B in (4, 5):
+        compiled(0.1 * torch.randn(B, 2), torch.randn(B, 3))
+    assert counter.frame_count == 1

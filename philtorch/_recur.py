@@ -38,8 +38,28 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
-from ._ssm import to_lpv, to_lti
 from .utils import _FLOATING_DTYPES, _check_shared, _dtype_names, _flip
+
+
+def from_lti(A: Tensor) -> Tensor:
+    """(M, M) or (B, M, M) time-invariant matrices, as (1 or B, 1, M, M)."""
+    return A[None, None] if A.dim() == 2 else A[:, None]
+
+
+def from_lpv(A: Tensor) -> Tensor:
+    """(T, M, M) or (B, T, M, M) time-varying matrices, as (1 or B, T, M, M)."""
+    return A[None] if A.dim() == 3 else A
+
+
+def to_lti(A: Tensor) -> Tensor:
+    """(1 or B, 1, M, M) matrices as time-invariant ones, (M, M) or (B, M, M)."""
+    return A[0, 0] if A.size(0) == 1 else A[:, 0]
+
+
+def to_lpv(A: Tensor) -> Tensor:
+    """(1 or B, T, M, M) matrices as time-varying ones, (T, M, M) or (B, T, M, M)."""
+    return A[0] if A.size(0) == 1 else A
+
 
 # Each kernel is a condition on the input, (A, x), and a launch, (A, zi, x),
 # listed in _KERNELS in order of preference. The native kernels take A as one

@@ -14,6 +14,7 @@ Modal reads its credentials from MODAL_TOKEN_ID and MODAL_TOKEN_SECRET.
 
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -80,8 +81,6 @@ app = modal.App("philtorch-cuda-smoke-test", image=image)
 def run_tests(
     wheel_name: str, wheel: bytes, version: str, files: dict[str, bytes], modules: list[str]
 ) -> tuple[bytes, bytes]:
-    import subprocess
-
     work = Path("/tmp/smoke")
     for name, content in files.items():
         path = work / name
