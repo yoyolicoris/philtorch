@@ -217,6 +217,8 @@ def _landing_page(base_url: str, names: list[str]) -> str:
         "  <body>\n"
         f"    <h1>{PROJECT} CUDA wheels</h1>\n"
         f"{body}"
+        "    <p>The number of tests CI runs on each push to dev:\n"
+        '    <a href="tests/">test counts</a>.</p>\n'
         "  </body>\n"
         "</html>\n"
     )

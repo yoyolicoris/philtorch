@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhilTorch test counts</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 62rem; margin: 0 auto; padding: 1rem; color: #1b1f24; }
+  h1 { margin-bottom: 0.25rem; }
+  h2 { margin: 1.5rem 0 0.5rem; font-size: 1.15rem; }
+  .span { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 1rem 0; }
+  .span button { font: inherit; padding: 0.25rem 0.75rem; border: 1px solid #8c959f; border-radius: 0.4rem; background: #f6f8fa; cursor: pointer; }
+  .span button[aria-pressed="true"] { background: #0969da; border-color: #0969da; color: #fff; }
+  .span label { margin-left: 0.5rem; }
+  .span input { font: inherit; }
+  .chart { position: relative; height: 18rem; }
+  #message { padding: 1rem; background: #fff8c5; border: 1px solid #d4a72c; border-radius: 0.4rem; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { padding: 0.25rem 0.5rem; border-bottom: 1px solid #d0d7de; text-align: right; white-space: nowrap; }
+  th:nth-child(-n + 3), td:nth-child(-n + 3) { text-align: left; }
+  thead th { border-bottom: 2px solid #8c959f; }
+  thead tr:first-child th { text-align: center; }
+  thead tr:first-child th:first-child { text-align: left; }
+  a { color: #0969da; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>PhilTorch test counts</h1>
+<p>The tests CI ran on each push to <code>dev</code>: CPU counts from the Ubuntu job on the oldest supported PyTorch, GPU counts from the CUDA tests when the push ran them.</p>
+
+<div class="span" role="group" aria-label="Time span">
+  <button type="button" data-days="7" aria-pressed="false">7 days</button>
+  <button type="button" data-days="30" aria-pressed="false">30 days</button>
+  <button type="button" data-days="90" aria-pressed="false">90 days</button>
+  <button type="button" data-days="365" aria-pressed="false">1 year</button>
+  <button type="button" data-days="all" aria-pressed="false">All</button>
+  <label>From <input type="date" id="from"></label>
+  <label>To <input type="date" id="to"></label>
+</div>
+
+<p id="message" hidden></p>
+<div id="content">
+  <h2>CPU</h2>
+  <div class="chart"><canvas id="cpu-chart"></canvas></div>
+  <h2>GPU</h2>
+  <div class="chart"><canvas id="gpu-chart"></canvas></div>
+  <h2>Runs</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th colspan="3"></th><th colspan="4">CPU</th><th colspan="4">GPU</th></tr>
+        <tr>
+          <th>Date</th><th>Commit</th><th>Run</th>
+          <th>Total</th><th>Passed</th><th>Skipped</th><th>Failed</th>
+          <th>Total</th><th>Passed</th><th>Skipped</th><th>Failed</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+<script>
+"use strict";
+const REPO = "yoyolicoris/philtorch";
+const KINDS = ["total", "passed", "skipped", "failed"];
+const COLOURS = { total: "#0072B2", passed: "#009E73", skipped: "#E69F00", failed: "#D55E00" };
+const DAY = 86400000;
+const charts = {};
+let rows = [];
+let preset = null;
+
+const fromInput = document.getElementById("from");
+const toInput = document.getElementById("to");
+const buttons = Array.from(document.querySelectorAll("button[data-days]"));
+
+const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
+const today = () => isoDate(Date.now());
+
+function parseCsv(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const header = lines[0].split(",");
+  return lines.slice(1).map((line) => {
+    const cells = line.split(",");
+    const row = {};
+    header.forEach((name, i) => { row[name] = cells[i]; });
+    row.time = Date.parse(row.date);
+    return row;
+  }).sort((a, b) => a.time - b.time);
+}
+
+function applyPreset(value) {
+  preset = value;
+  const end = today();
+  if (value === "all") {
+    fromInput.value = rows.length ? isoDate(rows[0].time) : end;
+  } else {
+    fromInput.value = isoDate(Date.now() - Number(value) * DAY);
+  }
+  toInput.value = end;
+}
+
+function readQuery() {
+  const query = new URLSearchParams(location.search);
+  if (query.get("from") || query.get("to")) {
+    preset = null;
+    fromInput.value = query.get("from") || "";
+    toInput.value = query.get("to") || today();
+    return;
+  }
+  const days = query.get("days");
+  const valid = buttons.some((button) => button.dataset.days === days);
+  applyPreset(valid ? days : "90");
+}
+
+function writeQuery() {
+  const query = new URLSearchParams();
+  if (preset !== null) {
+    query.set("days", preset);
+  } else {
+    if (fromInput.value) query.set("from", fromInput.value);
+    if (toInput.value) query.set("to", toInput.value);
+  }
+  history.replaceState(null, "", "?" + query.toString());
+}
+
+function selected() {
+  const start = fromInput.value ? Date.parse(fromInput.value) : -Infinity;
+  const end = toInput.value ? Date.parse(toInput.value) + DAY : Infinity;
+  return rows.filter((row) => row.time >= start && row.time < end);
+}
+
+function points(data, prefix, kind) {
+  return data
+    .filter((row) => row[prefix + "_total"] !== "")
+    .map((row) => ({ x: row.time, y: Number(row[prefix + "_" + kind]) }));
+}
+
+function drawChart(prefix, data) {
+  const datasets = KINDS.map((kind) => ({
+    label: kind,
+    data: points(data, prefix, kind),
+    borderColor: COLOURS[kind],
+    backgroundColor: COLOURS[kind],
+    borderWidth: 2,
+    pointRadius: 2,
+    tension: 0,
+  }));
+  if (charts[prefix]) {
+    charts[prefix].data.datasets = datasets;
+    charts[prefix].update();
+    return;
+  }
+  charts[prefix] = new Chart(document.getElementById(prefix + "-chart"), {
+    type: "line",
+    data: { datasets },
+    options: {
+      parsing: false,
+      maintainAspectRatio: false,
+      interaction: { mode: "nearest", axis: "x", intersect: false },
+      scales: {
+        x: {
+          type: "linear",
+          ticks: { maxTicksLimit: 8, callback: (value) => isoDate(value) },
+        },
+        y: { beginAtZero: true },
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            title: (items) => formatTime(items[0].parsed.x),
+          },
+        },
+      },
+    },
+  });
+}
+
+function formatTime(ms) {
+  return new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+
+function cell(parent, text, href) {
+  const td = document.createElement("td");
+  if (href) {
+    const a = document.createElement("a");
+    a.href = href;
+    a.textContent = text;
+    td.appendChild(a);
+  } else {
+    td.textContent = text;
+  }
+  parent.appendChild(td);
+}
+
+function drawTable(data) {
+  const body = document.getElementById("rows");
+  body.replaceChildren();
+  data.slice().reverse().forEach((row) => {
+    const tr = document.createElement("tr");
+    cell(tr, formatTime(row.time));
+    cell(tr, row.commit.slice(0, 7), `https://github.com/${REPO}/commit/${row.commit}`);
+    cell(tr, row.run_id, `https://github.com/${REPO}/actions/runs/${row.run_id}`);
+    ["cpu", "gpu"].forEach((prefix) => {
+      KINDS.forEach((kind) => cell(tr, row[prefix + "_" + kind]));
+    });
+    body.appendChild(tr);
+  });
+}
+
+function update() {
+  buttons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.days === preset));
+  });
+  writeQuery();
+  const data = selected();
+  drawChart("cpu", data);
+  drawChart("gpu", data);
+  drawTable(data);
+}
+
+function fail(text) {
+  const message = document.getElementById("message");
+  message.textContent = text;
+  message.hidden = false;
+  document.getElementById("content").hidden = true;
+}
+
+buttons.forEach((button) => {
+  button.addEventListener("click", () => {
+    applyPreset(button.dataset.days);
+    update();
+  });
+});
+[fromInput, toInput].forEach((input) => {
+  input.addEventListener("change", () => { preset = null; update(); });
+});
+
+fetch("counts.csv")
+  .then((response) => {
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.text();
+  })
+  .then((text) => {
+    rows = parseCsv(text);
+    readQuery();
+    update();
+  })
+  .catch((error) => fail("The test counts could not be loaded (" + error.message + ")."));
+</script>
+</body>
+</html>
