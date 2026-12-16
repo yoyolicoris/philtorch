@@ -664,14 +664,13 @@ def test_lfilter_pure_gain_final_state_keeps_zi_in_the_graph(backend: str, zi_sh
 
 @pytest.mark.parametrize(
     ("match", "num_taps", "zi_shape", "kwargs"),
+    # zi's dimensions and number of states are checked before the backend, in
+    # test_argument_errors' fir-b-1d and lfilter-zi-states
     [
-        ("0 states", 1, (2, 1), {"form": "tdf2"}),
-        ("zi must be", 1, (2, 1, 0), {"backend": "ssm"}),
-        ("zi must be", 1, (2, 1, 0), {"backend": "diag_ssm"}),
         ("Unknown filter form", 3, None, {"form": "df1", "backend": "diag_ssm"}),
         ("does not take zi", 3, (2, 2), {"backend": "diag_ssm"}),
     ],
-    ids=["zi-with-states", "zi-3d-ssm", "zi-3d-diag_ssm", "diag_ssm-df1", "diag_ssm-zi-long-b"],
+    ids=["diag_ssm-df1", "diag_ssm-zi-long-b"],
 )
 def test_lfilter_empty_a_errors(
     match: str, num_taps: int, zi_shape: tuple[int, ...] | None, kwargs: dict

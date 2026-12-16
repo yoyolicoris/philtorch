@@ -386,8 +386,7 @@ def lfilter(
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
             :math:`(M)` and the dtype of :attr:`x`, where
-            :math:`M = \max(M_a, M_b)`; ``backend="diag_ssm"`` takes it only
-            when :math:`M_b \le M_a`. For ``form="tdf2"`` it is SciPy's ``zi``
+            :math:`M = \max(M_a, M_b)`. For ``form="tdf2"`` it is SciPy's ``zi``
             (see :func:`lfiltic` and :func:`lfilter_zi`); for ``form="df2"``,
             the direct form II state. ``"df1"`` and ``"tdf1"`` do not take
             it, nor does ``"diag_ssm"`` when :math:`M_b > M_a`.
