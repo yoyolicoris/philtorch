@@ -19,6 +19,7 @@ the inputs' mapping, B x, and the outputs', C h + D x.
 
 from collections.abc import Callable
 from functools import partial
+from typing import Any
 
 import torch
 import torch.nn.functional as F
@@ -26,7 +27,26 @@ from torch import Tensor
 
 from ._recur import from_lpv, from_lti, recurrence, to_lpv, to_lti
 from .mat import matrices_cumdot, matrix_power_accumulate
-from .utils import _in_accumulation_dtype
+from .utils import _as_index, _in_accumulation_dtype
+
+
+def check_unroll_factor(unroll_factor: Any) -> int | None:
+    """``unroll_factor`` as an ``int``, or ``None``.
+
+    Raises:
+        TypeError: if ``unroll_factor`` is not ``None`` or an integer: a Python
+            or NumPy integer, or a one-element integer tensor, but not a
+            boolean.
+        ValueError: if ``unroll_factor`` is below 1.
+    """
+    if unroll_factor is None:
+        return None
+    result = _as_index(unroll_factor)
+    if result is None:
+        raise TypeError(f"unroll_factor must be None or an integer, got {unroll_factor!r}")
+    if result < 1:
+        raise ValueError(f"unroll_factor must be None or at least 1, got {result}")
+    return result
 
 
 def _first_state(x: Tensor, M: int) -> Tensor:
@@ -287,14 +307,14 @@ def recursion(
         (B, N, M), or (B, N) with ``out_idx``.
 
     Raises:
-        ValueError: if ``unroll_factor`` is 0 or negative.
+        TypeError: if ``unroll_factor`` is not ``None`` or an integer.
+        ValueError: if ``unroll_factor`` is below 1.
         NotImplementedError: with ``unroll_factor=None``, if no kernel takes
             the input.
     """
+    unroll_factor = check_unroll_factor(unroll_factor)
     if unroll_factor is None:
         return _kernels(A, zi, x, out_idx=out_idx)
-    if unroll_factor < 1:
-        raise ValueError(f"unroll_factor must be None or at least 1, got {unroll_factor}")
     if unroll_factor == 1 or unroll_factor >= x.size(1):
         return _loop(A, zi, x, out_idx=out_idx)
     if A.size(1) == 1:
@@ -573,14 +593,14 @@ def scalar_recursion(
         (B, N).
 
     Raises:
-        ValueError: if ``unroll_factor`` is 0 or negative.
+        TypeError: if ``unroll_factor`` is not ``None`` or an integer.
+        ValueError: if ``unroll_factor`` is below 1.
         NotImplementedError: with ``unroll_factor=None``, if no kernel takes
             the input.
     """
+    unroll_factor = check_unroll_factor(unroll_factor)
     if unroll_factor is None:
         return _scalar_kernels(a, init, x)
-    if unroll_factor < 1:
-        raise ValueError(f"unroll_factor must be None or at least 1, got {unroll_factor}")
     if unroll_factor == 1 or unroll_factor >= x.size(1):
         return _scalar_loop(a, init, x)
     if a.size(1) == 1:

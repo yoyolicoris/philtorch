@@ -1099,14 +1099,14 @@ def _zeros(*shape):
         ),
         pytest.param(
             dict(unroll_factor=1.5),
-            ValueError,
-            "unroll_factor must be None or at least 1, got 1.5",
+            TypeError,
+            "unroll_factor must be None or an integer, got 1.5",
             id="unroll-float",
         ),
         pytest.param(
             dict(unroll_factor=True),
-            ValueError,
-            "unroll_factor must be None or at least 1, got True",
+            TypeError,
+            "unroll_factor must be None or an integer, got True",
             id="unroll-bool",
         ),
     ],

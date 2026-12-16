@@ -39,8 +39,9 @@ def linear_recurrence(
         ValueError: if :attr:`x` is not 2-D, if :attr:`a`, :attr:`init` and
             :attr:`x` don't share a dtype and a device, if :attr:`a` or
             :attr:`init` is not 0-D or 1-D, or either has a batch size other
-            than 1 or that of :attr:`x`, or if :attr:`unroll_factor` is 0 or
-            negative.
+            than 1 or that of :attr:`x`, or if :attr:`unroll_factor` is
+            below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no kernel takes
             the input; an integer :attr:`unroll_factor` runs PyTorch ops, on
             any device.

@@ -734,7 +734,7 @@ _EMPTY_A_UNROLL_CASES = [(form, "ssm", 1) for form in ("df2", "tdf2", "df1", "td
         (1.5, TypeError),
         (np.int64(2), None),
         (torch.tensor(3), None),
-        (True, None),
+        (True, TypeError),
         (None, None),
     ],
     ids=["0", "-3", "1.5", "np.int64", "tensor", "True", "None"],

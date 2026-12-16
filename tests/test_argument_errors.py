@@ -1,4 +1,5 @@
-"""Bad arguments to the public functions raise ValueErrors with clear messages.
+"""Bad arguments to the public functions raise ValueErrors with clear messages,
+and TypeErrors for an ``unroll_factor`` that is not an integer.
 
 Each case makes one call with exactly one bad argument, every other argument
 valid, so that the check under test is the one that fires.
@@ -1583,3 +1584,29 @@ def _group(name, cases):
 def test_rejects_bad_arguments(call, match):
     with pytest.raises(ValueError, match=match):
         call()
+
+
+# The check where it runs besides lti.lfilter's shortcuts and delay_state_space,
+# whose own tests cover it: the engine's matrix and scalar recursions, and
+# lpv.lfilter's gain shortcut. 1.0 once ran as 1, and 1.5 on one step, which
+# never uses it; 0.5 is a TypeError, as the type is checked first (#249).
+_B = torch.tensor([1.0, 0.5], dtype=F64)
+
+
+@pytest.mark.parametrize(
+    ("unroll_factor", "steps"), [(1.0, 5), (1.5, 1), (0.5, 5)], ids=["1.0", "1.5", "0.5"]
+)
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda u, T: lti.state_space(_eye(2) / 2, _ones(2, T, 2), unroll_factor=u),
+        lambda u, T: lti.linear_recurrence(_zeros(()), _zeros(()), _ones(2, T), unroll_factor=u),
+        lambda u, T: lpv.lfilter(
+            _B[:1].expand(T, 1), _B[:0].expand(T, 0), _ones(2, T), unroll_factor=u
+        ),
+    ],
+    ids=["recursion", "scalar-recursion", "lpv-lfilter-gain"],
+)
+def test_rejects_non_integer_unroll_factor(call, unroll_factor, steps):
+    with pytest.raises(TypeError, match="unroll_factor must be None or an integer"):
+        call(unroll_factor, steps)

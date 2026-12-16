@@ -1,6 +1,5 @@
 """State-space models with delay lines."""
 
-import operator
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -9,26 +8,17 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from .. import _recur, _ssm
-from ..utils import _check_shared
+from ..utils import _as_index, _check_shared
 from .conversions import _sos2ss
 from .ssm import _ssm_B, _ssm_C_D, _ssm_D
 
 
 def _as_int(value: Any, message: str) -> int:
     """Convert a Python, NumPy or one-element integer tensor scalar to ``int``."""
-    # Booleans are integers to operator.index, so reject them first: Python
-    # bools, bool tensors, and NumPy bools (dtype kind "b"), which NumPy
-    # before 2.3 still converts to 0 or 1, with only a DeprecationWarning.
-    if (
-        isinstance(value, bool)
-        or (isinstance(value, Tensor) and value.dtype == torch.bool)
-        or getattr(getattr(value, "dtype", None), "kind", None) == "b"
-    ):
+    result = _as_index(value)
+    if result is None:
         raise ValueError(message)
-    try:
-        return operator.index(value)
-    except TypeError:
-        raise ValueError(message) from None
+    return result
 
 
 def _initial_queues(
@@ -288,14 +278,14 @@ def delay_state_space(
             :math:`(\text{batch}, M, K, 2)`, or is given with gains; if
             :attr:`absorption_zi`, :attr:`unroll_factor` or an
             :attr:`absorption_position` other than ``"delay"`` is given
-            without :attr:`absorption`; if :attr:`absorption_position` is
-            not ``"delay"``, ``"matrix"`` or ``"feedback"``; if
-            :attr:`unroll_factor` is not ``None`` or an integer of at least
-            1; or if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`, a queue in
-            :attr:`zi`, :attr:`absorption` or :attr:`absorption_zi` differ
-            from :attr:`x` in dtype or device.
+            without :attr:`absorption`; if :attr:`unroll_factor` is below 1;
+            if :attr:`absorption_position` is not ``"delay"``, ``"matrix"``
+            or ``"feedback"``; or if :attr:`A`, :attr:`B`, :attr:`C`,
+            :attr:`D`, a queue in :attr:`zi`, :attr:`absorption` or
+            :attr:`absorption_zi` differ from :attr:`x` in dtype or device.
         TypeError: if a queue in :attr:`zi`, :attr:`absorption` or
-            :attr:`absorption_zi` is not a tensor.
+            :attr:`absorption_zi` is not a tensor, or :attr:`unroll_factor`
+            is not an integer.
 
     Example::
 
@@ -332,11 +322,8 @@ def delay_state_space(
             raise ValueError("absorption_position needs absorption")
         if unroll_factor is not None:
             raise ValueError("unroll_factor needs absorption")
-    elif unroll_factor is not None:
-        message = f"unroll_factor must be None or at least 1, got {unroll_factor}"
-        unroll_factor = _as_int(unroll_factor, message)
-        if unroll_factor < 1:
-            raise ValueError(message)
+    else:
+        unroll_factor = _ssm.check_unroll_factor(unroll_factor)
 
     # Anything that is not a sequence (int, NumPy scalar, 0-d array/tensor) is
     # a single delay line, so a non-integer scalar gets the ValueError below.
