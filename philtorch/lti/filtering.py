@@ -442,6 +442,9 @@ def lfilter(
         tensor([0.5000, 0.2500, 0.1250, 0.0625])
     """
     squeeze_first = _check_batching(False, b=b, a=a, x=x, zi=zi)
+    # An empty a holds no values, so it may have any dtype, as a bare
+    # ``torch.tensor([])`` does.
+    _check_shared(b=b, a=a if a.size(-1) else None, zi=zi, x=x)
     if zi is not None:
         if backend == "diag_ssm" and b.size(-1) > a.size(-1) + 1:
             raise ValueError(
@@ -452,9 +455,6 @@ def lfilter(
         if zi.size(-1) != M:
             raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
-    # An empty a holds no values, so it may have any dtype, as a bare
-    # ``torch.tensor([])`` does.
-    _check_shared(b=b, a=a if a.size(-1) else None, zi=zi, x=x)
     if a.size(-1) == 0:
         a = x.new_zeros(a.shape)
 
