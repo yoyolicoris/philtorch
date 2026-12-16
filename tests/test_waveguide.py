@@ -181,28 +181,18 @@ def test_no_steps_returns_the_initial_state(waveguide):
 
 
 @pytest.mark.parametrize("waveguide", FILTERS)
-def test_no_input_index_runs_from_the_initial_state(waveguide):
+def test_without_indices_runs_from_the_initial_state_and_outputs_every_junction(waveguide):
     torch.manual_seed(0)
     B, T, S = 2, 12, 5
     k = _reflection(B, *_steps(waveguide, T), S + 1)
     zi = torch.randn(B, S, dtype=F64)
     x = torch.empty(B, T, 0, dtype=F64)
-    y, zf = waveguide(k, x, zi=zi, out_idx=_index(1, 4))
+    # no output index either: every junction's wave variable is output
+    y, zf = waveguide(k, x, zi=zi)
     k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
-    y_ref, zf_ref = _reference(k_t, x, zi=zi, out_idx=[1, 4])
+    y_ref, zf_ref = _reference(k_t, x, zi=zi, out_idx=list(range(S + 1)))
     torch.testing.assert_close(y, y_ref, **TIGHT)
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
-
-
-def test_without_an_output_index_every_junction_is_output():
-    torch.manual_seed(0)
-    B, T, S = 2, 12, 5
-    k, x = _reflection(B, T, S + 1), torch.randn(B, T, 1, dtype=F64)
-    y = lpv.waveguide(k, x, right_in_idx=_index(0))
-    assert y.shape == (B, T, S + 1)
-    torch.testing.assert_close(
-        y, lpv.waveguide(k, x, right_in_idx=_index(0), out_idx=torch.arange(S + 1)), **TIGHT
-    )
 
 
 def test_wg2ss_empty_matrices_carry_no_graph():

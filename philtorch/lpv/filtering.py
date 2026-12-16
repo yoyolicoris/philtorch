@@ -529,7 +529,7 @@ def waveguide(
     zi: Tensor | None = None,
     unroll_factor: int | None = None,
 ) -> Tensor | tuple[Tensor, Tensor]:
-    r"""Filter signals with time-varying digital waveguides.
+    r"""Filter signals with a time-varying digital waveguide.
 
     This is :func:`philtorch.lti.waveguide`, which explains the waves, the
     junctions and the arguments, with the reflection coefficients
@@ -551,7 +551,8 @@ def waveguide(
     Junction :math:`j` scatters with :math:`k_j[n]`, at step :math:`n` for an
     even :math:`j` and half a sample later for an odd one, and the waves that
     leave it take the gain :math:`g_i[n]` of the section they enter. With
-    ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}`:
+    ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
+    junctions:
 
     .. image:: /figures/waveguide_junction_normalised_lpv.svg
         :align: center

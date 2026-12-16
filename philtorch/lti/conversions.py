@@ -562,7 +562,7 @@ def wg2ss(
         rr = ll = F.pad((1 - k[..., 1:S].square()).sqrt(), (1, 1))
     else:
         rr, ll = 1 + k, 1 - k
-    # State p holds R_{p+1} or L_{p+1}, whichever the class has there. A scatter
+    # State p holds R_{p+1} or L_{p+1}, whichever arrives at an even junction. A scatter
     # matrix takes the waves arriving at the junctions of one parity to the
     # waves after their next section. It is tridiagonal, kept as its diagonals,
     # of which the first dimension is the parity; A, the product of the two, is
@@ -602,8 +602,8 @@ def wg2ss(
     Eo = E * odd_in
     Ee = E - Eo
 
-    # Output rows over the padded states R_0, L_1 = state 0, ..., R_S, L_{S+1}
-    # (only waves in the chain count), cropped to the S states.
+    # Output rows over columns 0 to S + 1, one per section, sections 0 and S + 1
+    # lying beyond the ends; they are cropped to the S sections of the chain.
     if normalised:
         # The inner c_j come from rr, so that an infinite derivative of c_j is
         # not split over two square roots that cancel to NaN; c_S is padded,

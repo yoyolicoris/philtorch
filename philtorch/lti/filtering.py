@@ -1015,8 +1015,9 @@ def waveguide(
     - :attr:`out_idx`: the wave variable at junction :math:`j`, from the waves
       that arrive there, before its own inputs are added:
       :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`, or
-      :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``, except
-      at junction 0, where it is :math:`(1 - k_0) L_1` in both forms;
+      :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``; at the
+      ends, in both forms, :math:`(1 - k_0) L_1` at junction 0 and
+      :math:`(1 + k_S) R_S` at junction :math:`S`;
     - :attr:`right_out_idx`: the arriving wave :math:`R_j`;
     - :attr:`left_out_idx`: the arriving wave :math:`L_{j+1}`.
 

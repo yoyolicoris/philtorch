@@ -54,12 +54,6 @@ def at_scale(d):
     return fig
 
 
-def caption(d, x, label):
-    """Add a caption under the drawing, its top at the same height for every
-    label, whatever its letters."""
-    d.add(elm.Label().theta(0).at((x, CAPTION)).label(label, valign="top"))
-
-
 def leaving(wave, j):
     """The label of the wave that leaves junction ``j``, its prime stacked
     over the index."""
@@ -92,7 +86,8 @@ def scatter(d, x0, j, n):
     centre = x0 + SCATTER_WIDTH / 2
     add_centred(d, dsp.Box(w=SCATTER_WIDTH, h=ROW + 0.8), centre, ROW / 2)
     tag(d, centre, ROW + 0.9, f"$k_{{{j}}}{n}$")
-    caption(d, centre, f"junction ${j}$")
+    # The caption's top sits at the same height for every label, whatever its letters.
+    d.add(elm.Label().theta(0).at((centre, CAPTION)).label(f"junction ${j}$", valign="top"))
     return x0 + SCATTER_WIDTH
 
 
