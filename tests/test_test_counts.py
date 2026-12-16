@@ -1,5 +1,8 @@
 """Tests for scripts/test_counts.py."""
 
+import json
+import sys
+
 import pytest
 
 from ._cases import load_script
@@ -52,3 +55,58 @@ def test_parse_counts_without_result_line():
 )
 def test_leg_label(name, expected):
     assert COUNTS.leg_label(name) == expected
+
+
+def _api(fail_gpu_log):
+    """A stand-in for ``gh api`` with one re-run run of three legs."""
+    run = {
+        "id": 1,
+        "conclusion": "success",
+        "run_attempt": 2,
+        "head_sha": "a" * 40,
+        "head_commit": {"timestamp": "2026-12-16T10:00:00Z"},
+    }
+    names = {
+        11: "test ubuntu-latest, torch 2.12.1, Python 3.11",
+        12: "test ubuntu-latest, torch 2.15.0, Python 3.15",
+        13: "cuda-wheels / GPU test cu13, torch 2.15.0, CUDA 13.4",
+    }
+    logs = {
+        11: "== 5 passed, 3 skipped in 10.00s ==",
+        12: "== 8 passed in 5.00s ==",
+        13: "== 3 passed in 20.00s ==",
+    }
+
+    def gh(*arguments):
+        path = next(argument for argument in arguments if argument.startswith("repos/"))
+        if "/workflows/" in path:
+            return json.dumps([{"workflow_runs": [run]}])
+        if path.endswith("/jobs?per_page=100"):
+            jobs = [{"id": i, "name": name, "conclusion": "success"} for i, name in names.items()]
+            return json.dumps({"jobs": jobs})
+        job = int(path.split("/")[-2])
+        if fail_gpu_log and job == 13:
+            raise RuntimeError("HTTP 502")
+        return logs[job]
+
+    return gh
+
+
+def test_a_run_with_a_failed_log_keeps_its_rows(tmp_path, monkeypatch):
+    arguments = ["test_counts.py", "--data", str(tmp_path), "--site", str(tmp_path / "site")]
+    monkeypatch.setattr(sys, "argv", arguments)
+    monkeypatch.setattr(COUNTS, "_gh", _api(fail_gpu_log=False))
+    COUNTS.main()
+    files = {name: (tmp_path / name).read_text() for name in ("counts.csv", "durations.csv")}
+    assert (
+        files["counts.csv"].splitlines()[1] == f"2026-12-16T10:00:00Z,{'a' * 40},1,8,5,3,0,3,3,0,0"
+    )
+    assert [line.split(",")[3:] for line in files["durations.csv"].splitlines()[1:]] == [
+        ["GPU cu13 / torch 2.15.0 / CUDA 13.4", "20.00"],
+        ["torch 2.12.1 / Python 3.11", "10.00"],
+        ["torch 2.15.0 / Python 3.15", "5.00"],
+    ]
+    # The run was re-run, so the next deploy reads it again; one log fails.
+    monkeypatch.setattr(COUNTS, "_gh", _api(fail_gpu_log=True))
+    COUNTS.main()
+    assert {name: (tmp_path / name).read_text() for name in files} == files

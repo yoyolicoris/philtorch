@@ -73,6 +73,7 @@ let chart = null;
 let timeChart = null;
 let rows = [];
 let durations = [];
+let curves = new Map();
 let preset = null;
 
 const fromInput = document.getElementById("from");
@@ -236,16 +237,15 @@ function smoothed(runs) {
 }
 
 // For each test leg, its runs in the span as dots and their smoothed run time
-// as a line, smoothed over all its runs so that the span doesn't bend the
-// ends. The legs in the span take the colours in turn.
+// as a line, smoothed over all its runs (once, in `curves`) so that the span
+// doesn't bend the ends. The legs in the span take the colours in turn.
 function drawTimes(span) {
   const shown = new Set(span);
   const legs = Array.from(new Set(span.map((row) => row.leg))).sort();
   const datasets = [];
   legs.forEach((leg, i) => {
     const colour = LEG_COLOURS[i % LEG_COLOURS.length];
-    const curve = smoothed(durations.filter((row) => row.leg === leg))
-      .filter(({ run }) => shown.has(run));
+    const curve = curves.get(leg).filter(({ run }) => shown.has(run));
     datasets.push(
       { ...line(leg, colour, curve.map(({ run, y }) => ({ x: run.time, y }))), pointRadius: 0, leg },
       {
@@ -373,6 +373,8 @@ Promise.all([load("counts.csv"), load("durations.csv")])
   .then(([counts, times]) => {
     rows = parseCsv(counts);
     durations = parseCsv(times);
+    const legs = new Set(durations.map((row) => row.leg));
+    curves = new Map(Array.from(legs, (leg) => [leg, smoothed(durations.filter((row) => row.leg === leg))]));
     readQuery();
     update();
   })

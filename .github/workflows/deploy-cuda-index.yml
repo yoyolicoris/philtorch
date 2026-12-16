@@ -6,10 +6,10 @@ name: Deploy CUDA wheel index
 # release, which attaches that release's CUDA wheels and publishes to PyPI, or
 # for a push to dev, which replaces the wheels of the `cuda-dev` pre-release,
 # the development indexes' only content. It can be run by hand, e.g. after a
-# release is deleted. The site also carries tests/, the number of tests each
-# dev push ran, kept on the test-counts branch (scripts/test_counts.py), so it
-# also runs after a dev push whose tests failed: such a run changes no
-# release, and the index stays the same.
+# release is deleted. The site also carries tests/, how many tests each dev
+# push ran and how long, kept on the test-counts branch
+# (scripts/test_counts.py), so it also runs after a dev push whose tests
+# failed: such a run changes no release, and the index stays the same.
 #
 # Pages must be enabled with GitHub Actions as its source. Every trigger runs
 # on the default branch, which the github-pages environment allows to deploy
@@ -65,24 +65,19 @@ jobs:
           python3 scripts/generate_simple_index.py releases.json --output site --base-url "$BASE_URL"
 
       - name: Track test counts
-        # Reads the dev pushes of the last week into counts.csv on the
-        # test-counts branch, commits it there, and puts the series on the
-        # site (scripts/test_counts.py). The first run creates the branch; a
-        # failure to reach it stops the step rather than create a new branch.
-        # A failure here leaves tests/ out of this deploy but deploys the
-        # wheel index; the next deploy reads the week again.
+        # Reads the dev pushes of the last week into counts.csv and
+        # durations.csv on the test-counts branch, commits them there, and
+        # puts them on the site (scripts/test_counts.py), which a failure may
+        # leave without tests/ or with series not yet committed. Either way the
+        # wheel index deploys, and the next deploy reads the week again. The
+        # branch is seeded by hand: seeding takes more API calls than this
+        # token is allowed.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          status=0
-          git ls-remote --exit-code --heads origin test-counts > /dev/null || status=$?
-          case $status in
-            0) git fetch --depth=1 origin test-counts
-               git worktree add --detach counts FETCH_HEAD ;;
-            2) git worktree add --orphan -b test-counts counts ;;
-            *) exit "$status" ;;
-          esac
+          git fetch --depth=1 origin test-counts
+          git worktree add --detach counts FETCH_HEAD
           python3 scripts/test_counts.py --data counts --site site
           cd counts
           git add counts.csv durations.csv

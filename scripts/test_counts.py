@@ -3,19 +3,22 @@
 
 The series are ``counts.csv`` and ``durations.csv`` on the ``test-counts``
 branch. Each deploy of the GitHub Pages site reads the ``dev`` pushes of the
-last week into them, commits them there, and publishes them with the page::
+last week that they lack, or that were re-run, into them, commits them there,
+and publishes them with the page::
 
     <site>/tests/counts.csv      the counts
     <site>/tests/durations.csv   the run time of each test leg
     <site>/tests/index.html      charts and a table of them (test_counts.html)
 
 A row comes from a ``dev`` push's run of ``build-wheels.yml`` that succeeded
-or failed: a run whose tests failed is recorded with its failures. Reading the
-whole last week, not only the run that triggered the deploy, adds the rows a
-failed or cancelled deploy missed and updates those of runs that were re-run;
-a run whose logs can't be read keeps its rows. Without both files yet, they
-are seeded from every run whose job logs still exist (GitHub keeps them for 90
-days).
+or failed: a run whose tests failed is recorded with its failures. Looking at
+the whole last week, not only the run that triggered the deploy, adds the rows
+a failed or cancelled deploy missed. A run any of whose logs can't be read is
+skipped, keeping any rows it has, and read again by the next deploy. If the
+runs can't be listed, the stored files are published unchanged and the script
+fails. Without both files, they are seeded from every run whose job logs still
+exist (GitHub keeps them for 90 days); that takes more API calls than a
+workflow's token is allowed in an hour, so a seed is run locally.
 
 The columns of ``counts.csv``, one row per run:
 
@@ -55,7 +58,7 @@ WORKFLOW = "build-wheels.yml"
 DEFAULT_REPO = "yoyolicoris/philtorch"
 # GitHub deletes job logs after 90 days; older runs are not worth a request.
 SEED_DAYS = 100
-# Each deploy reads the runs of this many days again.
+# Each deploy looks at the runs of this many days.
 RECENT_DAYS = 7
 # Conclusions of a test job, or of a run, that has pytest counts to read: a
 # failing test fails its job.
@@ -135,23 +138,21 @@ def leg_label(name: str) -> str | None:
 
 def run_rows(repo: str, run: dict) -> tuple[dict | None, list[dict]]:
     """The counts row and the duration rows of a run, an entry of the API's
-    list of runs. A leg whose log can't be read has no duration row, and a run
-    whose oldest CPU leg has none has no counts row; each is warned about."""
+    list of runs; none, with a warning, if a log can't be read. A run whose
+    oldest CPU leg has no result line has no counts row."""
     run_id = run["id"]
     try:
         jobs = json.loads(_gh(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"))["jobs"]
         jobs = [job for job in jobs if job["conclusion"] in RAN and leg_label(job["name"])]
+        results = {
+            job["id"]: parse_counts(
+                _gh(f"repos/{repo}/actions/jobs/{job['id']}/logs", "--allow-escape-sequences")
+            )
+            for job in jobs
+        }
     except (RuntimeError, KeyError, ValueError) as error:
         print(f"warning: run {run_id} skipped: {error}", file=sys.stderr)
         return None, []
-    results = {}
-    for job in jobs:
-        try:
-            log = _gh(f"repos/{repo}/actions/jobs/{job['id']}/logs", "--allow-escape-sequences")
-        except RuntimeError as error:
-            print(f"warning: run {run_id}, {job['name']}: {error}", file=sys.stderr)
-            continue
-        results[job["id"]] = parse_counts(log)
     base = {
         "date": run["head_commit"]["timestamp"],
         "commit": run["head_sha"],
@@ -159,8 +160,8 @@ def run_rows(repo: str, run: dict) -> tuple[dict | None, list[dict]]:
     }
     durations = [
         {**base, "leg": leg_label(job["name"]), "seconds": f"{results[job['id']]['seconds']:.2f}"}
-        for job in sorted(jobs, key=lambda job: leg_label(job["name"]))
-        if results.get(job["id"])
+        for job in jobs
+        if results[job["id"]]
     ]
     cpu_jobs = [
         (tuple(tuple(map(int, version.split("."))) for version in versions), job)
@@ -170,16 +171,12 @@ def run_rows(repo: str, run: dict) -> tuple[dict | None, list[dict]]:
     if not cpu_jobs:
         print(f"warning: run {run_id} has no counts: no CPU test job that ran", file=sys.stderr)
         return None, durations
-    cpu = results.get(min(cpu_jobs, key=lambda item: item[0])[1]["id"])
+    cpu = results[min(cpu_jobs, key=lambda item: item[0])[1]["id"]]
     if cpu is None:
         print(f"warning: run {run_id} has no counts: no CPU result line", file=sys.stderr)
         return None, durations
     gpu = next(
-        (
-            results[job["id"]]
-            for job in sorted(jobs, key=lambda job: job["name"])
-            if "GPU test" in job["name"] and results.get(job["id"])
-        ),
+        (results[job["id"]] for job in jobs if "GPU test" in job["name"] and results[job["id"]]),
         None,
     )
     row = dict(base)
@@ -189,9 +186,9 @@ def run_rows(repo: str, run: dict) -> tuple[dict | None, list[dict]]:
     return row, durations
 
 
-def recent_rows(repo: str, days: int) -> tuple[list[dict], list[dict]]:
+def recent_rows(repo: str, days: int, known: set[str]) -> tuple[list[dict], list[dict]]:
     """The counts rows and the duration rows of the finished ``dev`` pushes of
-    the last ``days`` days whose logs can be read."""
+    the last ``days`` days that are not ``known`` (run IDs) or were re-run."""
     since = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%d")
     pages = json.loads(
         _gh(
@@ -201,7 +198,12 @@ def recent_rows(repo: str, days: int) -> tuple[list[dict], list[dict]]:
             f"?branch=dev&event=push&status=completed&created=%3E%3D{since}&per_page=100",
         )
     )
-    runs = [run for page in pages for run in page["workflow_runs"] if run["conclusion"] in RAN]
+    runs = [
+        run
+        for page in pages
+        for run in page["workflow_runs"]
+        if run["conclusion"] in RAN and (str(run["id"]) not in known or run["run_attempt"] > 1)
+    ]
     counts, durations = [], []
     # Downloading the logs takes most of the time, about a second each.
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -247,17 +249,21 @@ def main() -> None:
     counts_path = arguments.data / "counts.csv"
     durations_path = arguments.data / "durations.csv"
     seed = not (counts_path.exists() and durations_path.exists())
+    counts = {row["run_id"]: row for row in _read(counts_path)}
+    durations = _read(durations_path)
+    known = set(counts) | {row["run_id"] for row in durations}
+    failed = False
     try:
         read_counts, read_durations = recent_rows(
-            arguments.repo, SEED_DAYS if seed else RECENT_DAYS
+            arguments.repo, SEED_DAYS if seed else RECENT_DAYS, known
         )
     except (RuntimeError, ValueError) as error:
-        parser.exit(1, f"error: cannot list the runs: {error}\n")
-    counts = {row["run_id"]: row for row in _read(counts_path)}
+        print(f"error: cannot list the runs: {error}", file=sys.stderr)
+        read_counts, read_durations, failed = [], [], True
     counts.update((row["run_id"], row) for row in read_counts)
     counts = sorted(counts.values(), key=lambda row: row["date"])
     replaced = {row["run_id"] for row in read_durations}
-    durations = [row for row in _read(durations_path) if row["run_id"] not in replaced]
+    durations = [row for row in durations if row["run_id"] not in replaced]
     durations = sorted(durations + read_durations, key=lambda row: (row["date"], row["leg"]))
     arguments.data.mkdir(parents=True, exist_ok=True)
     _write(counts_path, COUNT_COLUMNS, counts)
@@ -271,6 +277,8 @@ def main() -> None:
         f"{counts_path}: {len(counts)} rows, {len(read_counts)} read; "
         f"{durations_path}: {len(durations)} rows, {len(read_durations)} read"
     )
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
