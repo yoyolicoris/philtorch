@@ -168,15 +168,26 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
         torch.testing.assert_close(zf[b], zf_b, **TIGHT)
 
 
-@pytest.mark.parametrize("waveguide", FILTERS)
-def test_no_steps_returns_the_initial_state(waveguide):
+@pytest.mark.parametrize(
+    ("waveguide", "B", "N", "out_idx", "with_zi"),
+    [
+        pytest.param(lti.waveguide, 2, 0, None, True, id="no-steps"),
+        pytest.param(lpv.waveguide, 0, 6, None, True, id="no-signals"),
+        # with zi, the final state is still computed
+        pytest.param(lti.waveguide, 2, 6, _index(), False, id="no-outputs"),
+    ],
+)
+def test_empty_output_carries_no_graph(waveguide, B, N, out_idx, with_zi):
     torch.manual_seed(0)
-    B, S = 2, 5
-    k = _reflection(B, *_steps(waveguide, 0), S + 1)
-    zi = torch.randn(B, S, dtype=F64)
-    y, zf = waveguide(k, torch.empty(B, 0, 5, dtype=F64), zi=zi, **_indices(S))
-    assert y.shape == (B, 0, 9)
-    torch.testing.assert_close(zf, zi, rtol=0, atol=0)
+    S = 5
+    k = _reflection(*_steps(waveguide, N), S + 1).requires_grad_()
+    zi = torch.randn(S, dtype=F64) if with_zi else None
+    x = torch.empty(B, N, 1, dtype=F64)
+    out = waveguide(k, x, right_in_idx=_index(0), out_idx=out_idx, zi=zi)
+    y = out[0] if with_zi else out
+    assert y.shape == (B, N, S + 1 if out_idx is None else 0) and not y.requires_grad
+    if with_zi:  # the initial state, one per signal
+        torch.testing.assert_close(out[1], zi.expand(B, S), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("waveguide", FILTERS)

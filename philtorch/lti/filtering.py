@@ -890,6 +890,8 @@ def _waveguide_model(
         raise ValueError(f"zi must have {S} states, got {zi.size(-1)}.")
 
     N = x.size(-2)
+    if batch == 0 and k.dim() == coef_dim:
+        k = k.expand(0, *k.shape)  # no signals: wg2ss builds the model of none
     batched = time_varying and any(t is not None and t.dim() == 3 for t in (k, gain))
 
     def per_step(t: Tensor | None) -> Tensor | None:
@@ -917,6 +919,23 @@ def _waveguide_model(
         # per signal, so give it a batch dimension.
         C = C.expand(batch, *C.shape[-2:])
     return A, B, C, D, x, unbatched_result
+
+
+def _empty_waveguide_output(
+    x: Tensor, C: Tensor, zi: Tensor | None, unroll_factor: int | None
+) -> Tensor | tuple[Tensor, Tensor] | None:
+    """The output of :func:`waveguide` or :func:`philtorch.lpv.waveguide` when there is
+    nothing to compute, with no signals, no steps, or no outputs and no ``zi``; otherwise
+    ``None``. ``x`` is (batch, N, F) and ``C`` has a row per output; with no steps, the final
+    state of each signal is ``zi``."""
+    batch, N = x.shape[:2]
+    if batch and N and (C.size(-2) or zi is not None):
+        return None
+    _check_unroll_factor({"unroll_factor": unroll_factor})
+    y = x.new_empty(batch, N, C.size(-2))
+    if zi is None:
+        return y
+    return y, zi.new_empty(0, zi.size(-1)) if batch == 0 else zi.expand(batch, -1)
 
 
 def waveguide(
@@ -1126,7 +1145,9 @@ def waveguide(
         normalised,
         zi,
     )
-    out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
+    out = _empty_waveguide_output(x, C, zi, unroll_factor)
+    if out is None:
+        out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
     return _squeeze_first_result(out, unbatched)
 
 
