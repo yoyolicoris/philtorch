@@ -451,21 +451,17 @@ def _cascade_with(name, index, kind):
 
 
 _LTI_FILTERING_CASES = [
-    # comb_filter(a, delay, x)
+    # comb_filter(a, delay, x, zi): a is () or (B); utils._check_batching checks the batch
+    # shapes, and comb_filter itself a's dimensions and zi's number of states.
     pytest.param(
         lambda: lti.comb_filter(_zeros(1, 1), 2, _ones(1, 4)),
-        "a must be at most 1D",
+        "a must be 0D or 1D",
         id="comb-a-2d",
     ),
     pytest.param(
-        lambda: lti.comb_filter(_zeros(()), 2, _ones(4)),
-        "x must be 2D",
-        id="comb-x-1d",
-    ),
-    pytest.param(
-        lambda: lti.comb_filter(_zeros(2), 2, _ones(1, 4)),
-        "first dimension of a must match the batch size",
-        id="comb-a-batch-mismatch",
+        lambda: lti.comb_filter(_zeros(()), 2, _ones(1, 4), zi=_zeros(3)),
+        "zi must have 2 states, got 3",
+        id="comb-zi-order-mismatch",
     ),
     pytest.param(
         lambda: lti.comb_filter(_zeros(()).float(), 2, _ones(1, 4)),
@@ -496,35 +492,11 @@ _LTI_FILTERING_CASES = [
         "a must be floating-point or complex",
         id="lfilter_zi-a-integer",
     ),
-    # fir: b (B, M + 1), x (B, T), zi (B, M).
-    pytest.param(
-        lambda: lti.fir(_ones(2), _ones(1, 4)),
-        "b must be 2D",
-        id="fir-b-1d",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(1, 2), _ones(4)),
-        "x must be 2D",
-        id="fir-x-1d",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(2, 2), _ones(1, 4)),
-        "first dimension of b must match the batch size",
-        id="fir-b-batch-mismatch",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(1, 2), _ones(1, 4), zi=_zeros(1)),
-        "zi must be 2D",
-        id="fir-zi-1d",
-    ),
-    pytest.param(
-        lambda: lti.fir(_ones(1, 2), _ones(1, 4), zi=_zeros(2, 1)),
-        "first dimension of zi",
-        id="fir-zi-batch-mismatch",
-    ),
+    # fir(b, x, zi): b (B, M + 1) or (M + 1), x (B, T) or (T), zi (B, M) or (M);
+    # utils._check_batching checks the shapes, and fir itself zi's number of states.
     pytest.param(
         lambda: lti.fir(_ones(1, 2), _ones(1, 4), zi=_zeros(1, 2)),
-        "second dimension of zi",
+        "zi must have 1 states, got 2",
         id="fir-zi-order-mismatch",
     ),
     pytest.param(

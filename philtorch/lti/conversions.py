@@ -129,7 +129,8 @@ def _as_batch(**named: Tensor | None) -> tuple[list[Tensor | None], bool]:
     sizes = [t.size(0) for t in given.values() if t.dim() == 2]
     # compared, not put in a set: hashing a symbolic size specialises it
     if any(n != sizes[0] for n in sizes):
-        raise ValueError(f"Batched {', '.join(given)} must share a batch size, got {sizes}.")
+        batched_names = ", ".join(name for name, t in given.items() if t.dim() == 2)
+        raise ValueError(f"Batched {batched_names} must share a batch size, got {sizes}.")
     batched = bool(sizes)
     B = sizes[0] if sizes else 1
     tensors = [
@@ -680,13 +681,10 @@ def unique_roots(p: Tensor, tol: float = 1e-3, rtype: str = "min") -> tuple[Tens
     """
     if rtype not in _RTYPES:
         raise ValueError(f"rtype must be one of {_RTYPES}, got {rtype!r}")
-    if p.ndim not in (1, 2):
-        raise ValueError(f"p must be 1D or 2D, got {p.ndim}D")
+    (roots,), batched = _as_batch(p=p)
     if not (p.is_floating_point() or p.is_complex()):
         raise ValueError(f"p must be floating-point or complex, got {p.dtype}")
 
-    batched = p.ndim == 2
-    roots = p if batched else p.unsqueeze(0)
     if roots.size(-1) == 0:
         none = torch.empty(0, dtype=torch.int64, device=p.device)
         return (roots.new_empty(0), none, none) if batched else (roots.new_empty(0), none)

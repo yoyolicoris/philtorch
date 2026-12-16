@@ -299,15 +299,14 @@ def lfilter(
     """
     _check_shared(b=b, a=a, zi=zi, x=x)
     squeeze_first = _check_batching(True, b=b, a=a, x=x, zi=zi)
-    M = max(a.size(-1), b.size(-1) - 1)
-    if zi is not None and zi.size(-1) != M:
-        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
-    x = torch.atleast_2d(x)
-
     if form is None:
         form = "df2" if backend == "torchlpc" else "tdf2"
     if zi is not None and form in ("df1", "tdf1"):
         raise ValueError(f"form={form!r} does not take zi; use 'df2' or 'tdf2'.")
+    M = max(a.size(-1), b.size(-1) - 1)
+    if zi is not None and zi.size(-1) != M:
+        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
+    x = torch.atleast_2d(x)
 
     match backend:
         case "ssm":

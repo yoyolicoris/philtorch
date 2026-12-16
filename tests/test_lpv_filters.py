@@ -294,20 +294,15 @@ def test_df2_continues_from_a_short_chunk(backend: str):
 _B, _N, _M = 5, 7, 2
 
 
-def _shared_case(taps: int, with_zi: bool):
-    """Shared coefficients (N, taps), batched x, and a shared zi if with_zi."""
-    gen = torch.Generator().manual_seed(0)
-    c = 0.3 * torch.randn(_N, taps, generator=gen, dtype=torch.float64)
-    x = torch.randn(_B, _N, generator=gen, dtype=torch.float64)
-    zi = torch.randn(_M, generator=gen, dtype=torch.float64) if with_zi else None
-    return c, x, zi
-
-
 @pytest.mark.parametrize("transpose", [True, False])
 @pytest.mark.parametrize("with_zi", [True, False])
 @pytest.mark.parametrize("filt", [lpv_fir, lpv_allpole])
 def test_fir_and_allpole_shared_inputs(filt, with_zi: bool, transpose: bool):
-    c, x, zi = _shared_case(_M + (filt is lpv_fir), with_zi)
+    # Shared coefficients (N, taps), batched x, and a shared zi if with_zi.
+    gen = torch.Generator().manual_seed(0)
+    c = 0.3 * torch.randn(_N, _M + (filt is lpv_fir), generator=gen, dtype=torch.float64)
+    x = torch.randn(_B, _N, generator=gen, dtype=torch.float64)
+    zi = torch.randn(_M, generator=gen, dtype=torch.float64) if with_zi else None
     expected = filt(
         c.expand(_B, -1, -1),
         x,

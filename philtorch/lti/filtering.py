@@ -24,7 +24,9 @@ from .recur import linear_recurrence
 from .ssm import _pfefilt, diag_state_space, state_space, state_space_recursion
 
 
-def comb_filter(a: Tensor, delay: int, x: Tensor, zi: Tensor | None = None, **kwargs) -> Tensor:
+def comb_filter(
+    a: Tensor, delay: int, x: Tensor, zi: Tensor | None = None, **kwargs
+) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with an all-pole comb filter.
 
     This computes
@@ -36,23 +38,28 @@ def comb_filter(a: Tensor, delay: int, x: Tensor, zi: Tensor | None = None, **kw
 
     Args:
         a (Tensor): the feedback coefficient, of shape :math:`()` to share it
-            or :math:`(B)` for one per signal.
+            across the signals, or :math:`(B)` for one per signal.
         delay (int): the delay :math:`D`, at least 1.
-        x (Tensor): input signals, of shape :math:`(B, N)`.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): the :math:`D` outputs before the signal, newest
-            first: :math:`y[-1], \dots, y[-D]`, of shape :math:`(D)` or
-            :math:`(B, D)`. Default: ``None``, all zero.
+            first: :math:`y[-1], \dots, y[-D]`, of shape :math:`(B, D)` or
+            :math:`(D)`. Default: ``None``, all zero.
         **kwargs: passed to :func:`linear_recurrence`, e.g. ``unroll_factor``.
 
     Returns:
         Tensor or tuple of Tensor: the filtered signals, of shape
         :math:`(B, N)`, and with :attr:`zi`, the final state: the last
-        :math:`D` outputs newest first, of shape :math:`(B, D)`.
+        :math:`D` outputs newest first, of shape :math:`(B, D)`, or :math:`(N)`
+        and :math:`(D)` when :attr:`a`, :attr:`x` and :attr:`zi` are all
+        unbatched; a shared :attr:`zi` with batched signals still gives one
+        final state per signal.
 
     Raises:
-        ValueError: if :attr:`delay` is less than 1, :attr:`a` has the
-            wrong shape, :attr:`x` is not 2-D, or :attr:`a` or :attr:`zi`
-            doesn't share a dtype and a device with :attr:`x`.
+        ValueError: if :attr:`delay` is less than 1, :attr:`a` is not 0-D or
+            1-D, :attr:`x` or :attr:`zi` is not 1-D or 2-D, a batched
+            :attr:`a` or :attr:`zi` has a batch size other than that of
+            :attr:`x`, :attr:`zi` doesn't have :math:`D` states, or :attr:`a`
+            or :attr:`zi` doesn't share a dtype and a device with :attr:`x`.
 
     Example::
 
@@ -63,15 +70,15 @@ def comb_filter(a: Tensor, delay: int, x: Tensor, zi: Tensor | None = None, **kw
         tensor([[1.0000, 0.0000, 0.5000, 0.0000, 0.2500, 0.0000]])
     """
     if a.dim() > 1:
-        raise ValueError("Denominator coefficients a must be at most 1D.")
-    if x.dim() != 2:
-        raise ValueError("Input signal x must be 2D.")
+        raise ValueError(f"a must be 0D or 1D, got {tuple(a.shape)}.")
     if delay < 1:
         raise ValueError("Delay must be at least 1.")
-    if a.dim() == 1:
-        if a.size(0) != x.size(0):
-            raise ValueError("The first dimension of a must match the batch size of x.")
     _check_shared(a=a, zi=zi, x=x)
+    # a counts as a coefficient of one value
+    squeeze_first = _check_batching(False, a=a[..., None], x=x, zi=zi)
+    if zi is not None and zi.size(-1) != delay:
+        raise ValueError(f"zi must have {delay} states, got {zi.size(-1)}.")
+    x = torch.atleast_2d(x)
 
     remainder = x.size(1) % delay
     if remainder != 0:
@@ -81,29 +88,24 @@ def comb_filter(a: Tensor, delay: int, x: Tensor, zi: Tensor | None = None, **kw
     if a.dim() == 1:
         a = a.repeat_interleave(delay)
     if zi is not None:
-        return_zf = True
         # The outputs before the signal, newest first, for the final state.
         history = zi.expand(x.size(0), -1)
-        if zi.dim() == 1:
-            zi = zi.flip(0).repeat(x.size(0))
-        else:
-            zi = zi.flip(1).flatten()
+        init = history.flip(1).flatten()
     else:
-        return_zf = False
-        zi = torch.zeros_like(a)
+        init = torch.zeros_like(a)
 
     y = (
-        linear_recurrence(-a, zi, folded_x.flatten(0, 1), **kwargs)
+        linear_recurrence(-a, init, folded_x.flatten(0, 1), **kwargs)
         .unflatten(0, (-1, delay))
         .mT.flatten(1, 2)
     )
     if remainder != 0:
         y = y[:, : -(delay - remainder)]
-    if return_zf:
+    if zi is not None:
         # The last D outputs, which reach back into zi when N < D. Only the
         # last D of y can be part of it, so copy just those.
-        return y, torch.cat([history.flip(1), y[:, -delay:]], dim=1)[:, -delay:].flip(1)
-    return y
+        y = y, torch.cat([history.flip(1), y[:, -delay:]], dim=1)[:, -delay:].flip(1)
+    return _squeeze_first_result(y, squeeze_first)
 
 
 @_in_accumulation_dtype
@@ -259,7 +261,7 @@ def fir(
     zi: Tensor | None = None,
     transpose: bool = True,
 ) -> Tensor | tuple[Tensor, Tensor]:
-    r"""Filter signals with batched FIR filters.
+    r"""Filter signals with FIR filters.
 
     This computes
 
@@ -268,86 +270,74 @@ def fir(
 
     Args:
         b (Tensor): filter coefficients :math:`b_0, \dots, b_M`, of shape
-            :math:`(B, M + 1)`.
-        x (Tensor): input signals, of shape :math:`(B, N)`.
-        zi (Tensor, optional): initial state, of shape :math:`(B, M)`. With
-            ``transpose=True``, it is the transposed direct-form state, the
-            same as SciPy's ``zi`` and :func:`lfiltic`; with
-            ``transpose=False``, the past inputs newest first,
-            :math:`x[-1], \dots, x[-M]`. Default: ``None``, all zero.
+            :math:`(B, M + 1)`, or :math:`(M + 1)` to share them across the
+            signals.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
+        zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
+            :math:`(M)`. With ``transpose=True``, it is the transposed
+            direct-form state, the same as SciPy's ``zi`` and
+            :func:`lfiltic`; with ``transpose=False``, the past inputs newest
+            first, :math:`x[-1], \dots, x[-M]`. Default: ``None``, all zero.
         transpose (bool, optional): use the transposed direct form if
             ``True``, or the direct form if ``False``. Default: ``True``.
 
     Returns:
         Tensor or tuple of Tensor: the filtered signals, of shape
         :math:`(B, N)`, and with :attr:`zi`, the final state in the same
-        convention, of shape :math:`(B, M)`, empty when :math:`M = 0`.
+        convention, of shape :math:`(B, M)`, empty when :math:`M = 0`, or
+        :math:`(N)` and :math:`(M)` when :attr:`b`, :attr:`x` and :attr:`zi`
+        are all unbatched; a shared :attr:`zi` with batched signals still
+        gives one final state per signal.
 
     Raises:
-        ValueError: if :attr:`b`, :attr:`x` or :attr:`zi` is not 2-D,
-            their shapes do not match, or :attr:`b` or :attr:`zi` doesn't
-            share a dtype and a device with :attr:`x`.
+        ValueError: if :attr:`b`, :attr:`x` or :attr:`zi` is not 1-D or 2-D,
+            a batched :attr:`b` or :attr:`zi` has a batch size other than that
+            of :attr:`x`, :attr:`zi` doesn't have :math:`M` states, or
+            :attr:`b` or :attr:`zi` doesn't share a dtype and a device with
+            :attr:`x`.
 
     Example::
 
         >>> from philtorch.lti import fir
         >>> # y[n] = x[n] + x[n - 1]
-        >>> fir(torch.tensor([[1.0, 1.0]]), torch.tensor([[1.0, 2.0, 3.0]]))
+        >>> fir(torch.tensor([1.0, 1.0]), torch.tensor([[1.0, 2.0, 3.0]]))
         tensor([[1., 3., 5.]])
     """
-    if b.dim() != 2:
-        raise ValueError("Numerator coefficients b must be 2D.")
-    if x.dim() != 2:
-        raise ValueError("Input signal x must be 2D.")
-    B, N = x.shape
-    if b.shape[0] != B:
-        raise ValueError("The first dimension of b must match the batch size of x.")
-    M = b.size(1) - 1
-
-    if zi is not None:
-        if zi.dim() != 2:
-            raise ValueError("Initial conditions zi must be 2D.")
-        if zi.size(0) != B:
-            raise ValueError("The first dimension of zi must match the batch size.")
-        if zi.size(1) != M:
-            raise ValueError("The second dimension of zi must match the filter order.")
     _check_shared(b=b, zi=zi, x=x)
+    squeeze_first = _check_batching(False, b=b, x=x, zi=zi)
+    M = b.size(-1) - 1
+    if zi is not None and zi.size(-1) != M:
+        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
+    x = torch.atleast_2d(x)
+    B, N = x.shape
+    if zi is not None:
+        zi = zi.expand(B, -1)
+
+    # A shared b filters the signals as the batch of one convolution; a batched
+    # one filters each in its own group.
+    shared = b.dim() == 1
+    b = torch.atleast_2d(b)
+    groups, dim = (1, 1) if shared else (B, 0)
 
     if N == 0:
         # The convolutions reject empty signals.
         y = x.new_empty(x.shape)
-        return y if zi is None else (y, zi.clone())
-
-    if transpose:
-        y = F.conv_transpose1d(
-            x.unsqueeze(0),
-            b.unsqueeze(1),
-            stride=1,
-            groups=B,
-        ).squeeze(0)
+        out = y if zi is None else (y, zi.clone())
+    elif transpose:
+        y = F.conv_transpose1d(x.unsqueeze(dim), b.unsqueeze(1), groups=groups).squeeze(dim)
         # y holds N + M samples; slice by N, as -M is empty when M = 0.
-        if zi is not None:
+        if zi is None:
+            out = y[:, :N]
+        else:
             # zi adds to the first M samples, which reach into the final state
             # when N < M.
             y = y + F.pad(zi, (0, N))
-            return y[:, :N], y[:, N:]
-        return y[:, :N]
-
-    if zi is None:
-        zf = None
-        padded_x = F.pad(x, (M, 0))
+            out = y[:, :N], y[:, N:]
     else:
-        padded_x = torch.cat([zi.flip(1), x], dim=1)
-        zf = padded_x[:, N:].flip(1)
-
-    y = F.conv1d(
-        padded_x.unsqueeze(0),
-        b.flip(1).unsqueeze(1),
-        groups=B,
-    ).squeeze(0)
-    if zf is not None:
-        return y, zf
-    return y
+        padded_x = F.pad(x, (M, 0)) if zi is None else torch.cat([zi.flip(1), x], dim=1)
+        y = F.conv1d(padded_x.unsqueeze(dim), b.flip(1).unsqueeze(1), groups=groups).squeeze(dim)
+        out = y if zi is None else (y, padded_x[:, N:].flip(1))
+    return _squeeze_first_result(out, squeeze_first)
 
 
 def lfilter(
@@ -443,6 +433,8 @@ def lfilter(
     # ``torch.tensor([])`` does.
     _check_shared(b=b, a=a if a.size(-1) else None, zi=zi, x=x)
     if zi is not None:
+        if form in ("df1", "tdf1"):
+            raise ValueError(f"form={form!r} does not take zi; use 'df2' or 'tdf2'.")
         if backend == "diag_ssm" and b.size(-1) > a.size(-1) + 1:
             raise ValueError(
                 "backend='diag_ssm' does not take zi when b has more than "
@@ -473,9 +465,9 @@ def _check_lattice_args(
     v: Tensor | None = None,
     zi: Tensor | None = None,
 ) -> tuple[Tensor, bool]:
-    """Check the arguments of a lattice filter and return ``k`` padded with zeros to the
-    M' = max(M, M_b) stages of the lattice, M' = M without the ladder ``v``, and whether
-    the result is unbatched.
+    """Check the arguments of a lattice filter and return ``k`` padded with
+    zeros to the M' = max(M, M_b) stages of the lattice, M' = M without the
+    ladder ``v``, and whether the result is unbatched.
 
     The shapes are those of :func:`_check_batching`.
     """
@@ -1513,9 +1505,6 @@ def _ssm_lfilter(
 ) -> Tensor | tuple[Tensor, Tensor]:
     """Run :func:`lfilter` with the ``"ssm"`` backend."""
     b, a = _ssm.pad_coefficients(b, a)
-
-    if zi is not None and form in ("df1", "tdf1"):
-        raise ValueError(f"form={form!r} does not take zi; use 'df2' or 'tdf2'.")
 
     if a.size(-1) == 0 and form in ("df2", "tdf2", "df1", "tdf1"):
         # A pure gain has no state: the output is b0 * x, and the final state

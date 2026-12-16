@@ -398,10 +398,11 @@ def form2_state_space(
     """A filter of x, as the module's ``state_space`` runs it for lfilter's
     ``form`` "df2" or "tdf2".
 
-    A C of shape (B, N, M) also reads as (N, Q, M) with Q outputs, and a D of
-    shape (B, N) as (N, Q), when B = N. So df2's C gets a unit axis (tdf2 has
-    no C), and the filter adds D x itself. Every matrix and ``out_idx`` is
-    bound, so that one passed in ``kwargs`` raises a ``TypeError``.
+    The lpv ``state_space`` reads a C of shape (B, N, M) also as (N, Q, M) with
+    Q outputs, and a D of shape (B, N) as (N, Q), when B = N. So df2's C gets a
+    unit axis (tdf2 has no C), and the filter adds D x itself. Every matrix and
+    ``out_idx`` is bound, so that one passed in ``kwargs`` raises a
+    ``TypeError``.
 
     Args:
         state_space: the module's state_space.

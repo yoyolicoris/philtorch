@@ -42,6 +42,20 @@ def test_comb_filter(delay, batch_a, zi_shape):
     assert torch.allclose(comb_y, lfilter_y), torch.max(torch.abs(comb_y - lfilter_y))
 
 
+@pytest.mark.parametrize("with_zi", [True, False])
+def test_shared_and_unbatched_inputs(with_zi: bool):
+    B, N, D = 5, 11, 3
+    gen = torch.Generator().manual_seed(0)
+    a = torch.rand((), generator=gen, dtype=torch.float64)
+    x = torch.randn(B, N, generator=gen, dtype=torch.float64)
+    zi = torch.randn(D, generator=gen, dtype=torch.float64) if with_zi else None
+    expected = comb_filter(a.expand(B), D, x, zi=None if zi is None else zi.expand(B, -1))
+    # batched signals with the shared a and zi, and one unbatched signal
+    torch.testing.assert_close(comb_filter(a, D, x, zi=zi), expected)
+    first = tuple(t[0] for t in expected) if with_zi else expected[0]
+    torch.testing.assert_close(comb_filter(a, D, x[0], zi=zi), first)
+
+
 def test_delay_one_returns_final_state():
     x = torch.randn(2, 10, dtype=torch.float64)
     a = torch.tensor([0.4, -0.3], dtype=torch.float64)

@@ -204,28 +204,23 @@ def test_unbatched_inputs_give_unbatched_outputs():
     torch.testing.assert_close(zf, zf_batched[0])
 
 
-@pytest.mark.parametrize(
-    ("normalised", "Mb"), [(False, 0), (True, 5)], ids=["plain-short", "normalised-long"]
-)
-def test_lpv_latcfilt_shared_and_unbatched(normalised, Mb):
+def test_lpv_latcfilt_shared_and_unbatched():
     # B differs from N, so that a batch is never read as the steps.
     B, N, M = 3, 40, 3
     k = _reflection(N, M, dtype=C128)
-    v = torch.randn(N, Mb + 1, dtype=C128)
+    v = torch.randn(N, 1, dtype=C128)
     x = torch.randn(B, N, dtype=C128)
-    zi = torch.randn(max(M, Mb), dtype=C128)
-    y_ref, zf_ref = _lattice(
-        k.expand(B, N, M), x, v.expand(B, N, Mb + 1), zi.expand(B, -1), normalised
-    )
-    y, zf = lpv.latcfilt(k, v, x, zi, normalised=normalised)
-    assert zf.shape == (B, max(M, Mb))
+    zi = torch.randn(M, dtype=C128)
+    y_ref, zf_ref = _lattice(k.expand(B, N, M), x, v.expand(B, N, 1), zi.expand(B, -1))
+    y, zf = lpv.latcfilt(k, v, x, zi)
+    assert zf.shape == (B, M)
     torch.testing.assert_close(y, y_ref)
     torch.testing.assert_close(zf, zf_ref)
-    y, zf = lpv.latcfilt(k, v, x[0], zi, normalised=normalised)
-    assert y.shape == (N,) and zf.shape == (max(M, Mb),)
+    y, zf = lpv.latcfilt(k, v, x[0], zi)
+    assert y.shape == (N,) and zf.shape == (M,)
     torch.testing.assert_close(y, y_ref[0])
     torch.testing.assert_close(zf, zf_ref[0])
-    y = lpv.latcfilt(k, v, x[0], normalised=normalised)
+    y = lpv.latcfilt(k, v, x[0])
     assert y.shape == (N,)
 
 

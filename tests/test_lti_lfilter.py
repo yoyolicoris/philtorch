@@ -418,6 +418,23 @@ def test_zi_rejected_where_unsupported(form: str, backend: str, num_taps: int):
 
 
 @pytest.mark.parametrize("transpose", [True, False])
+@pytest.mark.parametrize("with_zi", [True, False])
+def test_fir_shared_and_unbatched_inputs(with_zi: bool, transpose: bool):
+    B, N, M = 5, 7, 2
+    gen = torch.Generator().manual_seed(0)
+    b = torch.randn(M + 1, generator=gen, dtype=torch.float64)
+    x = torch.randn(B, N, generator=gen, dtype=torch.float64)
+    zi = torch.randn(M, generator=gen, dtype=torch.float64) if with_zi else None
+    expected = fir(
+        b.expand(B, -1), x, zi=None if zi is None else zi.expand(B, -1), transpose=transpose
+    )
+    # batched signals with the shared b and zi, and one unbatched signal
+    torch.testing.assert_close(fir(b, x, zi=zi, transpose=transpose), expected)
+    first = tuple(t[0] for t in expected) if with_zi else expected[0]
+    torch.testing.assert_close(fir(b, x[0], zi=zi, transpose=transpose), first)
+
+
+@pytest.mark.parametrize("transpose", [True, False])
 def test_fir_one_tap(transpose: bool):
     x = torch.randn(2, 10, dtype=torch.float64)
     b = torch.full((2, 1), 2.0, dtype=torch.float64)
