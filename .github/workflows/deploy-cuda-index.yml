@@ -6,7 +6,10 @@ name: Deploy CUDA wheel index
 # release, which attaches that release's CUDA wheels and publishes to PyPI, or
 # for a push to dev, which replaces the wheels of the `cuda-dev` pre-release,
 # the development indexes' only content. It can be run by hand, e.g. after a
-# release is deleted.
+# release is deleted. The site also carries tests/, how many tests each dev
+# push ran and how long, kept on the test-counts branch
+# (scripts/test_counts.py), so it also runs after a dev push whose tests
+# failed: such a run changes no release, and the index stays the same.
 #
 # Pages must be enabled with GitHub Actions as its source. Every trigger runs
 # on the default branch, which the github-pages environment allows to deploy
@@ -31,16 +34,21 @@ jobs:
     if: >
       github.event_name == 'workflow_dispatch' ||
       (
-        github.event.workflow_run.conclusion == 'success' &&
-        (
-          github.event.workflow_run.event == 'release' ||
-          (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'dev')
-        )
+        github.event.workflow_run.event == 'release' &&
+        github.event.workflow_run.conclusion == 'success'
+      ) ||
+      (
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'dev' &&
+        contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
       )
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # Test counts are committed to the test-counts branch, from the logs of
+      # "Build wheels" runs.
+      contents: write
       pages: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
 
@@ -55,6 +63,30 @@ jobs:
         run: |
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
           python3 scripts/generate_simple_index.py releases.json --output site --base-url "$BASE_URL"
+
+      - name: Track test counts
+        # Reads the dev pushes of the last week that counts.csv and
+        # durations.csv on the test-counts branch lack, or that were re-run,
+        # into them, commits them there, and puts them on the site
+        # (scripts/test_counts.py), which a failure may leave without tests/
+        # or with rows not yet committed. Either way the wheel index deploys,
+        # and the next deploy reads what the files lack. The branch is seeded
+        # by hand: seeding takes more API calls than this token is allowed.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --depth=1 origin test-counts
+          git worktree add --detach counts FETCH_HEAD
+          python3 scripts/test_counts.py --data counts --site site
+          cd counts
+          git add counts.csv durations.csv
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Test counts up to $(date -u +%F)"
+            git push origin HEAD:refs/heads/test-counts
+          fi
 
       - uses: actions/upload-pages-artifact@v5
         with:
