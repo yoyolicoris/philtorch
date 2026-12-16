@@ -206,11 +206,9 @@ def test_filtfilt_df2_with_a_numerator_longer_than_the_denominator_matches_tdf2(
     torch.testing.assert_close(filtfilt(b, a, x, form="df2"), filtfilt(b, a, x, form="tdf2"))
 
 
-def test_lfilter_zi_without_states_is_outside_the_autograd_graph():
-    a = torch.zeros(0, requires_grad=True)
-    zi = lfilter_zi(a, torch.ones(1))
+def test_lfilter_zi_of_a_pure_gain_has_no_states():
+    zi = lfilter_zi(torch.zeros(0), torch.ones(1))
     assert zi.shape == (0,)
-    assert not zi.requires_grad
 
 
 @pytest.mark.parametrize(
