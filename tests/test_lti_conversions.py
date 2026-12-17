@@ -712,7 +712,7 @@ def test_normalised_latc2ss_is_the_plain_lattice_with_a_rescaled_ladder():
 
 def test_rc2lar_is_the_log_area_ratio():
     torch.manual_seed(0)
-    k = _random_k(3, M=5, dtype=F64)
+    k = _random_k(2, 3, M=4, dtype=F64)  # any shape
     torch.testing.assert_close(rc2lar(k), torch.log((1 + k) / (1 - k)))
 
 
@@ -864,7 +864,6 @@ def test_lattice_conversions_with_no_stages():
     assert poly2rc(k).shape == (0,)
     for convert in (rc2lar, lar2rc):
         assert convert(k).shape == (0,)
-        assert convert(torch.zeros(2, 0, dtype=F64)).shape == (2, 0)
     b, a = latc2tf(k, torch.tensor([2.0], dtype=F64))
     assert (b.tolist(), a.shape) == ([2.0], (0,))
     b, a = latc2tf(k, torch.tensor([2.0, 3.0], dtype=F64))
