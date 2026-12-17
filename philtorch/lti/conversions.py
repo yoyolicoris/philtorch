@@ -10,7 +10,7 @@ noted in each docstring.
 import math
 from collections.abc import Sequence
 from functools import reduce
-from itertools import accumulate, combinations, groupby
+from itertools import accumulate, groupby
 
 import torch
 import torch.nn.functional as F
@@ -1445,54 +1445,51 @@ def _with_gain(sos: Tensor, k: Tensor) -> Tensor:
     return torch.cat([sos[..., :3] * gain[..., None], sos[..., 3:]], -1) + 0.0
 
 
-def _assignment(cost: Tensor) -> Tensor:
-    """The column of each row in an assignment of minimum total cost, (B, n), for costs
-    (B, n, n): the Hungarian algorithm by shortest augmenting paths, with loops of fixed
-    lengths, so that every matrix of the batch runs in lockstep and nothing waits on the
-    device."""
-    B, n, _ = cost.shape
-    rows = torch.arange(B, device=cost.device)
-    # row and column 0 are dummies; p holds the row of each column, way the path back
-    a = F.pad(cost, (1, 0, 1, 0))
-    u = cost.new_zeros(B, n + 1)
-    v = cost.new_zeros(B, n + 1)
-    p = torch.zeros(B, n + 1, dtype=torch.long, device=cost.device)
+def _assignment(cost: Tensor, which: Tensor, columns: Tensor) -> Tensor:
+    """The column of each row in an assignment of minimum total cost, for P problems at once.
+
+    Problem q's costs are ``cost[which[q]][:, columns[q]]``, n by n, for ``cost`` (R, n, m),
+    ``which`` (P,) and ``columns`` (P, n), read a row at a time rather than built. Returns
+    (P, n): the Hungarian algorithm by shortest augmenting paths, with loops of fixed lengths,
+    so that the problems run in lockstep and nothing waits on the device.
+    """
+    cost = cost.detach()
+    P, n = columns.shape
+    # column 0 is a dummy; p holds the row (from 1) of each column, way the path back
+    u = cost.new_zeros(P, n + 1)
+    v = torch.zeros_like(u)
+    p = torch.zeros_like(u, dtype=torch.long)
     way = torch.zeros_like(p)
     for i in range(1, n + 1):
         p[:, 0] = i
-        j0 = torch.zeros_like(rows)
+        j0 = torch.zeros_like(p[:, :1])
         minv = torch.full_like(u, torch.inf)
         used = torch.zeros_like(p, dtype=torch.bool)
-        active = torch.ones_like(rows, dtype=torch.bool)
+        active = torch.ones_like(j0, dtype=torch.bool)
         # at most i steps find a free column for row i
         for _ in range(i):
-            used = used | (F.one_hot(j0, n + 1).bool() & active[:, None])
-            i0 = p.gather(1, j0[:, None])
-            cur = a[rows, i0[:, 0]] - u.gather(1, i0) - v
-            better = active[:, None] & ~used & (cur < minv)
+            used = used.scatter(1, j0, used.gather(1, j0) | active)
+            i0 = p.gather(1, j0)
+            # a finished problem reads row -1, which its mask discards
+            cur = F.pad(cost[which, i0[:, 0] - 1].gather(1, columns), (1, 0))
+            cur = cur - u.gather(1, i0) - v
+            better = active & ~used & (cur < minv)
             minv = torch.where(better, cur, minv)
-            way = torch.where(better, j0[:, None], way)
-            delta, j1 = minv.masked_fill(used, torch.inf).min(-1)
-            delta = delta.masked_fill(~active, 0)[:, None]
-            u = u.scatter_add(1, p, delta * used)
-            v = v - delta * used
-            minv = minv - delta * ~used
+            way = torch.where(better, j0, way)
+            delta, j1 = minv.masked_fill(used, torch.inf).min(-1, keepdim=True)
+            step = delta.masked_fill(~active, 0) * used
+            u = u.scatter_add(1, p, step)
+            v = v - step
+            minv = minv - delta.masked_fill(~active, 0) + step
             j0 = torch.where(active, j1, j0)
-            active = active & (p.gather(1, j0[:, None])[:, 0] != 0)
-        # and as many steps back along the path move its rows
+            active = active & (p.gather(1, j0) != 0)
+        # and as many steps back along the path move its rows; at column 0, way is 0
         for _ in range(i):
-            j1 = way.gather(1, j0[:, None])
-            moved = torch.where(j0[:, None] != 0, p.gather(1, j1), p.gather(1, j0[:, None]))
-            p = p.scatter(1, j0[:, None], moved)
-            j0 = torch.where(j0 != 0, j1[:, 0], j0)
-    return torch.empty_like(p[:, 1:]).scatter_(
-        1, p[:, 1:] - 1, torch.arange(n, device=cost.device).expand(B, n)
-    )
-
-
-def _matched(z1: Tensor, z2: Tensor, p1: Tensor, p2: Tensor) -> Tensor:
-    """The smaller total distance of the two ways to match zeros z1, z2 with poles p1, p2."""
-    return torch.minimum((z1 - p1).abs() + (z2 - p2).abs(), (z1 - p2).abs() + (z2 - p1).abs())
+            j1 = way.gather(1, j0)
+            p = p.scatter(1, j0, p.gather(1, j1))
+            j0 = j1
+    rows = torch.arange(n, device=cost.device).expand(P, n)
+    return torch.empty_like(rows).scatter(1, p[:, 1:] - 1, rows)
 
 
 def _optimal_sections(
@@ -1527,29 +1524,41 @@ def _optimal_sections(
     zs = slots.new_zeros(B, K, 2, dtype=zv.dtype)
     zpair = torch.zeros_like(paired)
     zinf = torch.zeros_like(slots, dtype=torch.bool)
+    # the rows by their number of complex zero pairs, read in one sync
     counts = zc.sum(-1)
-    for c in counts.unique().tolist():
-        rows = (counts == c).nonzero()[:, 0]
+    read = counts.tolist()
+    present = sorted(set(read))
+    groups = counts.argsort(stable=True).split([read.count(c) for c in present])
+    sections_of = torch.arange(K, device=zv.device)
+    for c, rows in zip(present, groups):
         n = len(rows)
         zp, zr, zr_inf = zv[rows, :c], zv[rows, c : N - c], zi[rows, c : N - c]
+        # a pair's distance to a section's two poles, matched the nearer way
         s1, s2 = slots[rows, None, :, 0], slots[rows, None, :, 1]
-        pair_cost = _matched(zp[..., None], zp.conj()[..., None], s1, s2)
+        z1, z2 = zp[..., None], zp.conj()[..., None]
+        pair_cost = torch.minimum(
+            (z1 - s1).abs() + (z2 - s2).abs(), (z1 - s2).abs() + (z2 - s1).abs()
+        )
         slot_cost = (
             (zr[..., None] - slots[rows].reshape(n, 1, N)).abs().masked_fill(zr_inf[..., None], 0)
         )
         # every choice of c sections for the pairs; the real zeros take the others' slots
-        chosen = torch.tensor(list(combinations(range(K), c)), dtype=torch.long, device=zv.device)
-        chosen = chosen.reshape(math.comb(K, c), c)
+        chosen = torch.combinations(sections_of, c) if c else sections_of.new_zeros(1, 0)
         rest = torch.zeros(len(chosen), K, dtype=torch.int8, device=zv.device)
         rest = rest.scatter(1, chosen, 1).argsort(dim=-1, stable=True)[:, : K - c]
         rest = torch.stack((2 * rest, 2 * rest + 1), -1).flatten(1)
-        costs = (pair_cost[:, :, chosen].transpose(1, 2), slot_cost[:, :, rest].transpose(1, 2))
-        cols = [_assignment(t.flatten(0, 1)).view(t.shape[:-1]) for t in costs]
-        total = sum(t.gather(-1, col[..., None]).sum((-2, -1)) for t, col in zip(costs, cols))
-        best = total.argmin(-1)
+        # problem q is row q // choices with choice q % choices
+        which = torch.arange(n, device=zv.device).repeat_interleave(len(chosen))
+        total, cols = 0, []
+        for cost, columns in ((pair_cost, chosen.repeat(n, 1)), (slot_cost, rest.repeat(n, 1))):
+            col = _assignment(cost, which, columns)
+            picked = columns.gather(1, col)
+            rank = torch.arange(cost.size(1), device=zv.device)
+            total = total + cost.detach()[which[:, None], rank, picked].sum(-1)
+            cols.append(picked.view(n, len(chosen), -1))
+        best = total.view(n, -1).argmin(-1)
         at = torch.arange(n, device=zv.device)
-        sections = chosen[best].gather(1, cols[0][at, best])
-        places = rest[best].gather(1, cols[1][at, best])
+        sections, places = (col[at, best] for col in cols)
         flat = zs.new_zeros(n, N).scatter(1, places, zr)
         flat_inf = torch.zeros_like(flat, dtype=torch.bool).scatter(1, places, zr_inf)
         pair = torch.zeros_like(paired[rows]).scatter(1, sections, True)
@@ -1559,7 +1568,7 @@ def _optimal_sections(
         )
         zs = zs.index_put((rows,), values)
         zpair = zpair.index_put((rows,), pair)
-        zinf = zinf.index_put((rows,), flat_inf.view(n, K, 2) & ~pair[..., None])
+        zinf = zinf.index_put((rows,), flat_inf.view(n, K, 2))
 
     # numerators: a pair's, or the product of the factors 1 - z / z_i, z^-1 for z_i = inf
     u, w = zs[..., 0].real, zs[..., 1].real
@@ -1648,8 +1657,9 @@ def zpk2sos(
             roots; ``"keep_odd"`` keeps one section of first order, with
             :math:`b_{l2} = a_{l2} = 0`, and gives a section of two poles a
             complex pair of zeros when one real zero is left, so that the real
-            zero goes to the first-order section. ``"nearest"`` and ``"keep_odd"`` are the same
-            when it is even. Default: ``"nearest"``.
+            zero goes to the first-order section. ``"nearest"`` and
+            ``"keep_odd"`` are the same when it is even. Default:
+            ``"nearest"``.
 
     Returns:
         Tensor or tuple of Tensor: the sections, of shape :math:`(K, 5)` and
