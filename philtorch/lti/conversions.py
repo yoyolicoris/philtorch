@@ -30,12 +30,13 @@ from ..utils import (
 _RTYPES = ("max", "maximum", "min", "minimum", "avg", "mean")
 
 
-def _check_inexact(**named: Tensor) -> None:
-    """Check that the tensors are floating-point or complex and share a dtype and a device."""
+def _check_inexact(precision: bool = False, **named: Tensor) -> None:
+    """Check that the tensors are floating-point or complex and share a dtype, or only a
+    precision with ``precision``, and a device."""
     for name, t in named.items():
         if not (t.is_floating_point() or t.is_complex()):
             raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
-    _check_shared(**named)
+    _check_shared(precision, **named)
 
 
 def _check_sos(sos: Tensor) -> None:
@@ -946,10 +947,7 @@ def _zpk_inputs(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor
     if k.dim() not in (0, 1):
         raise ValueError(f"k must be 0D or 1D, got {tuple(k.shape)}.")
     (z, p, k), batched = _as_batch(z=z, p=p, k=k.unsqueeze(-1))
-    for name, t in (("z", z), ("p", p), ("k", k)):
-        if not (t.is_floating_point() or t.is_complex()):
-            raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
-    _check_shared(precision=True, z=z, p=p, k=k)
+    _check_inexact(precision=True, z=z, p=p, k=k)
     return z, p, k[:, 0], batched
 
 
@@ -1006,15 +1004,16 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
 
     where the product over :math:`i` runs over the finite zeros, and :math:`D`
     is the number of leading zero coefficients of :attr:`b`,
-    :math:`b_0 = \cdots = b_{D-1} = 0`, which are zeros at infinity, listed as
-    ``inf`` after the finite zeros. The gain :math:`k = b_D` is the first
-    coefficient that is not zero; with all of :attr:`b` zero, :math:`k = 0`
-    and the :math:`M_b` zeros are at infinity. The finite zeros
+    :math:`b_0 = \cdots = b_{D-1} = 0`, each of which gives a zero at
+    infinity, listed as ``inf`` after the finite zeros. The gain
+    :math:`k = b_D` is the first coefficient that is not zero; with all of
+    :attr:`b` zero, :math:`k = 0` and the :math:`M_b` zeros are at infinity.
+    The finite zeros
     are the roots of :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and the poles
     those of :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, in no particular order.
 
     The roots of high-order polynomials are ill-conditioned, and the
-    gradients with respect to :attr:`b` and :attr:`a` are infinite at a
+    gradients with respect to :attr:`b` and :attr:`a` are not finite at a
     repeated root.
 
     Args:
@@ -1103,11 +1102,8 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
             \frac{\prod_{i} (1 - z_i z^{-1})}{\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
     where :math:`D` is the number of zeros that are ``inf``, and the product
-    over :math:`i` runs over the other zeros. The numerator has
-    :math:`M_b + 1` coefficients, :math:`M_b` being the number of zeros, the
-    infinite ones included. The zeros and poles are not checked for conjugate
-    pairs: the coefficients are complex when any input is, even where their
-    imaginary parts are zero.
+    over :math:`i` runs over the other zeros. The zeros and poles are not
+    checked for conjugate pairs.
 
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
@@ -1116,8 +1112,8 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
         p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`, real or
             complex, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`, real or
-            complex. Batched :attr:`z`, :attr:`p` and :attr:`k` have the same
-            batch size, and an unbatched one is shared by the batch.
+            complex. An unbatched one of :attr:`z`, :attr:`p` and :attr:`k` is
+            shared by the batch.
 
     Returns:
         tuple of Tensor: the numerator :math:`b`, of shape :math:`(M_b + 1)`,
@@ -1126,7 +1122,8 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
         :func:`~philtorch.lti.lfilter` takes them, and with a leading batch
         dimension of size :math:`B` when any input is batched. They are real
         when :attr:`z`, :attr:`p` and :attr:`k` are all real, and complex, of
-        their precision, when any is complex.
+        their precision, when any is complex, even where the imaginary parts
+        are zero.
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
@@ -1200,9 +1197,10 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
     a zero at infinity before the finite one. A section with
     :math:`b_{l0} = 0` has one zero at infinity, and with
     :math:`b_{l0} = b_{l1} = 0` two. The gain :math:`k` is the product of each
-    section's first coefficient that is not zero. The gradients are infinite
-    at a section's double zero or pole, such as the two zeros at 0 of
-    :math:`b_{l1} = b_{l2} = 0`.
+    section's first numerator coefficient that is not zero. As in
+    :func:`tf2zpk`, the gradients are not finite at a repeated root, which
+    here is a section's double zero or pole, such as the two zeros at 0 that
+    :math:`b_{l1} = b_{l2} = 0` gives.
 
     With :attr:`batch_index`, each filter is the cascade of its own sections,
     in the order they are listed, and :math:`K` in the shapes below is the
@@ -1331,7 +1329,7 @@ def _conjugate_items(roots: Tensor, name: str) -> tuple[Tensor, Tensor, Tensor, 
 
     zp, zn = sorted_in_runs(zp), sorted_in_runs(zn)
     mismatch = paired & ((zp - zn.conj()).detach().abs() > tol * zn.detach().abs())
-    if (negative.sum(-1, keepdim=True) != n_pairs).any() or mismatch.any():
+    if ((negative.sum(-1, keepdim=True) != n_pairs) | mismatch).any():
         raise ValueError(f"{name} has a complex root without its conjugate.")
     pairs = (zp + zn.conj()) / 2
 
@@ -1462,25 +1460,23 @@ def zpk2sos(
             \frac{b_{l0} + b_{l1} z^{-1} + b_{l2} z^{-2}}
                  {1 + a_{l1} z^{-1} + a_{l2} z^{-2}},
 
-    where each section has two zeros and two poles of :math:`H(z)`, real or a
-    complex-conjugate pair. The :math:`M_b` zeros, those at infinity
-    included, and the :math:`M` poles are :attr:`z` and :attr:`p`. The
-    shorter of the two is padded with roots at the origin, which leave
-    :math:`H(z)` as it is, so that
+    where a section's two zeros, and its two poles, are each real or a
+    complex-conjugate pair of :math:`H(z)`. The :math:`M_b` zeros, those at
+    infinity included, and the :math:`M` poles are :attr:`z` and :attr:`p`.
+    The shorter of the two is padded to the length of the other with roots at
+    the origin, which leave :math:`H(z)` as it is, so that
     :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`; with no roots,
     the one section is the gain alone, :math:`b_{10} = k`.
 
     The roots are paired to keep the peak gain of each section low, as
-    :func:`scipy.signal.zpk2sos` does, which describes the details. Working
-    back from the last section, each takes the remaining pole whose magnitude
-    is closest to 1, with its conjugate or a second real pole, and the zeros
-    nearest to that pole in the complex plane, a complex zero with its
-    conjugate. With one real zero left, a section of two poles takes a
-    complex pair, to leave the real zero to a section of first order. A zero
-    at infinity is taken as farther than any other. The
-    poles closest to the unit circle are in the last sections, and the first
-    section's numerator carries the gain. The pairing is a discrete choice,
-    which a gradient treats as constant: it reaches the roots selected.
+    :func:`scipy.signal.zpk2sos` does. Working back from the last section,
+    each takes the remaining pole whose magnitude is closest to 1, with its
+    conjugate or a second real pole, and the zeros nearest to that pole in the
+    complex plane, a complex zero with its conjugate. A zero at infinity is
+    taken as farther than any other. The poles closest to the unit circle are
+    in the last sections, and the first section's numerator carries the gain.
+    The pairing is a discrete choice: gradients reach the roots through the
+    coefficients of their sections, not through the choice.
 
     Args:
         z (Tensor): the zeros, real or complex, of shape :math:`(M_b)` or
@@ -1492,44 +1488,45 @@ def zpk2sos(
             unbatched :attr:`z`, :attr:`p` or :attr:`k` is shared by the
             batch.
         pairing (str, optional): how to pair the roots when
-            :math:`\max(M_b, M)` is odd. ``"nearest"`` adds a pole and a zero
-            at the origin and pairs them like the other roots; ``"keep_odd"``
-            keeps one section of first order, with
-            :math:`b_{l2} = a_{l2} = 0`. They are the same when it is even.
+            :math:`\max(M_b, M)` is odd. ``"nearest"`` adds one more pole and
+            zero at the origin and pairs them like the other roots;
+            ``"keep_odd"`` keeps one section of first order, with
+            :math:`b_{l2} = a_{l2} = 0`, and gives a section of two poles a
+            complex pair of zeros when one real zero is left, which is then
+            that section's. They are the same when it is even.
             Default: ``"nearest"``.
 
     Returns:
         Tensor or tuple of Tensor: the sections, of shape :math:`(K, 5)` and
-        the real dtype of the inputs' precision, as :func:`~philtorch.lti.sosfilt` takes
-        them: row :math:`l` is :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1},
-        a_{l2}`. If any input is batched, the sections are of shape
-        :math:`(B K, 5)`, those of one filter in consecutive rows, and a
-        second tensor gives the filter each belongs to, of shape
-        :math:`(B K)` and dtype ``torch.int64``: the two go straight into
-        :func:`~philtorch.lti.sosfilt`, :func:`sos2tf` and :func:`sos2ss`.
+        the real dtype of the inputs' precision, as
+        :func:`~philtorch.lti.sosfilt` takes them: row :math:`l` is
+        :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`. If any input is
+        batched, the sections are of shape :math:`(B K, 5)`, those of one
+        filter in consecutive rows, and a second tensor gives the filter each
+        belongs to, of shape :math:`(B K)` and dtype ``torch.int64``: the two
+        go straight into :func:`~philtorch.lti.sosfilt`, :func:`sos2tf` and
+        :func:`sos2ss`.
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
             not 0-D or 1-D, their batch sizes differ, one is neither
             floating-point nor complex, their precisions or devices differ,
             :attr:`k` is complex, :attr:`pairing` is unknown, or a complex
-            root has no conjugate within a relative tolerance of 100 machine
-            epsilons.
+            root has no conjugate, up to rounding.
 
     Note:
         Unlike :func:`scipy.signal.zpk2sos`, this function returns sections of
         five columns, without :math:`a_{l0} = 1`, takes batches, which it
-        returns as flat sections and a batch index, reads an ``inf`` zero as
-        a delay, and pairs the roots with ``"keep_odd"`` where SciPy fails to
-        find a second real zero.
+        returns as flat sections and a batch index, and with
+        ``pairing="keep_odd"`` also pairs the roots that SciPy fails to pair.
 
     Example::
 
         >>> from philtorch.lti import zpk2sos
         >>> # (1 + z^-1)(1 + z^-1 + 0.5 z^-2)
         >>> # / ((1 - 0.75 z^-1)(1 - 1.6 z^-1 + 0.65 z^-2)): "nearest" adds
-        >>> # a pole and a zero at the origin, and pairs the zero with the
-        >>> # complex poles, which it is nearest to
+        >>> # a pole and a zero at the origin; the poles 0.8 ± 0.1j take the
+        >>> # zeros -1 and 0
         >>> z = torch.tensor([-1.0, -0.5 + 0.5j, -0.5 - 0.5j])
         >>> p = torch.tensor([0.75, 0.8 + 0.1j, 0.8 - 0.1j])
         >>> k = torch.tensor(1.0)
@@ -1579,14 +1576,14 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
     this finds the zeros and poles of :math:`H(z)` as :func:`tf2zpk` does and
     pairs them into sections as :func:`zpk2sos` does.
 
-    The roots of high-order polynomials are ill-conditioned: for a filter of
-    a high order, find its sections with :func:`zpk2sos` from
-    its zeros and poles, when you have them.
+    The roots are ill-conditioned at high orders, as in :func:`tf2zpk`: for
+    a filter of a high order, find its sections with :func:`zpk2sos` from its
+    zeros and poles, when you have them.
 
     Args:
-        b (Tensor): the real numerator coefficients, of shape
-            :math:`(M_b + 1)` or :math:`(B, M_b + 1)`.
-        a (Tensor): the real denominator coefficients without the leading 1,
+        b (Tensor): numerator coefficients, of shape
+            :math:`(M_b + 1)` or :math:`(B, M_b + 1)` for :math:`B` filters.
+        a (Tensor): denominator coefficients without the leading 1,
             of shape :math:`(M)` or :math:`(B, M)`. If only one of :attr:`b`
             and :attr:`a` is batched, the other is shared by its batch.
         pairing (str, optional): ``"nearest"`` or ``"keep_odd"``, how to pair
@@ -1607,8 +1604,8 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
     Note:
         Unlike :func:`scipy.signal.tf2sos`, :attr:`a` has no leading 1, the
         sections are those of :func:`zpk2sos`, and the leading zero
-        coefficients of :attr:`b`, a delay, are kept as zeros at infinity
-        instead of trimmed.
+        coefficients of :attr:`b`, which delay the filter, are kept as zeros
+        at infinity instead of trimmed.
 
     Example::
 
@@ -1763,8 +1760,8 @@ def ss2tf(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor]:
     :math:`\det(I - A z^{-1})`, and the numerator is
     :math:`\det(I - (A - B C^\top) z^{-1}) + (D - 1) \det(I - A z^{-1})`.
     The determinants are computed from the eigenvalues of :math:`A` and
-    :math:`A - B C^\top`, which loses accuracy at high orders, and the
-    gradient is infinite at repeated eigenvalues.
+    :math:`A - B C^\top`, whose accuracy and gradients are those of the roots
+    of :func:`tf2zpk`.
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
@@ -1897,11 +1894,11 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
     eigenvalues of :math:`A`. The zeros and the gain are those of :func:`tf2zpk`
     for the transfer function of :func:`ss2tf`: the gain :math:`k` is the first
     coefficient of the numerator that is not zero, and each zero coefficient
-    before it, such as :math:`D = 0` for the first, is a zero at ``inf``; a
-    numerator of zeros gives :math:`k = 0`. For :math:`M = 0`, :math:`z` and
-    :math:`p` are empty and :math:`k = D`. The zeros and poles are
-    ill-conditioned at high orders, and their gradients are infinite at a
-    repeated zero or pole.
+    before it, such as :math:`b_0 = D = 0`, gives a zero at ``inf``; a
+    numerator whose coefficients are all zero gives :math:`k = 0`. For
+    :math:`M = 0`, :math:`z` and :math:`p` are empty and :math:`k = D`. The
+    zeros and poles have the accuracy and gradients of those of
+    :func:`tf2zpk`.
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or

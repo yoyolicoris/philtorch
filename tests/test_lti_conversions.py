@@ -36,19 +36,9 @@ from philtorch.lti import (
     zpk2tf,
 )
 
-from .test_lti_sosfilt import _flat
+from .test_lti_sosfilt import _flat, _random_sos
 
 F64 = torch.float64
-
-
-def _random_sos(*lead: int, K: int) -> np.ndarray:
-    """Sections b0 b1 b2 a1 a2 of shape (*lead, K, 5), poles inside the unit circle."""
-    shape = (*lead, K)
-    r = np.random.rand(*shape) * 0.8 + 0.1
-    theta = np.random.rand(*shape) * np.pi
-    a1, a2 = -2 * r * np.cos(theta), r**2
-    b = np.random.randn(*shape, 3)
-    return np.concatenate([b, a1[..., None], a2[..., None]], axis=-1)
 
 
 def _ragged_rows() -> list[np.ndarray]:
@@ -873,13 +863,34 @@ def _finite(z: torch.Tensor) -> np.ndarray:
     return z[~z.isinf()].numpy()
 
 
-def _random_ba(*lead: int, M_b: int, M: int, seed: int = 0):
-    """Numerator coefficients of shape (*lead, M_b + 1) and denominator coefficients without
-    the leading 1 of shape (*lead, M), of small magnitude."""
-    rng = np.random.default_rng(seed)
-    b = rng.standard_normal((*lead, M_b + 1))
-    a = rng.standard_normal((*lead, M)) * 0.3
-    return torch.from_numpy(b), torch.from_numpy(a)
+def _conjugate_roots(rng, n_real: int, n_complex: int, *lead: int, scale: float = 1.0):
+    """Roots of a real filter of shape (*lead, n_real + 2 * n_complex), in a shuffled order:
+    n_real real roots and n_complex conjugate pairs, all inside the circle of radius ``scale``.
+
+    Real when there is no pair, so that real tensors reach the function too.
+    """
+    real = rng.uniform(-1, 1, (*lead, n_real)) * scale
+    if n_complex == 0:
+        return rng.permuted(real, axis=-1)
+    modulus = rng.uniform(0.1, 1, (*lead, n_complex)) * scale
+    pairs = modulus * np.exp(1j * rng.uniform(0.1, 3.0, (*lead, n_complex)))
+    return rng.permuted(np.concatenate([real, pairs, pairs.conj()], axis=-1), axis=-1)
+
+
+def _random_filter(rng, M_b: int, M: int, *lead: int):
+    """A random real filter as float64 tensors (b, a): a numerator of shape (*lead, M_b + 1)
+    and the denominator of shape (*lead, M) without its leading 1, whose poles are inside the
+    circle of radius 0.9, conjugate pairs and, for an odd M, a real one.
+
+    ``rng`` is a NumPy generator or a seed.
+    """
+    rng = np.random.default_rng(rng)
+    poles = _conjugate_roots(rng, M % 2, M // 2, *lead, scale=0.9)
+    a = [np.atleast_1d(np.poly(row)).real[1:] for row in poles.reshape(int(np.prod(lead)), M)]
+    return (
+        torch.from_numpy(rng.standard_normal((*lead, M_b + 1))),
+        torch.from_numpy(np.stack(a).reshape(*lead, M)),
+    )
 
 
 def _scipy_tf2zpk(b: torch.Tensor, a: torch.Tensor):
@@ -890,7 +901,7 @@ def _scipy_tf2zpk(b: torch.Tensor, a: torch.Tensor):
 
 @pytest.mark.parametrize(("M_b", "M"), [(0, 3), (1, 1), (3, 3), (5, 2), (2, 6), (4, 0)])
 def test_tf2zpk_matches_scipy(M_b, M):
-    b, a = _random_ba(M_b=M_b, M=M, seed=M_b * 10 + M)
+    b, a = _random_filter(M_b * 10 + M, M_b, M)
     z, p, k = tf2zpk(b, a)
     assert (z.shape, p.shape, k.shape) == ((M_b,), (M,), ())
     assert (z.dtype, p.dtype, k.dtype) == (torch.complex128, torch.complex128, F64)
@@ -901,7 +912,7 @@ def test_tf2zpk_matches_scipy(M_b, M):
 
 
 def test_tf2zpk_batched_rows_equal_each_row_alone():
-    b, a = _random_ba(4, M_b=3, M=5)
+    b, a = _random_filter(0, 3, 5, 4)
     z, p, k = tf2zpk(b, a)
     assert (z.shape, p.shape, k.shape) == ((4, 3), (4, 5), (4,))
     for i in range(4):
@@ -913,8 +924,8 @@ def test_tf2zpk_batched_rows_equal_each_row_alone():
 
 @pytest.mark.parametrize("batched", ["b", "a"])
 def test_tf2zpk_shares_an_unbatched_argument_with_the_batch(batched):
-    b, a = _random_ba(3, M_b=3, M=4)
-    b0, a0 = _random_ba(M_b=3, M=4, seed=1)
+    b, a = _random_filter(0, 3, 4, 3)
+    b0, a0 = _random_filter(1, 3, 4)
     b, a = (b, a0) if batched == "b" else (b0, a)
     z, p, k = tf2zpk(b, a)
     assert (z.shape, p.shape, k.shape) == ((3, 3), (3, 4), (3,))
@@ -938,7 +949,7 @@ def test_tf2zpk_complex_coefficients_match_scipy():
 
 
 def test_tf2zpk_single_precision_roots_are_complex64():
-    b, a = _random_ba(M_b=3, M=2)
+    b, a = _random_filter(0, 3, 2)
     z, p, k = tf2zpk(b.float(), a.float())
     assert (z.dtype, p.dtype, k.dtype) == (torch.complex64, torch.complex64, torch.float32)
 
@@ -946,7 +957,7 @@ def test_tf2zpk_single_precision_roots_are_complex64():
 @pytest.mark.filterwarnings("ignore:Badly conditioned filter coefficients")
 @pytest.mark.parametrize("leading", [1, 2, 3])
 def test_tf2zpk_leading_zeros_of_b_are_zeros_at_infinity(leading):
-    b, a = _random_ba(M_b=5, M=3, seed=leading)
+    b, a = _random_filter(leading, 5, 3)
     b[:leading] = 0.0
     z, p, k = tf2zpk(b, a)
     assert z.shape == (5,)
@@ -968,7 +979,7 @@ def test_tf2zpk_zeros_at_infinity_are_complex_inf_with_zero_imaginary_part():
 
 
 def test_tf2zpk_rows_with_different_numbers_of_leading_zeros_equal_each_row_alone():
-    b, a = _random_ba(6, M_b=5, M=3)
+    b, a = _random_filter(0, 5, 3, 6)
     for row, leading in enumerate([0, 1, 2, 3, 4, 5]):
         b[row, :leading] = 0.0
     z, p, k = tf2zpk(b, a)
@@ -1152,7 +1163,7 @@ def test_zpk2tf_only_infinite_zeros_give_a_pure_delay():
 
 @pytest.mark.parametrize("batched", [False, True])
 def test_zpk2tf_inverts_tf2zpk_up_to_a_zero_imaginary_part_with_leading_zeros_of_b(batched):
-    b, a = _random_ba(*((4,) if batched else ()), M_b=5, M=4)
+    b, a = _random_filter(0, 5, 4, *((4,) if batched else ()))
     leading = torch.arange(4) % 4 if batched else None
     if batched:
         for row, n in enumerate(leading.tolist()):
@@ -1430,21 +1441,6 @@ def test_zpk2tf_of_real_and_complex_half_precision_arguments_is_complex_cast_bac
     torch.testing.assert_close(b, expected[0].to(torch.complex32), atol=0, rtol=0)
 
 
-def _random_a(*lead: int, M: int) -> torch.Tensor:
-    """Denominators without the leading 1 of shape (*lead, M): real polynomials whose roots are
-    conjugate pairs and, for an odd M, one real pole, inside the unit circle."""
-
-    def one() -> np.ndarray:
-        r = np.random.rand(M // 2) * 0.7 + 0.1
-        theta = np.random.rand(M // 2) * np.pi
-        roots = np.concatenate([r * np.exp(1j * theta), r * np.exp(-1j * theta)])
-        roots = np.concatenate([roots, np.random.rand(M % 2) * 1.6 - 0.8])
-        return np.atleast_1d(np.poly(roots)).real[1:]
-
-    n = int(np.prod(lead))
-    return torch.from_numpy(np.stack([one() for _ in range(n)]).reshape(*lead, M))
-
-
 def _random_model(*lead: int, M: int, dtype=F64):
     """A random single-input single-output model of shape (*lead, M, M) with distinct
     eigenvalues."""
@@ -1463,9 +1459,7 @@ def _unit_circle(n: int = 16) -> torch.Tensor:
 # constant filter one state of zeros, where there are none here
 @pytest.mark.parametrize(("M_b", "M"), [(2, 4), (4, 4), (6, 4), (0, 3), (3, 0)])
 def test_tf2ss_matches_scipy_padded_to_a_common_order(M_b, M):
-    torch.manual_seed(0)
-    np.random.seed(0)
-    b, a = torch.randn(M_b + 1, dtype=F64), _random_a(M=M)
+    b, a = _random_filter(0, M_b, M)
     A, B, C, D = tf2ss(b, a)
     n = max(M_b, M)
     # SciPy reads b and a as polynomials in z, so they need one length, and it raises for
@@ -1480,9 +1474,7 @@ def test_tf2ss_matches_scipy_padded_to_a_common_order(M_b, M):
 
 @pytest.mark.parametrize(("M_b", "M"), [(2, 4), (5, 3)])
 def test_tf2ss_of_batched_filters_matches_each_filter_alone(M_b, M):
-    torch.manual_seed(0)
-    np.random.seed(0)
-    b, a = torch.randn(3, M_b + 1, dtype=F64), _random_a(3, M=M)
+    b, a = _random_filter(0, M_b, M, 3)
     batched = tf2ss(b, a)
     for i in range(3):
         for got, want in zip(batched, tf2ss(b[i], a[i])):
@@ -1492,9 +1484,7 @@ def test_tf2ss_of_batched_filters_matches_each_filter_alone(M_b, M):
 
 @pytest.mark.parametrize("shared", ["a", "b"])
 def test_tf2ss_shares_an_unbatched_argument(shared):
-    torch.manual_seed(0)
-    np.random.seed(0)
-    b, a = torch.randn(3, 4, dtype=F64), _random_a(3, M=3)
+    b, a = _random_filter(0, 3, 3, 3)
     b, a = (b[0], a) if shared == "b" else (b, a[0])
     got = tf2ss(b, a)
     for i in range(3):
@@ -1508,9 +1498,8 @@ def test_tf2ss_shares_an_unbatched_argument(shared):
 @pytest.mark.parametrize("batched", [False, True])
 def test_tf2ss_filters_as_lfilter_does_through_state_space(M_b, M, batched):
     torch.manual_seed(0)
-    np.random.seed(0)
     lead = (4,) if batched else ()
-    b, a = torch.randn(*lead, M_b + 1, dtype=F64), _random_a(*lead, M=M)
+    b, a = _random_filter(0, M_b, M, *lead)
     x = torch.randn(4 if batched else 1, 12, dtype=F64)
     torch.testing.assert_close(state_space(*tf2ss(b, a)[:1], x, *tf2ss(b, a)[1:]), lfilter(b, a, x))
 
@@ -1529,7 +1518,6 @@ def test_tf2ss_returns_the_dtype_of_its_arguments(dtype):
 
 def test_tf2ss_of_a_complex_filter_has_its_transfer_function():
     torch.manual_seed(0)
-    np.random.seed(0)
     b = torch.randn(4, dtype=torch.complex128)
     a = 0.3 * torch.randn(3, dtype=torch.complex128)
     z = _unit_circle()
@@ -1547,7 +1535,6 @@ def test_tf2ss_of_an_empty_batch():
 @pytest.mark.parametrize("batched", [False, True])
 def test_ss2tf_matches_scipy(M, batched):
     torch.manual_seed(0)
-    np.random.seed(0)
     lead = (3,) if batched else ()
     A, B, C, D = _random_model(*lead, M=M)
     b, a = ss2tf(A, B, C, D)
@@ -1568,7 +1555,6 @@ def test_ss2tf_matches_scipy(M, batched):
 @pytest.mark.parametrize("shared", ["A", "B", "C", "D"])
 def test_ss2tf_shares_an_unbatched_argument(shared):
     torch.manual_seed(0)
-    np.random.seed(0)
     model = _random_model(3, M=3)
     given = [t[0] if name == shared else t for name, t in zip("ABCD", model)]
     got = ss2tf(*given)
@@ -1589,9 +1575,7 @@ def test_ss2tf_is_unbatched_only_when_every_argument_is():
 # M_b < M, M_b = M and M_b > M: tf2ss pads to the larger order
 @pytest.mark.parametrize(("M_b", "M"), [(1, 3), (3, 3), (4, 2), (0, 2), (2, 0)])
 def test_ss2tf_of_tf2ss_is_the_padded_transfer_function(M_b, M):
-    torch.manual_seed(0)
-    np.random.seed(0)
-    b, a = torch.randn(M_b + 1, dtype=F64), _random_a(M=M)
+    b, a = _random_filter(0, M_b, M)
     n = max(M_b, M)
     got_b, got_a = ss2tf(*tf2ss(b, a))
     torch.testing.assert_close(got_b, F.pad(b, (0, n - M_b)))
@@ -1599,9 +1583,7 @@ def test_ss2tf_of_tf2ss_is_the_padded_transfer_function(M_b, M):
 
 
 def test_ss2tf_of_tf2ss_round_trips_a_batch():
-    torch.manual_seed(0)
-    np.random.seed(0)
-    b, a = torch.randn(3, 4, dtype=F64), _random_a(3, M=3)
+    b, a = _random_filter(0, 3, 3, 3)
     got_b, got_a = ss2tf(*tf2ss(b, a))
     torch.testing.assert_close(got_b, b)
     torch.testing.assert_close(got_a, a)
@@ -1615,7 +1597,6 @@ def test_ss2tf_returns_real_for_real_arguments_and_complex_for_complex_ones(dtyp
 
 def test_ss2tf_of_a_complex_model_has_its_transfer_function():
     torch.manual_seed(0)
-    np.random.seed(0)
     model = _random_model(M=4, dtype=torch.complex128)
     z = _unit_circle()
     torch.testing.assert_close(_tf_response(*ss2tf(*model), z), _state_space_response(*model, z))
@@ -1632,9 +1613,8 @@ def test_ss2tf_of_a_complex_model_with_complex_zero_gain_is_complex():
 @pytest.mark.parametrize("K", [1, 3])
 def test_ss2tf_of_sos2ss_is_sos2tf(K):
     torch.manual_seed(0)
-    np.random.seed(0)
     sos = torch.randn(K, 5, dtype=F64)
-    sos[:, 3:] = _random_a(K, M=2)
+    sos[:, 3:] = _random_filter(0, 0, 2, K)[1]
     b, a = sos2tf(sos)
     torch.testing.assert_close(ss2tf(*sos2ss(sos)), (b, a))
 
@@ -1642,7 +1622,6 @@ def test_ss2tf_of_sos2ss_is_sos2tf(K):
 @pytest.mark.parametrize(("M", "M_b"), [(3, 3), (2, 4), (4, 1), (0, 2)])
 def test_ss2tf_of_latc2ss_is_latc2tf_padded(M, M_b):
     torch.manual_seed(0)
-    np.random.seed(0)
     k = 0.8 * (2 * torch.rand(M, dtype=F64) - 1)
     v = torch.randn(M_b + 1, dtype=F64)
     b, a = latc2tf(k, v)
@@ -1682,7 +1661,6 @@ def test_ss2tf_of_an_empty_batch():
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 def test_tf2ss_and_ss2tf_in_half_precision_are_single_precision_results_cast_back(dtype):
     torch.manual_seed(0)
-    np.random.seed(0)
     b, a = torch.randn(4).to(dtype), 0.3 * torch.randn(3).to(dtype)
     single_b, single_a = b.float(), a.float()
     _assert_single_precision_cast_back(tf2ss(b, a), tf2ss(single_b, single_a), dtype)
@@ -1692,30 +1670,12 @@ def test_tf2ss_and_ss2tf_in_half_precision_are_single_precision_results_cast_bac
     _assert_single_precision_cast_back(ss2tf(A, B, C, D), ss2tf(*single), dtype)
 
 
-def _conjugate_roots(*lead: int, M: int, dtype=torch.complex128) -> torch.Tensor:
-    """Roots inside the unit circle of shape (*lead, M): conjugate pairs, and a real root if M
-    is odd, as of a real filter."""
-    r = 0.1 + 0.7 * torch.rand(*lead, M // 2, dtype=F64)
-    theta = torch.pi * torch.rand(*lead, M // 2, dtype=F64)
-    pairs = torch.polar(r, theta)
-    odd = 1.6 * torch.rand(*lead, M % 2, dtype=F64) - 0.8
-    return torch.cat([pairs, pairs.conj(), odd.to(pairs.dtype)], -1).to(dtype)
-
-
-def _sorted(roots: np.ndarray) -> np.ndarray:
-    """Roots in an order of their real parts, then imaginary parts, rounded to break ties."""
-    return roots[np.lexsort((np.round(roots.imag, 6), np.round(roots.real, 6)))]
-
-
-def _assert_same_roots(got: torch.Tensor, want: np.ndarray, atol: float = 1e-7) -> None:
-    np.testing.assert_allclose(_sorted(got.numpy()), _sorted(want), atol=atol)
-
-
 # a filter with as many zeros as poles, where SciPy's conventions agree with ours
 @pytest.mark.parametrize("M", [1, 2, 3, 4])
 def test_zpk2ss_matches_scipy(M):
-    torch.manual_seed(0)
-    z, p, k = _conjugate_roots(M=M), _conjugate_roots(M=M), torch.tensor(1.7, dtype=F64)
+    rng = np.random.default_rng(0)
+    z, p = (torch.from_numpy(_conjugate_roots(rng, M % 2, M // 2) + 0j) for _ in range(2))
+    k = torch.tensor(1.7, dtype=F64)
     got = zpk2ss(z, p, k.to(torch.complex128))
     expected = signal.zpk2ss(z.numpy(), p.numpy(), 1.7)
     assert all(t.is_complex() for t in got)
@@ -1739,7 +1699,10 @@ def test_zpk2ss_is_tf2ss_of_zpk2tf_and_filters_like_it():
 @pytest.mark.parametrize(("M_b", "M"), [(1, 3), (3, 3), (4, 2)])
 def test_zpk2ss_of_batched_roots_matches_each_filter_alone(M_b, M):
     torch.manual_seed(0)
-    z, p, k = _conjugate_roots(3, M=M_b), _conjugate_roots(3, M=M), torch.randn(3, dtype=F64)
+    rng = np.random.default_rng(0)
+    z = torch.from_numpy(_conjugate_roots(rng, M_b % 2, M_b // 2, 3) + 0j)
+    p = torch.from_numpy(_conjugate_roots(rng, M % 2, M // 2, 3) + 0j)
+    k = torch.randn(3, dtype=F64)
     batched = zpk2ss(z, p, k.to(torch.complex128))
     for i in range(3):
         for got, want in zip(batched, zpk2ss(z[i], p[i], k[i].to(torch.complex128))):
@@ -1781,8 +1744,8 @@ def test_ss2zpk_matches_scipy(M):
     expected_z, expected_p, expected_k = signal.ss2zpk(
         A.numpy(), B.numpy()[:, None], C.numpy()[None], D.numpy()[None, None]
     )
-    _assert_same_roots(z, expected_z, atol=1e-6)
-    _assert_same_roots(p, expected_p, atol=1e-6)
+    _assert_roots_close(z.numpy(), expected_z, atol=1e-6)
+    _assert_roots_close(p.numpy(), expected_p, atol=1e-6)
     np.testing.assert_allclose(k.item(), expected_k, rtol=1e-6)
 
 
@@ -1799,7 +1762,7 @@ def test_ss2zpk_without_feedthrough_has_a_zero_at_infinity_where_scipy_trims_it(
     )
     assert len(expected_z) == M - 1
     assert torch.isinf(z).sum() == 1
-    _assert_same_roots(z[~torch.isinf(z)], expected_z, atol=1e-6)
+    _assert_roots_close(_finite(z), expected_z, atol=1e-6)
     np.testing.assert_allclose(k.item(), expected_k, rtol=1e-6)
 
 
@@ -1853,15 +1816,16 @@ def test_ss2zpk_returns_real_gains_for_real_models_and_complex_ones_for_complex_
 
 @pytest.mark.parametrize(("M_b", "M"), [(2, 2), (1, 3), (4, 2)])
 def test_ss2zpk_of_zpk2ss_round_trips_up_to_the_order_of_the_roots(M_b, M):
-    torch.manual_seed(0)
-    z, p = _conjugate_roots(M=M_b), _conjugate_roots(M=M)
+    rng = np.random.default_rng(0)
+    z = torch.from_numpy(_conjugate_roots(rng, M_b % 2, M_b // 2) + 0j)
+    p = torch.from_numpy(_conjugate_roots(rng, M % 2, M // 2) + 0j)
     k = torch.tensor(1.3, dtype=torch.complex128)
     got_z, got_p, got_k = ss2zpk(*zpk2ss(z, p, k))
     n = max(M_b, M)
     # tf2ss pads the numerator and denominator to one order: zeros and poles at the origin
     # for the shorter one, in the numerator's z^-1 powers, which are zeros at 0
-    _assert_same_roots(got_p, np.concatenate([p.numpy(), np.zeros(n - M)]))
-    _assert_same_roots(got_z, np.concatenate([z.numpy(), np.zeros(n - M_b)]))
+    _assert_roots_close(got_p.numpy(), np.concatenate([p.numpy(), np.zeros(n - M)]), atol=1e-7)
+    _assert_roots_close(got_z.numpy(), np.concatenate([z.numpy(), np.zeros(n - M_b)]), atol=1e-7)
     np.testing.assert_allclose(got_k.item(), k.item(), rtol=1e-8)
 
 
@@ -1871,8 +1835,8 @@ def test_ss2zpk_of_ss2tf_roots_is_tf2zpk_of_ss2tf():
     B, C, D = torch.randn(3, dtype=F64), torch.randn(3, dtype=F64), torch.randn((), dtype=F64)
     z, p, k = ss2zpk(A, B, C, D)
     expected_z, expected_p, expected_k = tf2zpk(*ss2tf(A, B, C, D))
-    _assert_same_roots(z, expected_z.numpy())
-    _assert_same_roots(p, expected_p.numpy())
+    _assert_roots_close(z.numpy(), expected_z.numpy(), atol=1e-7)
+    _assert_roots_close(p.numpy(), expected_p.numpy(), atol=1e-7)
     torch.testing.assert_close(k, expected_k)
 
 
@@ -1916,18 +1880,6 @@ def test_zpk2ss_and_ss2zpk_in_half_precision_are_single_precision_results_cast_b
         assert [t.dtype for t in half] == dtypes
         for h, s in zip(half, full):
             torch.testing.assert_close(h, s.to(h.dtype), atol=0, rtol=0, equal_nan=True)
-
-
-def _roots(rng, n_real: int, n_complex: int, scale: float = 1.0) -> np.ndarray:
-    """Roots with this many real ones and conjugate pairs, in a shuffled order.
-
-    Real when there is no pair, so that real tensors reach the function too.
-    """
-    real = rng.uniform(-1, 1, n_real) * scale
-    if n_complex == 0:
-        return rng.permutation(real)
-    c = rng.uniform(0.1, 1, n_complex) * scale * np.exp(1j * rng.uniform(0.1, 3.0, n_complex))
-    return rng.permutation(np.concatenate([real, c, c.conj()]))
 
 
 def _scipy_sections(z, p, k, pairing):
@@ -1988,7 +1940,11 @@ def test_zpk2sos_matches_scipy_sections_exactly_or_pairs_validly_where_scipy_fai
 ):
     rng = np.random.default_rng(100 * z_real + 10 * p_real + z_complex + p_complex)
     for _ in range(5):
-        z, p, k = _roots(rng, z_real, z_complex, 1.2), _roots(rng, p_real, p_complex), rng.normal()
+        z, p, k = (
+            _conjugate_roots(rng, z_real, z_complex, scale=1.2),
+            _conjugate_roots(rng, p_real, p_complex),
+            rng.normal(),
+        )
         expected = _scipy_sections(z, p, k, pairing)
         sos = _call(z, p, k, pairing=pairing)
         assert sos.dtype == F64
@@ -2026,7 +1982,7 @@ def test_zpk2sos_of_real_roots_takes_real_tensors():
 
 def test_zpk2sos_of_real_zeros_and_complex_poles_mixes_real_and_complex_tensors():
     rng = np.random.default_rng(3)
-    z, p = _roots(rng, 4, 0), _roots(rng, 0, 2)
+    z, p = _conjugate_roots(rng, 4, 0), _conjugate_roots(rng, 0, 2)
     assert z.dtype.kind == "f" and p.dtype.kind == "c"
     np.testing.assert_allclose(
         _call(z, p, 1.5).numpy(), _scipy_sections(z, p, 1.5, "nearest"), atol=1e-12
@@ -2050,7 +2006,7 @@ def test_zpk2sos_keep_odd_gives_two_real_poles_the_complex_zeros_where_scipy_fai
 
 def test_zpk2sos_sections_have_the_transfer_function_of_the_roots():
     rng = np.random.default_rng(5)
-    z, p, k = _roots(rng, 1, 2, 1.2), _roots(rng, 3, 1), 0.7
+    z, p, k = _conjugate_roots(rng, 1, 2, scale=1.2), _conjugate_roots(rng, 3, 1), 0.7
     b, a = sos2tf(_call(z, p, k))
     expected_b, expected_a = signal.zpk2tf(z, p, k)
     # five zeros and five poles, with a sixth of each at the origin
@@ -2064,8 +2020,8 @@ def test_zpk2sos_batched_rows_with_different_numbers_of_real_roots_equal_each_ro
     rng = np.random.default_rng(7)
     # six zeros and six poles in each row, with 6, 2, 0 and 4 real zeros, 2, 0, 6 and 4 real poles
     counts = [(6, 0, 2, 2), (2, 2, 0, 3), (0, 3, 6, 0), (4, 1, 4, 1)]
-    z = np.stack([_roots(rng, zr, zc, 1.2) + 0j for zr, zc, _, _ in counts])
-    p = np.stack([_roots(rng, pr, pc) + 0j for _, _, pr, pc in counts])
+    z = np.stack([_conjugate_roots(rng, zr, zc, scale=1.2) + 0j for zr, zc, _, _ in counts])
+    p = np.stack([_conjugate_roots(rng, pr, pc) + 0j for _, _, pr, pc in counts])
     k = rng.normal(size=4)
     for pairing in ["nearest", "keep_odd"]:
         sos, batch_index = zpk2sos(
@@ -2087,8 +2043,8 @@ def test_zpk2sos_batched_rows_with_different_numbers_of_real_roots_equal_each_ro
 def test_zpk2sos_batched_sections_filter_each_signal_as_its_own_cascade():
     rng = np.random.default_rng(8)
     counts = [(2, 1, 2, 1), (0, 2, 4, 0), (4, 0, 0, 2), (2, 1, 4, 0)]
-    z = np.stack([_roots(rng, zr, zc, 1.2) + 0j for zr, zc, _, _ in counts])
-    p = np.stack([_roots(rng, pr, pc) + 0j for _, _, pr, pc in counts])
+    z = np.stack([_conjugate_roots(rng, zr, zc, scale=1.2) + 0j for zr, zc, _, _ in counts])
+    p = np.stack([_conjugate_roots(rng, pr, pc) + 0j for _, _, pr, pc in counts])
     k = torch.from_numpy(rng.normal(size=4))
     zt, pt = torch.from_numpy(z), torch.from_numpy(p)
     sos, batch_index = zpk2sos(zt, pt, k)
@@ -2103,8 +2059,8 @@ def test_zpk2sos_batched_sections_filter_each_signal_as_its_own_cascade():
 
 def test_zpk2sos_shares_an_unbatched_argument_with_the_batch():
     rng = np.random.default_rng(9)
-    z = torch.from_numpy(_roots(rng, 2, 1, 1.2) + 0j)
-    p = torch.from_numpy(np.stack([_roots(rng, 2, 1) + 0j for _ in range(3)]))
+    z = torch.from_numpy(_conjugate_roots(rng, 2, 1, scale=1.2) + 0j)
+    p = torch.from_numpy(np.stack([_conjugate_roots(rng, 2, 1) + 0j for _ in range(3)]))
     sos, batch_index = zpk2sos(z, p, torch.tensor(1.5, dtype=F64))
     assert sos.shape == (6, 5) and batch_index.tolist() == [0, 0, 1, 1, 2, 2]
     torch.testing.assert_close(sos[2:4], zpk2sos(z, p[1], torch.tensor(1.5, dtype=F64)))
@@ -2224,9 +2180,9 @@ def test_zpk2sos_gradients_are_finite_with_infinite_zeros_and_origin_roots():
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 def test_zpk2sos_in_half_precision_is_the_single_precision_result_cast_back(dtype):
     rng = np.random.default_rng(13)
-    z = torch.from_numpy(_roots(rng, 3, 0)).to(dtype)
-    p = torch.from_numpy(_roots(rng, 1, 1) * 0.9 + 0j).to(torch.complex64)
-    p_real = torch.from_numpy(_roots(rng, 4, 0)).to(dtype)
+    z = torch.from_numpy(_conjugate_roots(rng, 3, 0)).to(dtype)
+    p = torch.from_numpy(_conjugate_roots(rng, 1, 1, scale=0.9) + 0j).to(torch.complex64)
+    p_real = torch.from_numpy(_conjugate_roots(rng, 4, 0)).to(dtype)
     k = torch.tensor(1.5, dtype=dtype)
     half = zpk2sos(z, p_real, k)
     single = zpk2sos(z.float(), p_real.float(), k.float())
@@ -2241,23 +2197,21 @@ def test_zpk2sos_in_half_precision_is_the_single_precision_result_cast_back(dtyp
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
 def test_zpk2sos_of_complex_half_roots_is_the_single_precision_result_cast_back():
     rng = np.random.default_rng(14)
-    z = torch.from_numpy(_roots(rng, 2, 1, 0.9)).to(torch.complex64).to(torch.complex32)
-    p = torch.from_numpy(_roots(rng, 2, 1, 0.9)).to(torch.complex64).to(torch.complex32)
+    z = (
+        torch.from_numpy(_conjugate_roots(rng, 2, 1, scale=0.9))
+        .to(torch.complex64)
+        .to(torch.complex32)
+    )
+    p = (
+        torch.from_numpy(_conjugate_roots(rng, 2, 1, scale=0.9))
+        .to(torch.complex64)
+        .to(torch.complex32)
+    )
     k = torch.tensor(1.5, dtype=torch.float16)
     half = zpk2sos(z, p, k)
     single = zpk2sos(z.to(torch.complex64), p.to(torch.complex64), k.float())
     assert half.dtype == torch.float16
     torch.testing.assert_close(half, single.to(torch.float16), atol=0, rtol=0)
-
-
-def _random_filter(rng, M_b: int, M: int):
-    """A numerator of M_b + 1 coefficients and a stable denominator of order M, as
-    (b, a) with a without its leading 1."""
-    # real denominator: conjugate pairs of poles and, for an odd order, a real one
-    pairs = rng.uniform(0.2, 0.9, M // 2) * np.exp(1j * rng.uniform(0, np.pi, M // 2))
-    real = rng.uniform(-0.9, 0.9, M % 2)
-    a = np.poly(np.concatenate([pairs, pairs.conj(), real])).real[1:]
-    return rng.normal(size=M_b + 1), a
 
 
 def _scipy_tf2sos_sections(b, a, pairing):
@@ -2270,8 +2224,9 @@ def test_tf2sos_matches_scipy_sections_exactly(pairing, M_b, M):
     rng = np.random.default_rng(10 * M_b + M)
     for _ in range(3):
         b, a = _random_filter(rng, M_b, M)
-        sos = tf2sos(torch.from_numpy(b), torch.from_numpy(a), pairing=pairing)
+        sos = tf2sos(b, a, pairing=pairing)
         assert sos.dtype == F64
+        b, a = b.numpy(), a.numpy()
         try:
             expected = _scipy_tf2sos_sections(b, a, pairing)
         except IndexError:
@@ -2284,18 +2239,14 @@ def test_tf2sos_matches_scipy_sections_exactly(pairing, M_b, M):
 
 
 def test_tf2sos_sections_have_the_transfer_function_of_b_and_a():
-    rng = np.random.default_rng(1)
-    b, a = _random_filter(rng, 5, 6)
-    got_b, got_a = sos2tf(tf2sos(torch.from_numpy(b), torch.from_numpy(a)))
-    np.testing.assert_allclose(got_b.numpy(), np.pad(b, (0, 1)), atol=1e-10)
-    np.testing.assert_allclose(got_a.numpy(), a, atol=1e-10)
+    b, a = _random_filter(1, 5, 6)
+    got_b, got_a = sos2tf(tf2sos(b, a))
+    np.testing.assert_allclose(got_b.numpy(), np.pad(b.numpy(), (0, 1)), atol=1e-10)
+    np.testing.assert_allclose(got_a.numpy(), a.numpy(), atol=1e-10)
 
 
 def test_tf2sos_batched_rows_equal_each_row_alone_and_filter_each_signal():
-    rng = np.random.default_rng(2)
-    rows = [_random_filter(rng, 4, 4) for _ in range(3)]
-    b = torch.from_numpy(np.stack([r[0] for r in rows]))
-    a = torch.from_numpy(np.stack([r[1] for r in rows]))
+    b, a = _random_filter(2, 4, 4, 3)
     sos, batch_index = tf2sos(b, a)
     assert sos.shape == (6, 5) and batch_index.tolist() == [0, 0, 1, 1, 2, 2]
     for i in range(3):
@@ -2347,9 +2298,8 @@ def test_tf2sos_rejects_complex_coefficients_and_an_unknown_pairing():
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 def test_tf2sos_in_half_precision_is_the_single_precision_result_cast_back(dtype):
-    rng = np.random.default_rng(3)
-    b, a = _random_filter(rng, 3, 4)
-    half = tf2sos(torch.from_numpy(b).to(dtype), torch.from_numpy(a).to(dtype))
-    single = tf2sos(torch.from_numpy(b).to(dtype).float(), torch.from_numpy(a).to(dtype).float())
+    b, a = (t.to(dtype) for t in _random_filter(3, 3, 4))
+    half = tf2sos(b, a)
+    single = tf2sos(b.float(), a.float())
     assert half.dtype == dtype
     torch.testing.assert_close(half, single.to(dtype), atol=0, rtol=0)

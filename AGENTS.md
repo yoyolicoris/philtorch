@@ -11,7 +11,7 @@ Without skill loading, read `.github/skills/<name>/SKILL.md`.
 ## Before starting a task
 
 Agree on the task with the maintainer first.
-Where the request leaves details, scope or changes open, ask rather than assume or build on a guess.
+Where the request leaves details, scope or changes open, ask: don't assume the maintainer sees it your way, or build on a guess.
 Ask in particular before:
 
 - widening or narrowing the scope, or adding unrequested work;
@@ -44,7 +44,7 @@ On Linux, wrap builds and full test runs in the resource limiter:
 
 ```bash
 ./scripts/run-limited pixi reinstall philtorch   # rebuild after changing philtorch/csrc/*
-./scripts/run-limited pixi run pytest            # full suite, left to CI
+./scripts/run-limited pixi run pytest            # full suite: CI's, or when the maintainer asks
 
 pixi run pytest tests/test_lti_lfilter.py::test_time_invariant_filter     # one test
 pixi run pytest tests/test_recur.py -k "integers or dispatch"             # by name
@@ -56,7 +56,6 @@ pixi run docs                    # Sphinx -W: warnings, unresolved references in
 ```
 
 Locally, run only the tests that exercise the change: search the tests for the changed function, op or kernel, select them by name (node IDs or `-k`), and state which you ran and why they cover it.
-Run the full suite only when the maintainer asks.
 
 Benchmarks run as `pixi run python benchmarks/<name>.py`.
 They time with `torch.utils.benchmark` (`benchmarks/_timing.py`'s `bench`) or `torch.profiler`, not `time`, `timeit` or `triton.testing`.
