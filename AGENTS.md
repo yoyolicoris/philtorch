@@ -96,13 +96,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
 - **Portable C++:** C++17, as the oldest supported PyTorch builds use (no `<bit>`).
 - **Graph-capturable launches:** no host-to-device copy or synchronisation in the launch path.
   Prefer arguments valid by construction to device-side asserts.
-- **Cached device tensors** (a filter table, an index):
-  - Under Dynamo, wrap the `lru_cache` in `torch.compiler.assume_constant_result` through a lambda, or Dynamo traces into it.
-  - Build entries under `torch.inference_mode(False)`, or training can't save them for backward.
-  - Cache only plain tensors (`type(t) is torch.Tensor`): traced code passes fake or functional tensors and SymInt shapes, which the cache can't keep or hash.
-  - Synchronise a CUDA entry's stream on a miss and call `record_stream` on each use, so that other streams read it whole and its memory isn't reused under them.
-    A miss during CUDA graph capture is an error: warm the caches up first.
-  - A test of another stream's use launches the kernels once first: lazy module loading hides races.
+- **Other streams:** a test of a tensor's use on another stream launches the kernels once first: lazy module loading hides races.
 
 ## Conventions
 
