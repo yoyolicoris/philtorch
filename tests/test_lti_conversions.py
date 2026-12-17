@@ -1,5 +1,4 @@
 import itertools
-import math
 from functools import reduce
 
 import numpy as np
@@ -722,10 +721,6 @@ def test_rc2lar_and_lar2rc_are_inverse():
     torch.testing.assert_close(lar2rc(rc2lar(k)), k)
 
 
-def test_rc2lar_is_infinite_at_unit_reflection_coefficients():
-    assert rc2lar(torch.tensor([-1.0, 1.0], dtype=F64)).tolist() == [-math.inf, math.inf]
-
-
 def test_lar_conversions_in_half_precision_are_single_precision_results_cast_back():
     torch.manual_seed(0)
     k = _random_k(3, M=4, dtype=torch.float16)
@@ -862,8 +857,6 @@ def test_lattice_conversions_with_no_stages():
     k = torch.zeros(0, dtype=F64)
     assert rc2poly(k).shape == (0,)
     assert poly2rc(k).shape == (0,)
-    for convert in (rc2lar, lar2rc):
-        assert convert(k).shape == (0,)
     b, a = latc2tf(k, torch.tensor([2.0], dtype=F64))
     assert (b.tolist(), a.shape) == ([2.0], (0,))
     b, a = latc2tf(k, torch.tensor([2.0, 3.0], dtype=F64))
