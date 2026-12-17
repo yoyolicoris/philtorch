@@ -15,26 +15,25 @@ Where the request leaves details, scope or changes open, ask: don't assume the m
 Ask in particular before:
 
 - widening or narrowing the scope, or adding unrequested work;
-- changing behaviour users see, such as the dtypes, devices or shapes a function takes, even in a run the maintainer left to you: ask or leave the change out;
+- changing behaviour users see, such as the dtypes, devices or shapes a function takes, even in a run the maintainer left to you: ask or leave the change out, rather than decide it and mention it in a report;
 - renaming, moving or deleting files or public names;
 - choosing between designs with real trade-offs: give the options and a recommendation, and let the maintainer decide.
 
 For a task from an issue, put the plan on the issue as a `plan` artifact: what changes, what stays, the trade-offs and the tests.
-Wait for the maintainer's agreement, and revise that artifact rather than adding another.
-Write artifacts with `gh issue artifact` (gh 2.103 or later) or the REST API.
+Wait for the maintainer's agreement, and revise that artifact (`gh issue artifact`, gh 2.103 or later) rather than adding another.
 
 ## Delegating work
 
-Once a task is agreed, the main agent (the one talking with the maintainer) delegates the parts worth running in parallel.
+Once a task is agreed, the main agent (which talks with the maintainer) delegates the parts worth running in parallel.
 
 - **Disjoint files:** no two agents edit one file, and each mid-tier subagent gets exact instructions: files, target behaviour, verbatim text, checks.
 - **Depth:** a mid-tier subagent may split its part over small-tier subagents on the same terms and reviews their results: three levels at most, counting the main agent.
 - **Order:** dependent parts, such as tests of new behaviour, start once their inputs are final.
 - **Subagents don't commit or push:** the main agent commits, and pushes only when the maintainer asks.
-- **Open questions go up:** a subagent reports them to its caller; the main agent asks the maintainer.
+- **Open questions go up:** a subagent reports them to its caller instead of deciding them; the main agent asks the maintainer.
 - **The tree and build are shared:** the main agent rebuilds between rounds, never while subagents run.
 - **Tests:** a subagent runs its part's tests by name and reports which, as "Commands" says; builds and long or GPU-heavy runs are the main agent's.
-- **Benchmarks:** the main agent runs them last, one at a time, with nothing else competing for the machine, the GPU above all.
+- **Benchmarks:** the main agent runs them last, one at a time, with nothing else competing for the machine or GPU.
 - **The main agent reviews every diff, corrects what is wrong and reports to the maintainer:** a subagent's report is a claim to check.
 - **Without subagents,** an agent that can't spawn them, or whose tool file defines no tiers, does the work itself.
 
@@ -56,15 +55,14 @@ pixi run cycles                  # import cycles
 pixi run docs                    # Sphinx with -W: warnings are errors
 ```
 
-Locally, run only the tests that exercise the change, selected by name (node IDs or `-k`), and state which tests you ran and why they cover it.
+Locally, run only the tests that exercise the change: search the tests for the changed function, op or kernel, select them by name (node IDs or `-k`), and state which you ran and why they cover it.
 Run the full suite only when the maintainer asks.
 
 Benchmarks run as `pixi run python benchmarks/<name>.py`.
 They time with `torch.utils.benchmark` (`benchmarks/_timing.py`'s `bench`) or `torch.profiler`, not `time`, `timeit` or `triton.testing`.
 
-Keep an issue's measurements, tables and scripts on the issue as a `generic` artifact, or `embedded_html` for charts, and update it on each re-run.
-Attach a chart that says more than a table as a PNG with `--attach <file>#<alt text>` (gh 2.103 or later) on `gh pr create`, `pr edit` or `issue comment`.
-Rewrite a body's `![alt](./plot.png)` to the upload.
+Keep an issue's measurements and scripts on it as a `generic` artifact (`embedded_html` for charts), updated on each re-run.
+Attach a chart that says more than a table as a PNG with `--attach <file>#<alt text>` on `gh pr create` or `issue comment`, and rewrite a body's `![alt](./plot.png)` to the upload.
 
 ## Architecture
 
@@ -98,7 +96,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
 - **Portable C++:** C++17, as the oldest supported PyTorch builds use (no `<bit>`).
 - **Graph-capturable launches:** no host-to-device copy or synchronisation in the launch path.
   Prefer arguments valid by construction to device-side asserts, whose tests need a subprocess, as an assert ends the CUDA context.
-- **Other streams:** a test of a tensor's use on another stream launches the kernels once first: lazy module loading hides races.
+- **Other streams:** autograd runs a backward on its forward's stream; a test of a tensor's use on another stream launches the kernels once first, as lazy module loading hides races.
 
 ## Conventions
 
@@ -109,7 +107,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   State-space functions, recursions and the `interp` functions take a batched `x` only.
   Conversions, such as `lfilter_zi`, take `(M,)` or `(B, M)`, checked with `lti.conversions._as_batch`: a caller with more dimensions reshapes.
   Layouts that aren't vectors, such as second-order sections `(K, 5)`, state-space matrices and `pfefilt`'s terms, which `batch_index` assigns to signals, keep their own, as their docstrings list.
-  The waveguides take several input signals per batch, `(B, T, F)` or `(T, F)`, and `comb_filter`'s `a` is one coefficient, `()` or `(B,)`.
+  `wg2ss` checks its own shapes, the waveguides take several input signals per batch, `(B, T, F)` or `(T, F)`, and `comb_filter`'s `a` is one coefficient, `()` or `(B,)`.
   The alignment and estimation APIs are batch first: `(B, T, C)`.
   A function takes exactly the shapes its docstring lists: a batched tensor (`b`, `a`, `zi`) has the batch size of `x`, never a batch of one broadcast to it, and an unbatched `x` counts as a batch of one.
   A result is unbatched only when every input is, and a shared `zi` with batched signals gives one final state per signal.
@@ -129,7 +127,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   - Signals and states over time stay in the input dtype.
     Nothing is cast only to reach a PyTorch op that lacks the dtype: PyTorch's error reaches the user.
   - complex32 follows float16: where float16 is cast to float32, complex32 is cast to complex64.
-- **Empty inputs:** empty tensors, such as a signal with no steps or a batch with no signals, are accepted and give empty results by the usual path, autograd graph included.
+- **Empty inputs:** empty tensors, such as a batch with no signals, are accepted and give empty results by the usual path, autograd graph included.
   Add a guard only where the usual path would fail, such as a kernel launch with no blocks, or an early return where it would do large work for nothing.
   A function sees to its own results, not its callees'.
   A coefficient set that means nothing when empty, such as a ladder `v` with no taps, still raises a `ValueError`.
@@ -164,8 +162,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   When the local GPU is busy, `scripts/colab_gpu.py` runs CUDA tests and benchmarks on a Colab GPU: `test --gpu <GPU> --wheel <wheel>` or `bench --gpu <GPU> --wheel <wheel> benchmarks/<name>.py [args]`.
   Its session bills while it exists: when done, pass `--stop` or run `colab stop -s <session>`.
   A result names its GPU, and a table never mixes GPUs.
-  A pull request that changes a file the filter lists passes its CUDA tests on Colab's A100 (sm_80) and L4 (sm_89) before it merges into `dev`.
-  Run `test --gpu A100` and `test --gpu L4` in parallel, with the cu13 wheel its CI built (`gh run download <run-id> -n cuda-wheels-cu13`).
+  Before a pull request that changes a listed file merges into `dev`, run `test --gpu A100` (sm_80) and `test --gpu L4` (sm_89) in parallel, with the cu13 wheel its CI built (`gh run download <run-id> -n cuda-wheels-cu13`).
 
 ## Branches and releases
 

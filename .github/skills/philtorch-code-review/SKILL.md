@@ -64,7 +64,7 @@ Review what was asked: the pull request, every pull request of a stack, and unco
 - **Docstrings:** `CONTRIBUTING.md`, "Docstrings", as the `philtorch-docstring` skill applies it.
   A new public function is in `docs/api/*.rst`; a module with examples is in `tests/test_docstrings.py`, or, for Triton code, in `CUDA_MODULES` of `tests/test_docstrings_cuda.py`.
 - **Adapted code:** its licence allows it; no GPL or LGPL, not even in a comment.
-- **Build and CI** (`setup.py`, `build_support.py`, `pixi.toml`, `.github/workflows/`): "Commands", "Architecture" and "Tests and CI".
+- **Build and CI** (`setup.py`, `build_support.py`, `pixi.toml`, `.github/workflows/`): "Commands", "Native ops" and "Tests and CI" in `AGENTS.md`, and the source builds in `docs/install.md`.
   The torch floor holds (`CONTRIBUTING.md`, "The floor"), and no paid GPU job is added.
 - **The pull request:** targets `dev`, follows `.github/pull_request_template.md`, and passes CI; read the logs of failed jobs.
 

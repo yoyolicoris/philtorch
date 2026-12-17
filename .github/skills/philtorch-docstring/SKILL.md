@@ -5,7 +5,7 @@ description: Workflow for writing, revising or trimming the docstring of a philt
 
 # philtorch docstrings
 
-The rules are in `CONTRIBUTING.md`, "Docstrings": Form, Content and Notation.
+The rules are in `CONTRIBUTING.md`, "Docstrings", with its "Content" and "Notation" subsections.
 This skill is the order in which to apply them.
 
 1. **Neighbours.** Read the docstrings of the related functions: those the target calls, shares arguments with, or sits beside on its `docs/api/*.rst` page.
@@ -13,7 +13,7 @@ This skill is the order in which to apply them.
 2. **Reference.** Look filter equations up in Smith's book (https://ccrma.stanford.edu/~jos/filters/).
    For a function that shares its name with a SciPy one, read SciPy's docstring to find the differences worth stating.
    Cite each source as `CONTRIBUTING.md`'s "Citations" says, never as a plain-text reference.
-3. **Write**, then check the result against every rule in Form, Content and Notation.
+3. **Write**, then check the result against every rule in "Docstrings", "Content" and "Notation".
 4. **Render and run.** `pixi run docs` builds with no warnings, and `tests/test_docstrings.py` (`tests/test_docstrings_cuda.py` for Triton code) runs the examples.
 5. **Fresh reader.** Give a subagent, or the maintainer if you can't spawn one, only the signature and the rendered docstring, with no code and no history.
    Ask which argument or returned value it can't work out, which sentence is a fragment or refers to something off the page, which symbol is undefined or used for two things, and which information the docstring states twice.

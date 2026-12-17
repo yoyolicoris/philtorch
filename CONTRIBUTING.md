@@ -136,7 +136,7 @@ Write signals with brackets.
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |
 | `g_i` | the gain of section `i` of a waveguide; `g` is a direct gain |
 | `D` | a delay in samples |
-| `\text{batch}` | the batch size in the docstrings that take, return or show a matrix `B` (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`, `wg2ss`, `waveguide`) and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
+| `\text{batch}` | the batch size in a docstring that takes, returns or shows a matrix `B`, and in `tf2latc`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |
 
 `k` is only an index, never a gain or a coefficient, except in two groups of functions.
@@ -149,7 +149,7 @@ Give a product or sum explicit bounds, not a condition subscript such as `\prod_
 ## Pull requests
 
 Open pull requests against `dev`, not `main`, with a body that follows `.github/pull_request_template.md`.
-Add tests for new behaviour, or explain why none apply.
+Add tests for every change in behaviour, bug fixes included, or explain why none apply.
 
 ## PyTorch updates
 
@@ -217,8 +217,8 @@ setuptools_scm takes the version from the latest `v*` tag reachable from the com
    - `deploy-cuda-index.yml` then rebuilds the CUDA wheel index on GitHub Pages from every release's assets.
 
    If a job fails, re-run it from the Actions tab.
-   A published release's assets are never replaced.
-   So a re-run skips files already on the release and on PyPI, and the CUDA upload refuses a wheel whose contents differ.
+   A re-run skips files already on the release or on PyPI.
+   The CUDA upload refuses a wheel whose contents differ, because a published release's assets are never replaced.
    A failure that needs a code change needs a new patch release.
 
    To rebuild the index without a release, run "Deploy CUDA wheel index" from the Actions tab.
