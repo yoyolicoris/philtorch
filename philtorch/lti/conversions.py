@@ -1075,28 +1075,21 @@ def _numerator_zeros(b: Tensor) -> tuple[Tensor, Tensor]:
     """The zeros (B, M_b), complex, and the gain (B,) of numerators b (B, M_b + 1), as
     :func:`tf2zpk` defines them."""
     M_b = b.size(-1) - 1
-    # D leading zeros, found by a mask; an all-zero b has M_b zeros at infinity and k = 0
-    leading = (b == 0).to(torch.int8).cumprod(-1)
-    D = leading.sum(-1, keepdim=True).clamp(max=M_b)
+    # D leading zeros; an all-zero b has M_b zeros at infinity and k = 0
+    D = (b == 0).to(torch.int8).cumprod(-1).sum(-1, keepdim=True).clamp(max=M_b)
     k = b.gather(-1, D)
     # the monic polynomial of the finite zeros, padded with zero coefficients to M_b
-    index = D + torch.arange(1, M_b + 1, device=b.device)
-    monic = b.gather(-1, index.clamp(max=M_b)) / k.masked_fill(k == 0, 1)
-    monic = monic.masked_fill(index > M_b, 0)
-    # The companion matrix of the padded polynomial, cut into the block of the finite zeros and
-    # a block of zeros: the entries below the diagonal from the block's last row on are dropped,
-    # so that the D eigenvalues of the zero block are exactly 0 and the smallest.
+    shift = D + torch.arange(1, M_b + 1, device=b.device)
+    monic = F.pad(b, (0, M_b)).gather(-1, shift) / k.masked_fill(k == 0, 1)
+    # Its companion matrix, cut below the diagonal into the block of the finite zeros and a
+    # block of zeros, whose D eigenvalues are exactly 0, the smallest.
     C = companion(monic)
-    rows, cols = (
-        torch.arange(M_b, device=b.device).unsqueeze(-1),
-        torch.arange(M_b, device=b.device),
-    )
-    cut = (rows == cols + 1) & (rows >= M_b - D.unsqueeze(-1))
-    z = torch.linalg.eigvals(C.masked_fill(cut, 0))
-    rank = z.detach().abs().argsort(dim=-1, stable=True).argsort(dim=-1)
-    at_infinity = rank < D
-    z = torch.where(at_infinity, _infinity(z), z)
-    return z.gather(-1, at_infinity.to(torch.int8).argsort(dim=-1, stable=True)), k[:, 0]
+    C.diagonal(-1, -2, -1).copy_(shift[:, :-1] < M_b)
+    z = torch.linalg.eigvals(C)
+    # by magnitude, rolled so that the D smallest come last, as zeros at infinity
+    order = z.detach().abs().argsort(dim=-1, stable=True)
+    z = z.gather(-1, order.gather(-1, (shift - 1) % M_b))
+    return torch.where(shift > M_b, _infinity(z), z), k[:, 0]
 
 
 @_in_accumulation_dtype
