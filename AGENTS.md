@@ -52,7 +52,7 @@ pixi run pytest tests/test_recur.py -k "integers or dispatch"             # by n
 pixi run ruff check .            # lint
 pixi run ruff format --check .   # format check; format only files you changed
 pixi run cycles                  # import cycles
-pixi run docs                    # Sphinx with -W: warnings are errors
+pixi run docs                    # Sphinx -W: warnings, unresolved references included, fail
 ```
 
 Locally, run only the tests that exercise the change: search the tests for the changed function, op or kernel, select them by name (node IDs or `-k`), and state which you ran and why they cover it.
