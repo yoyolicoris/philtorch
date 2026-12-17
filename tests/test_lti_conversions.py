@@ -1,5 +1,4 @@
 import itertools
-import math
 from functools import reduce
 
 import numpy as np
@@ -37,7 +36,7 @@ from philtorch.lti import (
     zpk2ss,
     zpk2tf,
 )
-from philtorch.lti.conversions import _assignment, _combinations
+from philtorch.lti.conversions import _assignment
 
 from .test_lti_sosfilt import _flat, _random_sos
 
@@ -2044,14 +2043,6 @@ def test_the_batched_assignment_has_the_least_cost_of_linear_sum_assignment(dtyp
     assert _assignment(
         empty, torch.zeros(0, dtype=torch.long), torch.zeros(0, 3, dtype=torch.long)
     ).shape == (0, 3)
-
-
-def test_the_combinations_of_the_optimal_pairing_are_those_of_itertools():
-    for n in range(9):
-        for r in range(n + 1):
-            want = torch.tensor(list(itertools.combinations(range(n), r)), dtype=torch.long)
-            got = _combinations(n, r, torch.device("cpu"))
-            torch.testing.assert_close(got, want.view(math.comb(n, r), r))
 
 
 def test_zpk2sos_optimal_groups_the_poles_as_nearest_does():

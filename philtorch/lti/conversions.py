@@ -10,7 +10,7 @@ noted in each docstring.
 import math
 from collections.abc import Sequence
 from functools import reduce
-from itertools import accumulate, groupby
+from itertools import accumulate, combinations, groupby
 
 import torch
 import torch.nn.functional as F
@@ -964,14 +964,14 @@ def _from_roots(roots: Tensor, at_infinity: Tensor | None = None) -> Tensor:
     (1 - r z^{-1}), or z^{-1} for a root where the boolean ``at_infinity`` is ``True``, which
     must already be finite in ``roots``.
     """
+    if roots.numel() == 0:
+        # the empty product is 1, built from the roots to stay in their autograd graph
+        return F.pad(roots, (1, 0), value=1)
     lead = torch.ones_like(roots)
     tail = -roots
     if at_infinity is not None:
         lead = lead.masked_fill(at_infinity, 0)
         tail = tail.masked_fill(at_infinity, 1)
-    if roots.numel() == 0:
-        # the empty product, 1, or no polynomial, built from the roots to stay in their graph
-        return F.pad(roots, (1, 0), value=1)
     return _tree_prod(torch.stack((lead, tail), -1))
 
 
@@ -1251,8 +1251,7 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
         tensor(2.)
     """
     _check_sos(sos)
-    if not (sos.is_floating_point() or sos.is_complex()):
-        raise ValueError(f"sos must be floating-point or complex, got {sos.dtype}.")
+    _check_inexact(sos=sos)
     padded = sos.unsqueeze(0) if batch_index is None else _sections_by_row(sos, batch_index)[0]
     c = padded.to(padded.dtype.to_complex())
     z = _quadratic_roots(c[..., 0], c[..., 1], c[..., 2])
@@ -1352,12 +1351,11 @@ def _conjugate_items(roots: Tensor, name: str) -> tuple[Tensor, Tensor, Tensor, 
 
 
 def _paired_sections(z: Tensor, p: Tensor, k: Tensor, pairing: str) -> Tensor:
-    """The sections of the rows of ``z`` (B, M_b), ``p`` (B, M) and ``k`` (B), as
-    SciPy's ``zpk2sos`` pairs them, but all rows at once: (B, K, 5)."""
-    B, N = z.size(0), max(z.size(1), p.size(1))
+    """The sections of the rows of ``z`` (B, M_b), ``p`` (B, M) and ``k`` (B), paired as
+    :func:`zpk2sos`'s ``pairing`` says, all rows at once: (B, K, 5)."""
+    # no roots give one section of roots at 0, the gain alone
+    B, N = z.size(0), max(z.size(1), p.size(1), 1)
     real = k.dtype
-    if N == 0:
-        return F.pad(k[:, None, None], (0, 4))
     # as many zeros as poles, and an even number but for "keep_odd", with roots at 0
     N += N % 2 * (pairing != "keep_odd")
     z, p = (torch.cat([t, t.new_zeros(B, N - t.size(1))], -1) for t in (z, p))
@@ -1409,23 +1407,8 @@ def _paired_sections(z: Tensor, p: Tensor, k: Tensor, pairing: str) -> Tensor:
         z2, z2_inf = at(zv, i_z2).real, at(zi, i_z2)
         za = without(za, i_z2, second_zero)
 
-        # numerator: (1 - z1 / z) (1 - z2 / z), an infinite zero being a factor 1 / z
-        u, v = z1.real, torch.where(second_zero, z2, 0.0)
-        finite_u, finite_v = ~z1_inf, ~(second_zero & z2_inf)
-        both_finite, both_infinite = finite_u & finite_v, ~finite_u & ~finite_v
-        b0 = (z1_pair | both_finite).to(real)
-        b1 = torch.where(
-            z1_pair,
-            -2 * u,
-            torch.where(both_finite, -(u + v), (~both_infinite).to(real)),
-        )
-        b2 = torch.where(
-            z1_pair,
-            _abs_squared(z1),
-            torch.where(
-                both_finite, u * v, torch.where(both_infinite, torch.ones_like(u), -(u + v))
-            ),
-        )
+        inf = torch.stack((z1_inf, second_zero & z2_inf), -1)
+        b0, b1, b2 = _numerators(z1, torch.where(second_zero, z2, 0.0), inf, z1_pair).unbind(-1)
         # denominator: (1 - p1 / z) (1 - p2 / z), p2 being 0 for a lone pole
         q = torch.where(second_pole, p2, 0.0)
         a1 = torch.where(p1_pair, -p1.real * 2, -(p1.real + q))
@@ -1436,11 +1419,26 @@ def _paired_sections(z: Tensor, p: Tensor, k: Tensor, pairing: str) -> Tensor:
     return _with_gain(torch.stack(sections[::-1], 1), k)
 
 
+def _numerators(z1: Tensor, z2: Tensor, inf: Tensor, pair: Tensor) -> Tensor:
+    """Section numerators (..., 3): of the pair z1, conj(z1) where ``pair``, otherwise of the
+    factors 1 - z_i z^-1 of z1 and z2, a factor z^-1 for a zero where ``inf`` (..., 2) is
+    set."""
+    u, w = z1.real, z2.real
+    lead_u, lead_w = (~inf).to(u.dtype).unbind(-1)
+    tail_u, tail_w = (-u).masked_fill(inf[..., 0], 1), (-w).masked_fill(inf[..., 1], 1)
+    return torch.stack(
+        (
+            torch.where(pair, 1.0, lead_u * lead_w),
+            torch.where(pair, -2 * u, lead_u * tail_w + tail_u * lead_w),
+            torch.where(pair, _abs_squared(z1), tail_u * tail_w),
+        ),
+        -1,
+    )
+
+
 def _with_gain(sos: Tensor, k: Tensor) -> Tensor:
     """Sections (B, K, 5) with the gains k (B) in the first section's numerator."""
-    gain = torch.where(
-        torch.arange(sos.size(1), device=sos.device) == 0, k[:, None], torch.ones_like(k[:, None])
-    )
+    gain = F.pad(k[:, None], (0, sos.size(1) - 1), value=1.0)
     # + 0.0 turns the -0.0 of a zero coefficient into 0.0
     return torch.cat([sos[..., :3] * gain[..., None], sos[..., 3:]], -1) + 0.0
 
@@ -1490,32 +1488,6 @@ def _assignment(cost: Tensor, which: Tensor, columns: Tensor) -> Tensor:
             j0 = j1
     rows = torch.arange(n, device=cost.device).expand(P, n)
     return torch.empty_like(rows).scatter(1, p[:, 1:] - 1, rows)
-
-
-def _combinations(n: int, r: int, device: torch.device) -> Tensor:
-    """Every r of range(n), (C(n, r), r), in lexicographic order, unranked on the device
-    in n steps: torch.combinations would build all n^r tuples."""
-    if r == 0:
-        return torch.zeros(1, 0, dtype=torch.long, device=device)
-    rank = torch.arange(math.comb(n, r), device=device)
-    # C(m, s) for m < n and s < r, by Pascal's rule
-    row = F.pad(torch.ones(1, dtype=torch.long, device=device), (0, r - 1))
-    rows = [row]
-    for _ in range(n - 1):
-        row = row + F.pad(row, (1, 0))[: len(row)]
-        rows.append(row)
-    binom = torch.stack(rows)
-    out = rank.new_zeros(len(rank), r)
-    left = torch.full_like(rank, r)
-    for j in range(n):
-        # the combinations that take j next, of the left - 1 that follow from n - 1 - j
-        place = (r - left).clamp(max=r - 1)[:, None]
-        starting = binom[n - 1 - j].gather(0, (left - 1).clamp(min=0))
-        take = (left > 0) & (rank < starting)
-        out = out.scatter(1, place, torch.where(take[:, None], j, out.gather(1, place)))
-        rank = torch.where(take | (left == 0), rank, rank - starting)
-        left = left - take.long()
-    return out
 
 
 def _optimal_sections(
@@ -1568,7 +1540,7 @@ def _optimal_sections(
             (zr[..., None] - slots[rows].reshape(n, 1, N)).abs().masked_fill(zr_inf[..., None], 0)
         )
         # every choice of c sections for the pairs; the real zeros take the others' slots
-        chosen = _combinations(K, c, zv.device)
+        chosen = torch.tensor(list(combinations(range(K), c)), dtype=torch.long, device=zv.device)
         rest = torch.zeros(len(chosen), K, dtype=torch.int8, device=zv.device)
         rest = rest.scatter(1, chosen, 1).argsort(dim=-1, stable=True)[:, : K - c]
         rest = torch.stack((2 * rest, 2 * rest + 1), -1).flatten(1)
@@ -1595,18 +1567,7 @@ def _optimal_sections(
         zpair = zpair.index_put((rows,), pair)
         zinf = zinf.index_put((rows,), flat_inf.view(n, K, 2))
 
-    # numerators: a pair's, or the product of the factors 1 - z / z_i, z^-1 for z_i = inf
-    u, w = zs[..., 0].real, zs[..., 1].real
-    lead_u, lead_w = (~zinf[..., 0]).to(u.dtype), (~zinf[..., 1]).to(u.dtype)
-    tail_u, tail_w = (-u).masked_fill(zinf[..., 0], 1), (-w).masked_fill(zinf[..., 1], 1)
-    b = torch.stack(
-        (
-            torch.where(zpair, 1.0, lead_u * lead_w),
-            torch.where(zpair, -2 * u, lead_u * tail_w + tail_u * lead_w),
-            torch.where(zpair, _abs_squared(zs[..., 0]), tail_u * tail_w),
-        ),
-        -1,
-    )
+    b = _numerators(zs[..., 0], zs[..., 1], zinf, zpair)
     a1 = torch.where(paired, -2 * p1.real, -(p1 + p2).real)
     a2 = torch.where(paired, _abs_squared(p1), (p1 * p2).real)
     sos = torch.cat((b, torch.stack((a1, a2), -1)), -1)
@@ -1894,7 +1855,8 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """
     b, a, batched = _tf_inputs(b, a)
     b, a, C, D = _ssm.direct_form(b, a)
-    B = (torch.arange(a.size(-1), device=a.device) == 0).to(a.dtype).expand_as(a)
+    B = torch.zeros_like(a)
+    B[..., :1] = 1
     model = companion(a), B, C, D
     return model if batched else tuple(t[0] for t in model)
 
@@ -1923,14 +1885,8 @@ def _ss_inputs(
 def _characteristic(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     """The numerator (batch, M + 1) and denominator (batch, M) of :func:`ss2tf` for a batched
     model, and A's eigenvalues (batch, M), complex."""
-    M = A.size(-1)
     poles, shifted = torch.linalg.eigvals(torch.stack((A, A - B[..., :, None] * C[..., None, :])))
-    if M == 0:
-        return D[:, None], D.new_empty(D.size(0), 0), poles
-    if D.size(0) == 0:
-        # polymul takes no empty batch; as the lattice conversions do, the result is built anew
-        return D.new_empty(0, M + 1), D.new_empty(0, M), poles
-    a, b = (_tree_prod(torch.stack((torch.ones_like(lam), -lam), -1)) for lam in (poles, shifted))
+    a, b = _from_roots(poles), _from_roots(shifted)
     # the polynomials' first coefficient is 1: b = det(I - (A - B C^T) z^-1) + (D - 1) a
     b = b + (D - 1)[:, None] * a
     a = a[:, 1:]
