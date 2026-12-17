@@ -82,8 +82,8 @@ See `philtorch/mat.py` for examples.
   - Say when an output can be empty, such as a direct term of a filter with fewer zeros than poles.
 - **Package conventions:** state them in Args, next to the argument they concern: `a` without its leading 1, and shapes batch first and time second.
   Don't mention the missing `axis` argument.
-- **Differences from SciPy and NumPy:** write one sentence ("This computes what :func:`scipy.signal.dlsim` does with ``x0=zi``."), or one per difference that changes how a call is written or what it returns.
-  Where it helps, add how to recover SciPy's behaviour: "Unlike :func:`numpy.vander`, this function returns the powers of :attr:`x` in ascending order."
+- **Differences from SciPy:** a function that shares its name with a SciPy one, such as `lfilter` or `filtfilt`, states each difference that changes how a call is written or what it returns, in one sentence: "Unlike :func:`scipy.signal.lfilter_zi`, this function takes ``(a, b)``."
+  Other functions follow PhilTorch's own conventions and don't compare themselves with SciPy, NumPy or MATLAB.
 - **Examples:** add an `Example::` block of doctests where it helps; they assume `torch` is imported.
   Start each case with a comment stating it in the docstring's notation, such as `# (1 + z^-1) / (1 - 0.5 z^-1)`.
   Add the module to `MODULES` in `tests/test_docstrings.py`, which runs every example, or for Triton code to `CUDA_MODULES` in `tests/test_docstrings_cuda.py`, which runs on CUDA machines only.
@@ -94,13 +94,13 @@ See `philtorch/mat.py` for examples.
 - **What, not how.** Say what the function computes and returns: the formula, shapes, dtypes, errors, and caveats that change the output or its accuracy.
   Leave out how it computes when the user can't see it: kernels, scans, trees of products, solves, chunking.
   The equation a result solves is a what.
-- **Enough to use it.** Give what a caller needs to call the function and read its result, at the depth of its SciPy, NumPy or PyTorch counterpart, and cite the paper or book for the theory.
+- **Enough to use it.** Give what a caller needs to call the function and read its result, and cite the paper or book for the theory.
   Use a symbol only for what the function takes, returns or computes, and words for what the caller handles alone.
 - **Numbers by example, not in the text.** Measured errors, timings and speed-ups go in pull requests and issue artifacts.
   State accuracy qualitatively, as SciPy's `sosfilt` does ("designed to minimize numerical precision errors for high-order filters").
   - An example may show the stabler of two ways to compute something, as NumPy's `expm1` does: comment the right value, then print both ways on a case where they plainly differ.
   - Don't show tolerances or thresholds, such as `atol`.
-- **Notes the user can act on.** A `Note:` states a difference from SciPy or NumPy that changes a call or its output, or the cost of an option the user chooses.
+- **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy function that changes a call or its output.
   It doesn't state a limitation that no argument avoids.
   It doesn't repeat Args, Returns, Raises, the main text or a package convention.
   A docstring has at most one `Note:`.
@@ -140,8 +140,8 @@ Write signals with brackets.
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |
 
 `k` is only an index, never a gain or a coefficient, except in two groups of functions.
-Those that mirror SciPy (`residuez`, `invresz`) keep SciPy's `k` for the direct term.
-The lattice and waveguide functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`, `wg2ss`, and `waveguide` in `lti` and `lpv`) use `k` for the reflection coefficients, as MATLAB does.
+`residuez` and `invresz` use `k` for the direct term.
+The lattice and waveguide functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`, `wg2ss`, and `waveguide` in `lti` and `lpv`) use `k` for the reflection coefficients.
 Where an argument such as `delayed_form` selects between two forms, show both equations, not one parameterised equation.
 Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`.
 Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
