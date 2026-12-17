@@ -960,6 +960,17 @@ _LTI_FILTERING_CASES = [
         "k must be floating-point or complex",
         id="rc2poly-k-integer",
     ),
+    # rc2lar(k) and lar2rc(lar): real floating-point only
+    pytest.param(
+        lambda: lti.rc2lar(torch.tensor([0.5 + 0.1j])),
+        "k must be real floating-point",
+        id="rc2lar-k-complex",
+    ),
+    pytest.param(
+        lambda: lti.lar2rc(torch.tensor([1, 2])),
+        "lar must be real floating-point",
+        id="lar2rc-lar-integer",
+    ),
     # latc2tf(k, v): k and v of one dtype and device, v with a coefficient
     pytest.param(
         lambda: lti.latc2tf(_ones(3), _ones(4).float()),

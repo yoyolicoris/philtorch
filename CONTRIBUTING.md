@@ -127,14 +127,14 @@ Write signals with brackets.
 | `F(z)`, `f_i` | the FIR part of an expansion, and its coefficients |
 | `r_i`, `p_i`, `j_i` | residues, poles and powers of a partial fraction expansion, one per term |
 | `U`, `m_i`, `r_{ij}` | the number of distinct poles of an expansion, their multiplicities, and the residue of pole `i` at power `j` |
-| `k_m`, `v_m`; `m` | the reflection and ladder coefficients of a lattice, and its stage index: `k_1, ..., k_M`, `v_0, ..., v_{M_b}` |
+| `k_m`, `v_m`, `\lambda_m`; `m` | the reflection and ladder coefficients and log area ratios of a lattice, and its stage index: `k_1, ..., k_M`, `v_0, ..., v_{M_b}` |
 | `A_m(z)`, `\tilde{A}_m(z)` | the stage-`m` polynomial of a lattice and its backward polynomial `z^{-m} \overline{A_m(1 / \bar{z})}` |
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of lattice stage `m` |
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of normalised lattice stage `m`; `c_j` for junction `j` of a normalised waveguide |
 | `S`, `j` | the number of waveguide sections and its junction index, `j = 0, ..., S`; in `sos2tf`, `sos2ss` and `sosfilt`, the flat number of sections of all the filters |
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |
-| `g_i` | the gain of section `i` of a waveguide; `g` is a direct gain |
+| `g_i` | the gain of section `i` of a waveguide |
 | `D` | a delay in samples |
 | `\text{batch}` | the batch size in a docstring that takes, returns or shows a matrix `B`, and in `tf2latc`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |

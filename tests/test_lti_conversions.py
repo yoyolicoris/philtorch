@@ -11,12 +11,14 @@ from scipy.optimize import linear_sum_assignment
 from philtorch.lti import (
     cascade_ss,
     invresz,
+    lar2rc,
     latc2ss,
     latc2tf,
     latcfilt,
     lfilter,
     pfefilt,
     poly2rc,
+    rc2lar,
     rc2poly,
     residuez,
     sos2pfe,
@@ -705,6 +707,26 @@ def test_normalised_latc2ss_is_the_plain_lattice_with_a_rescaled_ladder():
         _state_space_response(*latc2ss(k, v, normalised=True), z),
         _state_space_response(*latc2ss(k, v * scale), z),
     )
+
+
+def test_rc2lar_is_the_log_area_ratio():
+    torch.manual_seed(0)
+    k = _random_k(2, 3, M=4, dtype=F64)  # any shape
+    torch.testing.assert_close(rc2lar(k), torch.log((1 + k) / (1 - k)))
+
+
+def test_rc2lar_and_lar2rc_are_inverse():
+    torch.manual_seed(0)
+    k = _random_k(3, M=5, dtype=F64)
+    torch.testing.assert_close(lar2rc(rc2lar(k)), k)
+
+
+def test_lar_conversions_in_half_precision_are_single_precision_results_cast_back():
+    torch.manual_seed(0)
+    k = _random_k(3, M=4, dtype=torch.float16)
+    lar = torch.randn(3, 4).half()
+    for convert, x in [(rc2lar, k), (lar2rc, lar)]:
+        _assert_single_precision_cast_back((convert(x),), (convert(x.float()),), torch.float16)
 
 
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
