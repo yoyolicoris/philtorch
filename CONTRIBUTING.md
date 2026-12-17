@@ -8,7 +8,7 @@ Keep contributions focused and easy to review, and keep the numerical behaviour 
 - Check the [issue tracker](https://github.com/yoyolicoris/philtorch/issues) and [project roadmap](https://github.com/users/yoyolicoris/projects/5) for related work.
 - For a bug, open a report with a minimal reproduction.
 - For a new API or a substantial behaviour change, open a feature request first, to agree the scope.
-- Keep unrelated refactors, formatting and documentation rewrites out of the pull request.
+- Keep unrelated refactors, formatting, documentation rewrites, generated files and unneeded dependency changes out of the pull request.
 
 ## Development setup
 
@@ -92,7 +92,7 @@ See `philtorch/mat.py` for examples.
 ### Content
 
 - **What, not how.** Say what the function computes and returns: the formula, shapes, dtypes, errors, and caveats that change the output or its accuracy.
-  Leave out how it computes when the user can't see it: kernels, scans, trees of products, solves, chunking.
+  Leave out how it computes when the user can't see it: kernels, scans, solves, chunking.
   The equation a result solves is a what.
 - **Enough to use it.** Give what a caller needs to call the function and read its result, and cite the paper or book for the theory.
   Use a symbol only for what the function takes, returns or computes, and words for what the caller handles alone.
@@ -149,7 +149,7 @@ Give a product or sum explicit bounds, not a condition subscript such as `\prod_
 ## Pull requests
 
 Open pull requests against `dev`, not `main`, with a body that follows `.github/pull_request_template.md`.
-
+Add tests for new behaviour, or explain why none apply.
 ## PyTorch updates
 
 The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs every Monday and from the Actions tab ("Run workflow"), and never merges or approves anything.
@@ -181,7 +181,7 @@ The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs ever
   Store it as the repository secret `COPILOT_GITHUB_TOKEN`.
   The repository variable `COPILOT_MODEL` picks the model (default `auto`).
 
-To run the update by hand, run `python scripts/update_torch_matrix.py`, which edits the files in place.
+To update by hand, run `python scripts/update_torch_matrix.py`, which edits the files in place.
 For the issue, run `scripts/pytorch_release_impact.py --prepare DIR` (with `GH_TOKEN` set), then `copilot -p "$(cat DIR/prompt.md)" -s --available-tools=none --deny-tool=shell --deny-tool=write --deny-tool=url --disable-builtin-mcps > DIR/summary.md` from an empty directory, then `--post DIR --summary-file DIR/summary.md --dry-run`, which prints the issue instead of opening it.
 
 ## Releasing

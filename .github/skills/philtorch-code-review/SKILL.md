@@ -53,7 +53,7 @@ Review what was asked: the pull request, every pull request of a stack, and unco
   No backward-only kernel; gradients to any order; the eager and compiled paths agree.
 - **Public functions:** "Conventions" and "Architecture".
   Shapes, dtypes and devices, empty inputs (accepted by the usual path, with a guard only where it would fail or do large work for nothing), coefficients, explicit choices; for a function that mixes real and complex, run each combination its checks accept and confirm it is listed and computed right; no fallback that hides the `NotImplementedError`; an integer `unroll_factor` gives the kernels' results and gradients; functions, not stateful classes; a SciPy mirror tested against SciPy.
-- **Triton kernels:** "Architecture".
+- **Triton kernels:** "Architecture" and "Tests and CI".
   `_*_kernels.py` names, `check_cuda_triton`, `custom_op`s with differentiable backward passes.
 - **Tests:** "Tests and CI".
   `cuda` marks and the CUDA path filter; subprocesses run with `cwd=tmp_path`.
@@ -65,7 +65,7 @@ Review what was asked: the pull request, every pull request of a stack, and unco
   A new public function is in `docs/api/*.rst`; a module with examples is in `tests/test_docstrings.py`.
 - **Adapted code:** its licence allows it; no GPL or LGPL, not even in a comment.
 - **Build and CI** (`setup.py`, `build_support.py`, `pixi.toml`, `.github/workflows/`): "Commands", "Architecture" and "Tests and CI".
-  The torch floor holds, and no paid GPU job is added.
+  The torch floor holds (`CONTRIBUTING.md`, "The floor"), and no paid GPU job is added.
 - **The pull request:** targets `dev`, follows `.github/pull_request_template.md`, and passes CI; read the logs of failed jobs.
 
 ## Report

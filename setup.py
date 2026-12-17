@@ -133,7 +133,8 @@ except ImportError:
     else:
         raise RuntimeError(
             "philtorch could not `import torch` while building its "
-            "C++/CUDA extension. Install torch first (see README), then "
+            "C++/CUDA extension. Install torch first (see "
+            "https://philtorch.readthedocs.io/en/stable/install.html), then "
             "reinstall/rebuild with `--no-build-isolation` so the build "
             "sees it."
         )

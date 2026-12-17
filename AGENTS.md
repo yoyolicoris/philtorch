@@ -56,7 +56,7 @@ pixi run cycles                  # import cycles
 pixi run docs                    # Sphinx with -W: warnings are errors
 ```
 
-Locally, run only the tests that exercise the change, selected by name (node IDs or `-k`), and state why they cover it.
+Locally, run only the tests that exercise the change, selected by name (node IDs or `-k`), and state which tests you ran and why they cover it.
 Run the full suite only when the maintainer asks.
 
 Benchmarks run as `pixi run python benchmarks/<name>.py`.
@@ -83,7 +83,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
 
 ## Native ops
 
-- **Autograd in two places, one gradient.** An op's eager path is an `autograd.Function`.
+- **Autograd in two places, one gradient.** An op's eager path is an `autograd.Function`, which also defines `jvp` and `vmap`.
   Under `torch.compile`, code calls the op itself, whose `torch.library.register_autograd` serves Dynamo, which can't trace an `autograd.Function` with a `jvp`.
   Both call one gradient function, as `_recur.py` does.
   Write a backward with the op and differentiable PyTorch ops, never a backward-only kernel, for derivatives of any order.
@@ -92,7 +92,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
 - **Stable ABI:** the sources use only PyTorch's stable C++ API (`torch/csrc/stable`, `torch/headeronly`), so one binary loads on every torch from `MIN_TORCH` (`build_support.py`) on.
   Include `stable_support.h` first: it sets `TORCH_TARGET_VERSION` to `MIN_TORCH` and holds what the stable API lacks.
   Never include ATen, `c10/cuda`, `torch/torch.h` or `torch/extension.h`.
-  Metal sources add only torch's Metal C shim (`torch/csrc/inductor/aoti_torch/c/shim_mps.h`), accumulate in `float`, switch on the dtype themselves and use `STD_TORCH_CHECK`.
+  Metal sources add only torch's Metal C shim (`torch/csrc/inductor/aoti_torch/c/shim_mps.h`), accumulate in `float` (`float2` for complex, `long` for int64), switch on the dtype themselves and use `STD_TORCH_CHECK`.
 - **Portable C++:** C++17, as the oldest supported PyTorch builds use (no `<bit>`).
 - **Graph-capturable launches:** no host-to-device copy or synchronisation in the launch path.
   Prefer arguments valid by construction to device-side asserts.
@@ -113,7 +113,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   Inside philtorch, pass shapes whose first reading, in the callee's documented order, is the one meant, for every size: `lpv.state_space` reads a per-signal `(B, N)` D as shared and time-varying when B = N.
   Code that accepts an unlisted shape is a bug to report.
 - **Dtypes and devices:** every tensor that enters a function's arithmetic has the dtype and device of its main input, usually `x`.
-  A function that mixes real and complex tensors by design, as `pfefilt` and `diag_state_space` do, lists the combinations it takes in its docstring and checks exactly those, and keeps one precision.
+  A function that mixes real and complex tensors by design, as `pfefilt` and `diag_state_space` do, lists the combinations it takes in its docstring and checks exactly those, with one precision throughout: a precision-only check is too loose.
   A mismatch raises a `ValueError`, listed in `Raises:`.
   Tensors only passed to a user's callable, such as `newton_solve`'s `x` and `params`, aren't checked.
   Some functions keep deliberate exceptions, such as `lfilter`'s empty `a` of any dtype: read the docstring and tests before tightening a check.
@@ -133,7 +133,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   The rule covers every function a change touches.
 - **Choices are explicit arguments:** filter forms (`df2`, `tdf2`, `df1`, `tdf1`), LTI `lfilter` backends (`"ssm"`, `"diag_ssm"`) and LPV ones (`"ssm"`, `"torchlpc"`).
 - **Imports:** modules depend on each other one way, and every import sits at the top of its file.
-  A function-level import is only for a dependency that may be absent at import time, such as Triton or torch in `setup.py`, and carries `# noqa: PLC0415` and its reason (the Triton kernels' test modules, which `pyproject.toml` names, are exempt).
+  A function-level import is only for a dependency that may be absent at import time, such as Triton (and so the `_*_kernels.py` modules, which import it at their top) or torch in `setup.py`, and carries `# noqa: PLC0415` and its reason (the Triton kernels' test modules, which `pyproject.toml` names, are exempt).
   Never break a cycle with one: move shared code to the module both import, or to the lower one.
   Ruff's `PLC0415` and `pixi run cycles` catch both.
 - **Docstrings** follow `CONTRIBUTING.md`, "Docstrings", through the `philtorch-docstring` skill, on every edit, trims included.
