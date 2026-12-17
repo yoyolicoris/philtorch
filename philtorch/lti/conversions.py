@@ -1492,6 +1492,32 @@ def _assignment(cost: Tensor, which: Tensor, columns: Tensor) -> Tensor:
     return torch.empty_like(rows).scatter(1, p[:, 1:] - 1, rows)
 
 
+def _combinations(n: int, r: int, device: torch.device) -> Tensor:
+    """Every r of range(n), (C(n, r), r), in lexicographic order, unranked on the device
+    in n steps: torch.combinations would build all n^r tuples."""
+    if r == 0:
+        return torch.zeros(1, 0, dtype=torch.long, device=device)
+    rank = torch.arange(math.comb(n, r), device=device)
+    # C(m, s) for m < n and s < r, by Pascal's rule
+    row = F.pad(torch.ones(1, dtype=torch.long, device=device), (0, r - 1))
+    rows = [row]
+    for _ in range(n - 1):
+        row = row + F.pad(row, (1, 0))[: len(row)]
+        rows.append(row)
+    binom = torch.stack(rows)
+    out = rank.new_zeros(len(rank), r)
+    left = torch.full_like(rank, r)
+    for j in range(n):
+        # the combinations that take j next, of the left - 1 that follow from n - 1 - j
+        place = (r - left).clamp(max=r - 1)[:, None]
+        starting = binom[n - 1 - j].gather(0, (left - 1).clamp(min=0))
+        take = (left > 0) & (rank < starting)
+        out = out.scatter(1, place, torch.where(take[:, None], j, out.gather(1, place)))
+        rank = torch.where(take | (left == 0), rank, rank - starting)
+        left = left - take.long()
+    return out
+
+
 def _optimal_sections(
     zv: Tensor, zc: Tensor, zi: Tensor, pv: Tensor, pc: Tensor, pa: Tensor
 ) -> Tensor:
@@ -1529,7 +1555,6 @@ def _optimal_sections(
     read = counts.tolist()
     present = sorted(set(read))
     groups = counts.argsort(stable=True).split([read.count(c) for c in present])
-    sections_of = torch.arange(K, device=zv.device)
     for c, rows in zip(present, groups):
         n = len(rows)
         zp, zr, zr_inf = zv[rows, :c], zv[rows, c : N - c], zi[rows, c : N - c]
@@ -1543,7 +1568,7 @@ def _optimal_sections(
             (zr[..., None] - slots[rows].reshape(n, 1, N)).abs().masked_fill(zr_inf[..., None], 0)
         )
         # every choice of c sections for the pairs; the real zeros take the others' slots
-        chosen = torch.combinations(sections_of, c) if c else sections_of.new_zeros(1, 0)
+        chosen = _combinations(K, c, zv.device)
         rest = torch.zeros(len(chosen), K, dtype=torch.int8, device=zv.device)
         rest = rest.scatter(1, chosen, 1).argsort(dim=-1, stable=True)[:, : K - c]
         rest = torch.stack((2 * rest, 2 * rest + 1), -1).flatten(1)
