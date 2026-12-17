@@ -63,28 +63,49 @@ y, _ = lfilter(b, a, x, zi=zi * x[0])
 y_zero_phase = filtfilt(b, a, x)
 ```
 
+## Examples
+
+### Fibonacci numbers with `state_space`
+
+`philtorch.lti.state_space` computes
+
+```math
+\begin{aligned}
+\mathbf{h}_{n+1} &= \mathbf{A} \mathbf{h}_n + \mathbf{B} \mathbf{x}_n, \\
+\mathbf{y}_n &= \mathbf{C} \mathbf{h}_n + \mathbf{D} \mathbf{x}_n.
+\end{aligned}
+```
+
+Setting the following, with $\mathbf{B} = \mathbf{D} = 0$ and no input, yields the Fibonacci numbers:
+
+```math
+\mathbf{A} = \begin{bmatrix} 1 & 1 \\ 1 & 0 \end{bmatrix}, \qquad
+\mathbf{C} = \begin{bmatrix} 1 & 0 \end{bmatrix}, \qquad
+\mathbf{h}_0 = \begin{bmatrix} 1 \\ 0 \end{bmatrix}.
+```
+
+```python
+import torch
+
+from philtorch.lti import state_space
+
+A = torch.tensor([[1, 1], [1, 0]])
+C = torch.tensor([1, 0])
+x = torch.zeros(1, 10).long()
+h0 = torch.tensor([1, 0])
+y, _ = state_space(A, x, C=C, zi=h0)
+print(y)
+```
+
+```text
+tensor([[ 1,  1,  2,  3,  5,  8, 13, 21, 34, 55]])
+```
+
+This produces the first ten Fibonacci numbers, where $F_n = F_{n-1} + F_{n-2}$ with $F_0 = F_1 = 1$.
+
+### Learning filter parameters
+
 The [low-pass estimation notebook](examples/estimate_lowpass.ipynb) demonstrates learning filter parameters by gradient descent.
-
-## Choose the right API
-
-The supported high-level interfaces are exported from [`philtorch.lti`](philtorch/lti/__init__.py) for fixed coefficients, [`philtorch.lpv`](philtorch/lpv/__init__.py) for coefficients that vary over time, [`philtorch.estimation`](philtorch/estimation/__init__.py) for state estimation, and [`philtorch.align`](philtorch/align/__init__.py) for sequence alignment.
-
-| Intent | API | Notes |
-| --- | --- | --- |
-| Apply a fixed-coefficient causal IIR or FIR filter. | `philtorch.lti.lfilter` or `philtorch.lti.fir` | `lfilter` supports `df2`, `tdf2`, `df1`, and `tdf1` forms. |
-| Apply a fixed-coefficient zero-phase filter. | `philtorch.lti.filtfilt` | Runs the LTI filter forward and backward; edge padding is enabled by default and can be disabled with `padmode=None`. |
-| Construct or recover IIR filter state. | `philtorch.lti.lfilter_zi` or `philtorch.lti.lfiltic` | These helpers use the same normalised `a0 = 1` coefficients as `lfilter`. |
-| Apply a time-varying filter. | `philtorch.lpv.lfilter`, `philtorch.lpv.fir`, or `philtorch.lpv.allpole` | Coefficient tensors include a time dimension aligned with the input. `lpv.lfilter` defaults to `backend="ssm"`; `backend="torchlpc"` does not support `form="tdf2"`. |
-| Evaluate a scalar linear recurrence. | `philtorch.lti.linear_recurrence` or `philtorch.lpv.linear_recurrence` | Choose the namespace according to whether the recurrence coefficient is fixed or time-varying. |
-| Evaluate a state-space system. | `philtorch.lti.state_space` or `philtorch.lpv.state_space` | Use `state_space_recursion` directly when only the internal state sequence is needed. |
-| Estimate the states of a linear Gaussian state-space model from noisy measurements. | `philtorch.estimation.kalman_filter` or `philtorch.estimation.kalman_smoother` | `A`, `C`, `Q`, and `R` shared, time-varying, per signal, or both; uses PyTorch's `associative_scan` in generic mode. |
-| Align two sequences, or measure their distance, by dynamic time warping. | `philtorch.align.dtw`, `philtorch.align.dtw_path`, or `philtorch.align.soft_dtw_divergence` | **CUDA GPUs only.** Takes a `(B, N, M)` cost, or features `x=` and `y=`; `gamma=0` for DTW, positive for soft-DTW, whose gradient with respect to the cost is the alignment. |
-| Train a sequence model on unsegmented targets with the CTC loss, or align targets to frames. | `philtorch.align.ctc_loss` or `philtorch.align.forced_align` | **CUDA GPUs only.** Takes the arguments of `torch.nn.functional.ctc_loss`, batch first, and is faster than it on long inputs with up to about 60 labels. |
-| Infer or decode the states of a hidden Markov model. | `philtorch.estimation.hmm_filter`, `philtorch.estimation.hmm_smoother`, or `philtorch.estimation.hmm_viterbi` | **CUDA GPUs only.** Takes log-probabilities, and suits small state spaces on long sequences, as the work grows as K³. |
-| Fit a Kalman or hidden Markov model by expectation-maximisation. | `philtorch.estimation.em` with `philtorch.estimation.kalman_em_step` or `philtorch.estimation.hmm_em_step` | Parameters shared by all signals or one per signal; `hmm_em_step` is **CUDA GPUs only.** |
-| Evaluate an LTI state-space system through eigendecomposition. | `philtorch.lti.diag_state_space` | Requires a diagonalisable `A`, or explicitly supplied `L`, `V`, and/or `Vinv`; diagonalisation failures propagate. |
-| Evaluate an LTI system whose states are delay lines, such as a feedback delay network. | `philtorch.lti.delay_state_space` | Takes one positive integer delay per line, with optional absorption filters on each line. |
-| Apply an LTI comb filter or cubic-spline interpolation. | `philtorch.lti.comb_filter` or `philtorch.lti.cubic_spline` | These utilities are also part of the public LTI exports. |
 
 ## Project links
 
