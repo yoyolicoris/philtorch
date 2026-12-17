@@ -102,9 +102,9 @@ Attach a chart that says more than a table as a PNG with `--attach <file>#<alt t
 - **Coefficients:** the denominator `a` excludes `a0`, so SciPy-equivalent calls prepend `1.0`.
   `lfilter_zi` takes `(a, b)`, the reverse of SciPy's order.
 - **Shapes:** filters, lti and lpv, take signals of `(B, T)` or `(T,)`, coefficients of `(B, M)` or `(M,)`, time-varying ones of `(B, T, M)` or `(T, M)`, and an initial state of `(B, M)` or `(M,)`, as `lfilter` does.
-  Unbatched ones are shared across the signals, and `utils._check_batching` checks them.
-  State-space functions, recursions and the `interp` functions take a batched `x` only.
-  Conversions, such as `lfilter_zi`, take `(M,)` or `(B, M)`, checked with `lti.conversions._as_batch`: a caller with more dimensions reshapes.
+  Unbatched ones are shared across signals; `utils._check_batching` checks them.
+  State-space functions, recursions and `interp` functions take a batched `x` only.
+  Conversions, such as `lfilter_zi`, take `(M,)` or `(B, M)`, checked with `lti.conversions._as_batch`: a caller with more dimensions reshapes; elementwise `rc2lar` and `lar2rc` take any shape.
   Layouts that aren't vectors, such as second-order sections `(K, 5)`, state-space matrices and `pfefilt`'s terms, which `batch_index` assigns to signals, keep their own, as their docstrings list.
   `wg2ss` checks its own shapes, the waveguides take several input signals per batch, `(B, T, F)` or `(T, F)`, and `comb_filter`'s `a` is one coefficient, `()` or `(B,)`.
   The alignment and estimation APIs are batch first: `(B, T, C)`.
@@ -117,9 +117,9 @@ Attach a chart that says more than a table as a PNG with `--attach <file>#<alt t
   A mismatch raises a `ValueError`, listed in `Raises:`.
   Tensors only passed to a user's callable, such as `newton_solve`'s `x` and `params`, aren't checked.
   Some functions keep deliberate exceptions, such as `lfilter`'s empty `a` of any dtype: read the docstring and tests before tightening a check.
-  Never promote or downcast silently, and never let a path-dependent `RuntimeError` reach the user.
+  Never promote or downcast silently, nor let a path-dependent `RuntimeError` reach the user.
   Check with `utils._check_shared` in the public function, before any dispatch on `unroll_factor`, form, backend or `transpose`, and don't use `torch.promote_types`.
-  Arguments documented as integer tensors raise a `ValueError` when they aren't.
+  Integer arguments raise a `ValueError` when they aren't integer tensors.
 - **Half precision:** kernels accumulate float16, bfloat16 and complex32 themselves; Python code follows one rule.
   - Coefficient arithmetic, time-varying included (state-space models, initial states, conversions, poles, residues), runs in `utils._accumulation_dtype` and casts its result back once.
     A function of coefficients alone takes `utils._in_accumulation_dtype`; one that also filters signals, as `diag_state_space` does, casts its coefficients itself.
