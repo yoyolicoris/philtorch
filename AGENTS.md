@@ -72,6 +72,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
 - **Filters: `lti/` (time-invariant) and `lpv/` (parameter-varying).** `lti/ssm.py` and `lpv/ssm.py` validate their own layouts of A and share one engine, `philtorch/_ssm.py`.
   With `unroll_factor=None`, the default, it runs the operator of `philtorch/_recur.py`, which solves h[t] = A[t] h[t − 1] + x[t] for any state size M.
   The operator's `NotImplementedError` for want of a kernel reaches the user with a hint: there is no silent fallback.
+  Both modules' `linear_recurrence`, the scalar case, runs the engine's own `scalar_recursion`, not `_recur.py`.
 - **`estimation/` (Kalman, HMM) and `align/` (DTW, soft-DTW, CTC):** Kalman is pure PyTorch.
   HMM and alignment are Triton kernels, on CUDA only, wrapped as `torch.library.custom_op`s with `register_autograd` and differentiable backward passes.
   Every entry point calls `philtorch._triton.check_cuda_triton`, and its docstring carries that module's shared `Note:`.
@@ -80,6 +81,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   Shipped Triton kernels stay unless a CUDA port is practical.
   cuTile waits until it runs on every architecture the CUDA wheels target, Hopper included.
   `estimation/` and `align/` ship only parallel implementations: sequential ones are test references.
+- `philtorch/prototype/` holds unreleased research code.
 
 ## Native ops
 
@@ -95,7 +97,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   Metal sources add only torch's Metal C shim (`torch/csrc/inductor/aoti_torch/c/shim_mps.h`), accumulate in `float` (`float2` for complex, `long` for int64), switch on the dtype themselves and use `STD_TORCH_CHECK`.
 - **Portable C++:** C++17, as the oldest supported PyTorch builds use (no `<bit>`).
 - **Graph-capturable launches:** no host-to-device copy or synchronisation in the launch path.
-  Prefer arguments valid by construction to device-side asserts.
+  Prefer arguments valid by construction to device-side asserts, whose tests need a subprocess, as an assert ends the CUDA context.
 - **Other streams:** a test of a tensor's use on another stream launches the kernels once first: lazy module loading hides races.
 
 ## Conventions
@@ -106,7 +108,8 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
   Unbatched ones are shared across the signals, and `utils._check_batching` checks them.
   State-space functions, recursions and the `interp` functions take a batched `x` only.
   Conversions, such as `lfilter_zi`, take `(M,)` or `(B, M)`, checked with `lti.conversions._as_batch`: a caller with more dimensions reshapes.
-  Layouts that aren't vectors, such as second-order sections `(K, 5)` and state-space matrices, keep their own, as their docstrings list.
+  Layouts that aren't vectors, such as second-order sections `(K, 5)`, state-space matrices and `pfefilt`'s terms, which `batch_index` assigns to signals, keep their own, as their docstrings list.
+  The waveguides take several input signals per batch, `(B, T, F)` or `(T, F)`, and `comb_filter`'s `a` is one coefficient, `()` or `(B,)`.
   The alignment and estimation APIs are batch first: `(B, T, C)`.
   A function takes exactly the shapes its docstring lists: a batched tensor (`b`, `a`, `zi`) has the batch size of `x`, never a batch of one broadcast to it, and an unbatched `x` counts as a batch of one.
   A result is unbatched only when every input is, and a shared `zi` with batched signals gives one final state per signal.
@@ -142,7 +145,7 @@ Rewrite a body's `![alt](./plot.png)` to the upload.
 - **Third-party code:** never port GPL or LGPL code, not even into a comment: philtorch is MIT.
   Take values measured from such a library, or derive them anew, and cite the source.
   Squash-merge a branch whose history held such a port.
-- **Markdown:** one sentence per line.
+- **Markdown:** one sentence per line; convert an older file when a change touches it.
   `tests/test_guides.py` keeps `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and `README.md` within 2,500 words each.
 
 ## Tests and CI

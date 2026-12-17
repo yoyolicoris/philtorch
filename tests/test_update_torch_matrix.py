@@ -162,7 +162,8 @@ def test_current_upstream_reproduces_the_repository_files(tmp_path, monkeypatch)
     for _ in range(2):
         run(tmp_path, urls, monkeypatch)
         assert read(tmp_path) == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(["docs", *FILES[:2]])
+    written = (p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
+    assert sorted(written) == sorted(FILES)
 
 
 @pytest.mark.parametrize(

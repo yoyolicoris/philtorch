@@ -48,7 +48,7 @@ Review what was asked: the pull request, every pull request of a stack, and unco
 ## Checks by area
 
 - **`philtorch/csrc/`:** `AGENTS.md`, "Native ops".
-  Also reads and writes at the edges of a sequence, a chunk and a partial block, synchronization between a kernel's phases, and stream use.
+  Also reads and writes at the edges of a sequence, a chunk and a partial block, synchronisation between a kernel's phases, and stream use.
 - **Autograd, `_ops.py`, `_recur.py`:** "Native ops".
   No backward-only kernel; gradients to any order; the eager and compiled paths agree.
 - **Public functions:** "Conventions" and "Architecture".
@@ -62,7 +62,7 @@ Review what was asked: the pull request, every pull request of a stack, and unco
   A new import between modules closes no cycle (`pixi run cycles`): shared code goes to the module both import.
   A deferred import or a `noqa` that hides a cycle is 🔴.
 - **Docstrings:** `CONTRIBUTING.md`, "Docstrings", as the `philtorch-docstring` skill applies it.
-  A new public function is in `docs/api/*.rst`; a module with examples is in `tests/test_docstrings.py`.
+  A new public function is in `docs/api/*.rst`; a module with examples is in `tests/test_docstrings.py`, or, for Triton code, in `CUDA_MODULES` of `tests/test_docstrings_cuda.py`.
 - **Adapted code:** its licence allows it; no GPL or LGPL, not even in a comment.
 - **Build and CI** (`setup.py`, `build_support.py`, `pixi.toml`, `.github/workflows/`): "Commands", "Architecture" and "Tests and CI".
   The torch floor holds (`CONTRIBUTING.md`, "The floor"), and no paid GPU job is added.

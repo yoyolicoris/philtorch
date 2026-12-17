@@ -52,7 +52,7 @@ pixi run cycles
 Write British English, with *-ise* spellings (*normalise*, *behaviour*, *centre*), in names, docstrings, comments, messages and documentation.
 Fix older American spellings when a change touches that code, not in a pull request of their own.
 Words from elsewhere keep their spelling: PyTorch, NumPy and SciPy names such as `torch.nn.functional.normalize`, quotations and cited titles.
-Markdown files have one sentence per line.
+Markdown files have one sentence per line; convert an older one when a change touches it.
 `tests/test_guides.py` keeps this file, `README.md`, `AGENTS.md` and `CLAUDE.md` within 2,500 words each.
 
 ## Docstrings
@@ -70,7 +70,7 @@ See `philtorch/mat.py` for examples.
 - **Citations:** cite as `` `Title`_ (Author, Year) `` in the text, with the target `` .. _Title: URL `` at the end of the docstring.
   Escape a colon in the title as `\:`, which needs a raw docstring.
   Name one or two authors (`Smith and Gossett`), or the first of three or more with `et al.`.
-  Link the published version (a DOI or the proceedings) rather than a preprint.
+  Link the published version (a DOI or the proceedings) rather than a preprint when one exists.
 - **Args:** `name (type): description`, with a lowercase description.
   Use PyTorch's types: `tuple of int`, `Tensor or None`, `str` not `string`.
   Add `optional` after the type of an argument with a default, and end its description with `Default: ...`.
@@ -82,7 +82,7 @@ See `philtorch/mat.py` for examples.
   - Say when an output can be empty, such as a direct term of a filter with fewer zeros than poles.
 - **Package conventions:** state them in Args, next to the argument they concern: `a` without its leading 1, and shapes batch first and time second.
   Don't mention the missing `axis` argument.
-- **Differences from SciPy:** a function that shares its name with a SciPy one, such as `lfilter` or `filtfilt`, states each difference that changes how a call is written or what it returns, in one sentence: "Unlike :func:`scipy.signal.lfilter_zi`, this function takes ``(a, b)``."
+- **Differences from SciPy:** a function that shares its name with a SciPy or NumPy one, such as `lfilter` or `filtfilt`, states each difference that changes how a call is written or what it returns, in one sentence: "Unlike :func:`scipy.signal.lfilter_zi`, this function takes ``(a, b)``."
   Other functions follow PhilTorch's own conventions and don't compare themselves with SciPy, NumPy or MATLAB.
 - **Examples:** add an `Example::` block of doctests where it helps; they assume `torch` is imported.
   Start each case with a comment stating it in the docstring's notation, such as `# (1 + z^-1) / (1 - 0.5 z^-1)`.
@@ -100,7 +100,7 @@ See `philtorch/mat.py` for examples.
   State accuracy qualitatively, as SciPy's `sosfilt` does ("designed to minimize numerical precision errors for high-order filters").
   - An example may show the stabler of two ways to compute something, as NumPy's `expm1` does: comment the right value, then print both ways on a case where they plainly differ.
   - Don't show tolerances or thresholds, such as `atol`.
-- **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy function that changes a call or its output.
+- **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy or NumPy function that changes a call or its output.
   It doesn't state a limitation that no argument avoids.
   It doesn't repeat Args, Returns, Raises, the main text or a package convention.
   A docstring has at most one `Note:`.
@@ -136,12 +136,12 @@ Write signals with brackets.
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |
 | `g_i` | the gain of section `i` of a waveguide; `g` is a direct gain |
 | `D` | a delay in samples |
-| `\text{batch}` | the batch size in a docstring that also uses `B` for a matrix or `B(z)` for a polynomial, such as those of the state-space functions and `tf2latc`; `B` elsewhere |
+| `\text{batch}` | the batch size in the docstrings that take, return or show a matrix `B` (`state_space`, `state_space_recursion`, `diag_state_space`, `delay_state_space`, `cascade_ss`, `sos2ss`, `latcfilt`, `wg2ss`, `waveguide`) and in `tf2latc`, which shows a polynomial `B(z)`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |
 
 `k` is only an index, never a gain or a coefficient, except in two groups of functions.
 `residuez` and `invresz` use `k` for the direct term.
-The lattice and waveguide functions (`latcfilt`, `latcfir`, `rc2poly`, `poly2rc`, `latc2tf`, `tf2latc`, `wg2ss`, and `waveguide` in `lti` and `lpv`) use `k` for the reflection coefficients.
+The lattice and waveguide functions, such as `latcfilt`, `rc2poly` and `waveguide`, use `k` for the reflection coefficients.
 Where an argument such as `delayed_form` selects between two forms, show both equations, not one parameterised equation.
 Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`.
 Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
@@ -150,16 +150,17 @@ Give a product or sum explicit bounds, not a condition subscript such as `\prod_
 
 Open pull requests against `dev`, not `main`, with a body that follows `.github/pull_request_template.md`.
 Add tests for new behaviour, or explain why none apply.
+
 ## PyTorch updates
 
-The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs every Monday and from the Actions tab ("Run workflow"), and never merges or approves anything.
+The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs every Monday and from the Actions tab, and never merges or approves anything.
 
 - **The pull request.** The workflow commits the script's changes to `bot/pytorch-update` and opens a pull request against `dev`, listing what to check by hand.
   Don't push to that branch: the next update overwrites it.
   Make follow-ups after merging.
   To decline an update, close its pull request; the next Monday opens a new one while the update still applies.
 - **The script.** `scripts/update_torch_matrix.py` rewrites:
-  - `torch_matrix.json`: the floor and three newest torch minors, their CUDA versions and newest Pythons, and the CUDA architectures, read through `scripts/torch_matrix.py`.
+  - `torch_matrix.json`: the floor and three newest torch minors, their CUDA versions and newest Pythons, and the CUDA architectures.
   - The Python versions in `pyproject.toml` (`requires-python`, the classifiers, Ruff's target), at CPython end of life.
   - The CUDA table of `docs/install.md`.
 - **CI on it.** The workflow's token starts no workflows, so **close and reopen the pull request to run CI**.
@@ -167,22 +168,23 @@ The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs ever
   This needs "Allow GitHub Actions to create and approve pull requests" on, under Settings, Actions, General.
 - **The floor.** `MIN_TORCH` in `build_support.py` is the oldest torch the wheels support.
   The wheels are built on it and require it, and CI tests it with the three newest minors.
-  A new minor leaves it alone.
   Raise it, with `TORCH_TARGET_VERSION` in `philtorch/csrc/stable_support.h`, only when:
   - the code needs a stable API the floor lacks;
-  - the floor torch can't build a wheel PhilTorch ships (such as for a supported Python), or the CI image can't install it;
+  - the floor torch can't build a wheel PhilTorch ships, or the CI image can't install it;
   - PyTorch ends stable-ABI compatibility for the floor.
 - **The issue.** When a new minor's release notes are published, `scripts/pytorch_release_impact.py` opens an issue "PyTorch X.Y release impact".
   It links the notes and adds a brief summary of what changed, how it affects PhilTorch and what to do.
-  GitHub Copilot CLI writes the summary, run without tools on the notes, and it can be wrong, so check it against the notes.
+  GitHub Copilot CLI writes the summary, which can be wrong: check it against the notes.
   Without the token below, the issue has the link only.
+  If Copilot fails, no issue is opened and the next run tries again.
 - **The Copilot token.** Copilot CLI can't use `GITHUB_TOKEN`, as the repository belongs to a user.
   Create a fine-grained personal access token at github.com/settings/personal-access-tokens/new, owned by your personal account and with the "Copilot Requests" account permission.
   Store it as the repository secret `COPILOT_GITHUB_TOKEN`.
+  Each run counts against that account's Copilot plan, about one request per PyTorch minor release.
   The repository variable `COPILOT_MODEL` picks the model (default `auto`).
 
 To update by hand, run `python scripts/update_torch_matrix.py`, which edits the files in place.
-For the issue, run `scripts/pytorch_release_impact.py --prepare DIR` (with `GH_TOKEN` set), then `copilot -p "$(cat DIR/prompt.md)" -s --available-tools=none --deny-tool=shell --deny-tool=write --deny-tool=url --disable-builtin-mcps > DIR/summary.md` from an empty directory, then `--post DIR --summary-file DIR/summary.md --dry-run`, which prints the issue instead of opening it.
+For the issue, run the steps of the workflow's `impact` job by hand, adding `--dry-run` to `--post` to print the issue instead of opening it.
 
 ## Releasing
 
