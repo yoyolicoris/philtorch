@@ -11,14 +11,20 @@ from .. import _ssm
 from ..mat import companion, vandermonde
 from ..poly import polydiv
 from ..utils import (
-    _abs_squared,
     _check_batching,
     _check_shared,
     _in_accumulation_dtype,
     _squeeze_first_result,
     chain_functions,
 )
-from .conversions import _as_batch, _check_lattice_types, _check_sos, _sections_by_row, wg2ss
+from .conversions import (
+    _as_batch,
+    _check_lattice_types,
+    _check_sos,
+    _sections_by_row,
+    latc2ss,
+    wg2ss,
+)
 from .recur import linear_recurrence
 from .ssm import _pfefilt, diag_state_space, state_space, state_space_recursion
 
@@ -485,40 +491,6 @@ def _check_lattice_args(
     return F.pad(k, (0, M - k.size(-1))), unbatched
 
 
-@_in_accumulation_dtype
-def _lattice_model(
-    k: Tensor, v: Tensor, normalised: bool = False
-) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-    """The state-space model (A, B, C, D) of a lattice-ladder filter.
-
-    ``k`` is of shape (..., M) and ``v`` of shape (..., L) with L <= M + 1. The
-    state is the backward signals of the stages 0, ..., M - 1 at the previous
-    step. The rows of ``Aext`` and the entries of ``Bext`` give the backward
-    signals of the stages 0, ..., M at the current step.
-    """
-    M, L = k.size(-1), v.size(-1)
-    r = F.pad(k.conj(), (1, 0), value=1)
-    # -r_j k_l, negating k, which has fewer entries than the product
-    kk = r[..., :, None] * k.neg()[..., None, :]
-    if normalised:
-        c = (1 - _abs_squared(k)).sqrt()
-        # P[j, l] is the product of c_i for i = j + 1, ..., l
-        upper = torch.ones(M + 1, M, dtype=torch.bool, device=k.device).triu()
-        P = F.pad(c[..., None, :].where(upper, 1).cumprod(-1), (1, 0), value=1)
-        # c in kk's dtype: scattering a real c into a complex kk fails in backward
-        Aext = torch.triu(kk * P[..., :M]).diagonal_scatter(c.to(kk.dtype), -1, -2, -1)
-        Bext = r * P[..., M]
-    else:
-        # -|k_j|^2 on the subdiagonal, raised to 1 - |k_j|^2
-        Aext = torch.triu(kk, -1)
-        Aext.diagonal(-1, -2, -1).add_(1)
-        Bext = r
-    C = (v[..., None, :] @ Aext[..., :L, :]).squeeze(-2)
-    # vecdot conjugates its first argument, so conjugate v to cancel it
-    D = torch.linalg.vecdot(v.conj(), Bext[..., :L])
-    return Aext[..., :M, :], Bext[..., :M], C, D
-
-
 def _fir_lattice(k: Tensor, x: Tensor, zi: Tensor | None) -> tuple[Tensor, Tensor]:
     """The output and final state of an FIR lattice.
 
@@ -580,37 +552,9 @@ def latcfilt(
     stable. The all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
     :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`.
 
-    The filter runs as the state-space model of :func:`state_space`, as in
-    `State-space structures of ladder canonical forms`_ (Morf and Lee, 1980),
-    with the backward signals
-    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]` as its state
-    and
-
-    .. math::
-        A = \begin{bmatrix}
-            -k_1 & -k_2 & -k_3 & \cdots & -k_{M'} \\
-            1 - |k_1|^2 & -\bar{k}_1 k_2 & -\bar{k}_1 k_3 & \cdots &
-                -\bar{k}_1 k_{M'} \\
-            0 & 1 - |k_2|^2 & -\bar{k}_2 k_3 & \cdots & -\bar{k}_2 k_{M'} \\
-            \vdots & \ddots & \ddots & \ddots & \vdots \\
-            0 & \cdots & 0 & 1 - |k_{M'-1}|^2 & -\bar{k}_{M'-1} k_{M'}
-        \end{bmatrix}, \quad B = \begin{bmatrix}
-            1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'-1}
-        \end{bmatrix},
-
-    .. math::
-        C^\top = \begin{bmatrix}
-            (1 - |k_1|^2) v_1 - k_1 v_0 \\
-            (1 - |k_2|^2) v_2 - k_2 (v_0 + \bar{k}_1 v_1) \\
-            \vdots \\
-            (1 - |k_{M'}|^2) v_{M'}
-                - k_{M'} \left(v_0 + \sum_{m=1}^{M'-1} \bar{k}_m v_m\right)
-        \end{bmatrix},
-
-    .. math::
-        D = v_0 + \sum_{m=1}^{M'} \bar{k}_m v_m,
-
-    with :math:`v_m = 0` for :math:`m > M_b`.
+    The filter runs as the model of :func:`state_space` whose matrices
+    :func:`~philtorch.lti.latc2ss` gives, with the backward signals
+    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]` as its state.
 
     With ``normalised=True``, the lattice is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
@@ -623,53 +567,20 @@ def latcfilt(
             signal, and a branch -k_m from the delayed backward signal into
             the forward signal; the taps v_m sum the backward signals.
 
-    and the model is
-
-    .. math::
-        A = \begin{bmatrix}
-            -k_1 & -c_1 k_2 & -c_1 c_2 k_3 & \cdots &
-                -k_{M'} \prod_{i=1}^{M'-1} c_i \\[2pt]
-            c_1 & -\bar{k}_1 k_2 & -\bar{k}_1 c_2 k_3 & \cdots &
-                -\bar{k}_1 k_{M'} \prod_{i=2}^{M'-1} c_i \\[2pt]
-            0 & c_2 & -\bar{k}_2 k_3 & \cdots &
-                -\bar{k}_2 k_{M'} \prod_{i=3}^{M'-1} c_i \\
-            \vdots & \ddots & \ddots & \ddots & \vdots \\
-            0 & \cdots & 0 & c_{M'-1} & -\bar{k}_{M'-1} k_{M'}
-        \end{bmatrix}, \quad B = \begin{bmatrix}
-            \prod_{i=1}^{M'} c_i \\[2pt] \bar{k}_1 \prod_{i=2}^{M'} c_i \\[2pt]
-            \bar{k}_2 \prod_{i=3}^{M'} c_i \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
-        \end{bmatrix},
-
-    .. math::
-        C^\top = \begin{bmatrix}
-            c_1 v_1 - k_1 v_0 \\
-            c_2 v_2 - k_2 (c_1 v_0 + \bar{k}_1 v_1) \\
-            \vdots \\
-            c_{M'} v_{M'} - k_{M'} \left(v_0 \prod_{i=1}^{M'-1} c_i +
-                \sum_{m=1}^{M'-1} \bar{k}_m v_m \prod_{i=m+1}^{M'-1} c_i
-            \right)
-        \end{bmatrix},
-
-    .. math::
-        D = v_0 \prod_{i=1}^{M'} c_i
-            + \sum_{m=1}^{M'} \bar{k}_m v_m \prod_{i=m+1}^{M'} c_i.
-
     Its transfer function is that of the plain lattice with the ladder
     coefficients :math:`v_m \prod_{i=m+1}^{M'} c_i`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(\text{batch}, M)` or :math:`(M)`. :math:`M` may be 0.
+            :math:`(B, M)` or :math:`(M)`. :math:`M` may be 0.
         v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
-            :math:`(\text{batch}, M_b + 1)` or :math:`(M_b + 1)`, with any
+            :math:`(B, M_b + 1)` or :math:`(M_b + 1)`, with any
             :math:`M_b \ge 0`.
-        x (Tensor): input signals, of shape :math:`(\text{batch}, N)` or
-            :math:`(N)`.
+        x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M'-1}[-1]` (of the
             normalised lattice with ``normalised=True``), of shape
-            :math:`(\text{batch}, M')` or :math:`(M')`. Default: ``None``,
-            all zero.
+            :math:`(B, M')` or :math:`(M')`. Default: ``None``, all zero.
         normalised (bool, optional): run the normalised lattice.
             Default: ``False``.
         unroll_factor (int, optional): see :func:`state_space`.
@@ -677,12 +588,12 @@ def latcfilt(
 
     Returns:
         Tensor or tuple of Tensor: the filtered signals, of shape
-        :math:`(\text{batch}, N)`, and with :attr:`zi`, the final state
+        :math:`(B, N)`, and with :attr:`zi`, the final state
         :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of shape
-        :math:`(\text{batch}, M')`, or :math:`(N)` and :math:`(M')` when
-        :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` are all unbatched; a
-        shared :attr:`zi` with batched signals still gives one final state
-        per signal. The final state is empty when :math:`M' = 0`, where the
+        :math:`(B, M')`, or :math:`(N)` and :math:`(M')` when :attr:`k`,
+        :attr:`v`, :attr:`x` and :attr:`zi` are all unbatched; a shared
+        :attr:`zi` with batched signals still gives one final state per
+        signal. The final state is empty when :math:`M' = 0`, where the
         filter is a gain.
 
     Raises:
@@ -706,12 +617,10 @@ def latcfilt(
         https://doi.org/10.1109/TAU.1973.1162522
     .. _A normalized digital filter structure:
         https://doi.org/10.1109/TASSP.1975.1162680
-    .. _State-space structures of ladder canonical forms:
-        https://doi.org/10.1109/CDC.1980.271997
     """
     k, squeeze_first = _check_lattice_args(False, k, x, v, zi)
     x = torch.atleast_2d(x)
-    A, B, C, D = _lattice_model(k, v, normalised)
+    A, B, C, D = latc2ss(k, v, normalised)
     out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
     return _squeeze_first_result(out, squeeze_first)
 

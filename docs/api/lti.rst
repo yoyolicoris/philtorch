@@ -44,6 +44,7 @@ Conversions
    poly2rc
    latc2tf
    tf2latc
+   latc2ss
    unique_roots
 
 State-space models

@@ -8,12 +8,12 @@ from torch import Tensor
 
 from .. import _ssm
 from .._torchlpc import lpc
+from ..lti.conversions import _lattice_model
 from ..lti.filtering import (
     _SSM_KWARGS,
     _check_kwargs,
     _check_lattice_args,
     _fir_lattice,
-    _lattice_model,
     _waveguide_model,
 )
 from ..mat import companion
@@ -352,7 +352,7 @@ def latcfilt(
     synthesis`_ (Gray and Markel, 1973). It runs as the state-space model of
     :func:`state_space`, as in `State-space structures of ladder canonical
     forms`_ (Morf and Lee, 1980). Its matrices at step :math:`n` are those of
-    :func:`philtorch.lti.latcfilt`, with :math:`k_m[n]` and :math:`v_m[n]`
+    :func:`philtorch.lti.latc2ss`, with :math:`k_m[n]` and :math:`v_m[n]`
     in place of :math:`k_m` and :math:`v_m`. They act on the state, the
     backward signals :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`,
     which earlier steps computed with their own coefficients.

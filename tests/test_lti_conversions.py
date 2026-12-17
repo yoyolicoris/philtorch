@@ -3,11 +3,13 @@ from functools import reduce
 import numpy as np
 import pytest
 import torch
+import torch.nn.functional as F
 from scipy import signal
 
 from philtorch.lti import (
     cascade_ss,
     invresz,
+    latc2ss,
     latc2tf,
     latcfilt,
     pfefilt,
@@ -659,6 +661,49 @@ def test_tf2latc_returns_a_tap_per_numerator_coefficient_and_pads_k_with_zeros(M
     torch.testing.assert_close(a2, torch.cat([a, a.new_zeros(max(M_b - M_k, 0))]))
 
 
+def _state_space_response(A, B, C, D, z):
+    """C (zI - A)^-1 B + D at the points z, for an unbatched model."""
+    eye = torch.eye(A.size(-1), dtype=A.dtype)
+    h = torch.linalg.solve(z[:, None, None] * eye - A, B.expand(z.numel(), -1))
+    return (h * C).sum(-1) + D
+
+
+def _tf_response(b, a, z):
+    """B(z) / A(z) at the points z, for b and a as lfilter takes them."""
+    a = F.pad(a, (1, 0), value=1)
+
+    def poly(c):
+        return (c * z[:, None] ** -torch.arange(c.size(-1))).sum(-1)
+
+    return poly(b) / poly(a)
+
+
+# a one-tap all-pole v, a short v, a full v and a long v, for M = 4
+@pytest.mark.parametrize("L", [1, 3, 5, 7])
+def test_latc2ss_has_the_transfer_function_of_latc2tf(L):
+    torch.manual_seed(0)
+    k = _random_k(M=4, dtype=torch.complex128)
+    v = torch.randn(L, dtype=torch.complex128)
+    z = torch.exp(2j * torch.pi * torch.rand(16, dtype=F64))
+    torch.testing.assert_close(
+        _state_space_response(*latc2ss(k, v), z), _tf_response(*latc2tf(k, v), z)
+    )
+
+
+def test_normalised_latc2ss_is_the_plain_lattice_with_a_rescaled_ladder():
+    # v_m times the product of c_i for i = m + 1, ..., M', with M = 4 and M' = M_b = 5
+    torch.manual_seed(0)
+    k = _random_k(M=4, dtype=torch.complex128)
+    v = torch.randn(6, dtype=torch.complex128)
+    c = F.pad((1 - k.abs() ** 2).sqrt(), (0, 1), value=1)
+    scale = F.pad(c.flip(-1).cumprod(-1).flip(-1), (0, 1), value=1)
+    z = torch.exp(2j * torch.pi * torch.rand(16, dtype=F64))
+    torch.testing.assert_close(
+        _state_space_response(*latc2ss(k, v, normalised=True), z),
+        _state_space_response(*latc2ss(k, v * scale), z),
+    )
+
+
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
 @pytest.mark.parametrize("dtype", [torch.float16, torch.complex32])
 def test_lattice_conversions_in_half_precision_are_single_precision_results_cast_back(dtype):
@@ -674,6 +719,8 @@ def test_lattice_conversions_in_half_precision_are_single_precision_results_cast
         ((poly2rc(a),), (poly2rc(af),)),
         ((b, a), latc2tf(kf, vf)),
         (tf2latc(b, a), tf2latc(bf, af)),
+        (latc2ss(k, v), latc2ss(kf, vf)),
+        (latc2ss(k, v, True), latc2ss(kf, vf, True)),
     ]
     for half, single in cases:
         _assert_single_precision_cast_back(half, single, dtype)
@@ -772,6 +819,15 @@ def test_lattice_conversions_of_an_empty_batch_are_outside_the_autograd_graph():
     assert not any(out.requires_grad for out in outputs)
 
 
+def test_latc2ss_and_latcfilt_keep_an_empty_batch_in_the_autograd_graph():
+    k = torch.zeros(3, dtype=F64, requires_grad=True)
+    v = torch.zeros(0, 4, dtype=F64, requires_grad=True)
+    model = latc2ss(k, v)
+    assert [t.shape for t in model] == [(0, 3, 3), (0, 3), (0, 3), (0,)]
+    assert all(t.requires_grad for t in model)
+    assert latcfilt(k, v, torch.zeros(0, 5, dtype=F64)).requires_grad
+
+
 def test_lattice_conversions_with_no_stages():
     k = torch.zeros(0, dtype=F64)
     assert rc2poly(k).shape == (0,)
@@ -784,3 +840,5 @@ def test_lattice_conversions_with_no_stages():
     assert (k2.shape, v.tolist()) == ((0,), [2.0])
     k2, v = tf2latc(torch.tensor([2.0, 3.0], dtype=F64), k)
     assert (k2.tolist(), v.tolist()) == ([0.0], [2.0, 3.0])
+    A, B, C, D = latc2ss(k, torch.tensor([2.0], dtype=F64))
+    assert (A.shape, B.shape, C.shape, D.tolist()) == ((0, 0), (0,), (0,), 2.0)
