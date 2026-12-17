@@ -67,7 +67,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           # 14.0 floor: the MPS Metal kernels need a newer Metal/MPS runtime
-          # than the arm64 Big Sur (11.0) default. See README.
+          # than the arm64 Big Sur (11.0) default. See docs/install.md.
           echo "MACOSX_DEPLOYMENT_TARGET=14.0" >> "$GITHUB_ENV"
 
       - name: Install cibuildwheel

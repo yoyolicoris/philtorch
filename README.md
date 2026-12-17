@@ -27,105 +27,21 @@ The documentation, with the API reference of every module, is at [philtorch.read
   The [preprint is available here](https://arxiv.org/abs/2511.14390).
 
 ## Installation
-<!-- docs-install-start -->
-
-PhilTorch requires its compiled `philtorch._C` extension; there is no pure-PyTorch fallback when the extension is missing.
-
-| Route | Platforms | Kernels | Python | PyTorch |
-| --- | --- | --- | --- | --- |
-| PyPI wheel | Linux x86_64 (manylinux_2_28), macOS 14+ arm64, Windows AMD64 | CPU, plus LTI and LPV recurrences on MPS on macOS, in float32, float16, bfloat16, int64, complex64 and complex32 (macOS 15+ from PyTorch 2.15) | 3.11 on, the Pythons its PyTorch has wheels for | 2.12 or newer |
-| CUDA wheel, from the [PhilTorch index](https://yoyolicoris.github.io/philtorch/) | Linux x86_64 (manylinux_2_28) | CPU and CUDA | 3.11 on, the Pythons its PyTorch has wheels for | 2.12 or newer, one wheel per CUDA major version; see [CUDA wheels](#cuda-wheels) |
-| Source build | Any platform with a C++ toolchain | CPU, MPS, or CUDA | 3.11+ | 2.12 or newer |
-
-### PyPI wheels
 
 ```bash
 python -m pip install philtorch
 ```
 
-Wheels contain no CUDA kernels.
-The wheels use PyTorch's stable ABI and are tested from PyTorch 2.12 to the newest release.
-For CUDA on Linux, use the [CUDA wheels](#cuda-wheels).
-
-### CUDA wheels
-
-Linux wheels with CUDA kernels are published on a separate package index rather than PyPI.
-Wheel tags don't record which CUDA version a wheel is for, and PyPI rejects the local version labels that do (e.g. `+cu13`).
-There is one index per CUDA major version. Its wheel uses PyTorch's stable ABI and is tested from PyTorch 2.12 to the newest release built for that CUDA major.
-Install PyTorch first, then install PhilTorch from the index of its CUDA major:
+CUDA wheels for Linux are on a separate package index, installed after PyTorch, for example for CUDA 13:
 
 ```bash
 python -m pip install torch --index-url https://download.pytorch.org/whl/cu132
 python -m pip install philtorch --index-url https://yoyolicoris.github.io/philtorch/whl/cu13/
 ```
 
-To find the CUDA version of an installed PyTorch, run `python -c "import torch; print(torch.__version__, torch.version.cuda)"`.
-For example, `2.15.0+cu132 13.2` matches `whl/cu13/`.
-On Linux, `pip install torch` from PyPI installs PyTorch's default CUDA build; the command above shows which.
-
-<!-- cuda-index-table:start -->
-| CUDA | Index |
-| --- | --- |
-| 13 | [`whl/cu13/`](https://yoyolicoris.github.io/philtorch/whl/cu13/) |
-| 12 | [`whl/cu12/`](https://yoyolicoris.github.io/philtorch/whl/cu12/) |
-<!-- cuda-index-table:end -->
-
-The index URLs are relative to `https://yoyolicoris.github.io/philtorch/`, which lists every index, including the per-PyTorch indexes of earlier releases.
-
-- **Requirements:** a Python your PyTorch has wheels for, an NVIDIA GPU with compute capability 7.5, 8.x, 9.0, 10.x or 12.x, and a PyTorch built for CUDA 12.9 or newer, with a driver that supports its CUDA version.
-- **PyTorch:** each wheel requires `torch >= 2.12.0`, so pip keeps the PyTorch you installed.
-- **Mismatches:** `import philtorch` raises an `ImportError` if the installed PyTorch has no CUDA support, uses a different CUDA major version, or uses a CUDA older than 12.9, such as PyTorch's `cu126` builds.
-- **Development builds:** every push to `dev` that passes CI replaces the wheels of a development index, which holds only the latest `dev` build. After installing PyTorch as above, install from it with `--pre`:
-
-  ```bash
-  python -m pip install --pre philtorch --index-url https://yoyolicoris.github.io/philtorch/whl/dev/cu13/
-  ```
-
-- **Use `--index-url`, not `--extra-index-url`:** with PyPI also searched, pip installs PyPI's CPU-only wheel whenever it is a newer release than the CUDA build in the index, without warning.
-
-### Source builds
-
-Install PyTorch first with the [PyTorch installation selector](https://pytorch.org/get-started/locally/), then build PhilTorch against it without build isolation:
-
-```bash
-python -m pip install "setuptools>=77.0.3" "setuptools_scm>=8"
-python -m pip install --no-binary=philtorch --no-build-isolation philtorch
-```
-
-The build compiles a CUDA extension when `torch.cuda.is_available()` is true and `CUDA_HOME` is set, and a CPU-only C++ extension otherwise.
-On a headless build server with no visible GPU, set `PHILTORCH_FORCE_CUDA=1` to compile the CUDA extension anyway.
-In that case the installed PyTorch must be a CUDA build, and `TORCH_CUDA_ARCH_LIST` must also be set to the target architectures (e.g. `TORCH_CUDA_ARCH_LIST="8.0 8.6"`), because there is no GPU to infer them from.
-On macOS, the build also compiles the MPS kernels.
-Set `PHILTORCH_DISABLE_OPENMP=1` to build without OpenMP's SIMD hints (`-fopenmp-simd`), for a compiler that lacks them.
-
-For an editable install from Git:
-
-```bash
-git clone --branch main https://github.com/yoyolicoris/philtorch.git
-cd philtorch
-python -m pip install torch  # Choose the correct CPU or CUDA build first.
-python -m pip install "setuptools>=77.0.3" "setuptools_scm>=8"
-python -m pip install --editable . --no-build-isolation
-```
-
-Package versions come from Git tags through [`setuptools_scm`](https://setuptools-scm.readthedocs.io/), so keep the tag metadata when building from a checkout.
-
-### Development version
-
-Development builds from `dev` are published to TestPyPI. TestPyPI hosts no
-current PyTorch, so install it from PyPI first, then PhilTorch alone from
-TestPyPI, as a wheel:
-
-```bash
-python -m pip install "torch>=2.12"
-python -m pip install -U --pre --no-deps --only-binary=philtorch -i https://test.pypi.org/simple/ philtorch
-```
-
-<!-- docs-install-end -->
+The [installation guide](https://philtorch.readthedocs.io/en/stable/install.html) has the supported platforms and PyTorch versions, the other CUDA versions, source builds and development versions.
 
 ## Quickstart
-
-### Filtering with SciPy-designed coefficients
 
 ```python
 import torch
@@ -146,126 +62,6 @@ zi = lfilter_zi(a, b)
 y, _ = lfilter(b, a, x, zi=zi * x[0])
 y_zero_phase = filtfilt(b, a, x)
 ```
-
-## Module overview
-
-- `philtorch`: Root module.
-    - `lpv`: Functions under it are for linear parameter-varying filters.
-        - `fir`:
-            - Finite Impulse Response filters.
-        - `allpole`:
-            - All-pole filters.
-        - `lfilter`:
-            - Parameter-varying version of `scipy.signal.lfilter`. It supports not only transposed direct form II but also transposed direct form I, direct form I, and direct form II structures.
-        - `state_space`:
-            - Parameter-varying state-space models.
-        - `state_space_recursion`:
-            - The core recursion function for state-space models.
-        - `linear_recurrence`:
-            - A linear recurrence function with scalar coefficients.
-    - `lti`: Functions under it are for linear time-invariant filters.
-        - `fir`:
-            - Finite Impulse Response filters.
-        - `lfilter`:
-            - A differentiable version of `scipy.signal.lfilter`. It supports not only transposed direct form II but also transposed direct form I, direct form I, and direct form II structures.
-        - `filtfilt`:
-            - A differentiable version of `scipy.signal.filtfilt`.
-        - `lfilter_zi`:
-            - A differentiable version of `scipy.signal.lfilter_zi`.
-        - `lfiltic`:
-            - A differentiable version of `scipy.signal.lfiltic`.
-        - `state_space`:
-            - State-space models.
-        - `diag_state_space`:
-            - State-space models with diagonalisable state matrix.
-        - `delay_state_space`:
-            - State-space models whose states are delay lines of arbitrary integer length, such as feedback delay networks, with optional absorption filters on each line.
-        - `state_space_recursion`:
-            - The core recursion function for state-space models.
-        - `linear_recurrence`:
-            - A linear recurrence function with scalar coefficients.
-        - `comb_filter`:
-            - Delayed all-pole comb filters.
-        - `cubic_spline`:
-            - Cubic-spline interpolation for integer upsampling.
-    - `estimation`: Functions under it estimate hidden states from noisy measurements and fit the models by expectation-maximisation.
-        - `kalman_filter`, `kalman_smoother`:
-            - Kalman filters and Rauch–Tung–Striebel smoothers for linear Gaussian state-space models, parallelised over time with associative scans, with the log-likelihood and the smoother's lag-one cross-covariances for fitting by gradients or EM.
-        - `hmm_filter`, `hmm_smoother`, `hmm_viterbi`:
-            - The forward algorithm, forward-backward smoothing and Viterbi decoding for hidden Markov models, parallelised over time and differentiable to any order in reverse mode. CUDA GPUs only, as Triton kernels.
-        - `em`, `kalman_em_step`, `hmm_em_step`:
-            - Expectation-maximisation: `em` repeats any model's step until the log-likelihood stops rising; the Kalman step has Shumway and Stoffer's closed-form M-step, the HMM step is Baum–Welch for the transitions and initial distribution. Parameters are shared or per signal.
-    - `align`: Functions under it align sequences.
-        - `dtw`, `dtw_path`, `soft_dtw_divergence`:
-            - Dynamic time warping and soft-DTW distances from a cost matrix, whose gradients are the alignments, differentiable to any order, and DTW's optimal warping path. CUDA GPUs only, as Triton kernels.
-        - `ctc_loss`, `forced_align`:
-            - The connectionist temporal classification loss, as soft-DTW between frames and a target's states, differentiable to any order, and its most probable alignment. CUDA GPUs only, as Triton kernels.
-    - `utils`: Utility functions.
-    - `mat`: Matrix operations.
-    - `poly`: Polynomial operations.
-
-For detailed API reference, please refer to the docstring of each function.
-
-## Choose the right API
-
-The supported high-level interfaces are exported from [`philtorch.lti`](philtorch/lti/__init__.py) for fixed coefficients, [`philtorch.lpv`](philtorch/lpv/__init__.py) for coefficients that vary over time, [`philtorch.estimation`](philtorch/estimation/__init__.py) for state estimation, and [`philtorch.align`](philtorch/align/__init__.py) for sequence alignment.
-
-| Intent | API | Notes |
-| --- | --- | --- |
-| Apply a fixed-coefficient causal IIR or FIR filter. | `philtorch.lti.lfilter` or `philtorch.lti.fir` | `lfilter` supports `df2`, `tdf2`, `df1`, and `tdf1` forms. |
-| Apply a fixed-coefficient zero-phase filter. | `philtorch.lti.filtfilt` | Runs the LTI filter forward and backward; edge padding is enabled by default and can be disabled with `padmode=None`. |
-| Construct or recover IIR filter state. | `philtorch.lti.lfilter_zi` or `philtorch.lti.lfiltic` | These helpers use the same normalised `a0 = 1` coefficients as `lfilter`. |
-| Apply a time-varying filter. | `philtorch.lpv.lfilter`, `philtorch.lpv.fir`, or `philtorch.lpv.allpole` | Coefficient tensors include a time dimension aligned with the input. `lpv.lfilter` defaults to `backend="ssm"`; `backend="torchlpc"` does not support `form="tdf2"`. |
-| Evaluate a scalar linear recurrence. | `philtorch.lti.linear_recurrence` or `philtorch.lpv.linear_recurrence` | Choose the namespace according to whether the recurrence coefficient is fixed or time-varying. |
-| Evaluate a state-space system. | `philtorch.lti.state_space` or `philtorch.lpv.state_space` | Use `state_space_recursion` directly when only the internal state sequence is needed. |
-| Estimate the states of a linear Gaussian state-space model from noisy measurements. | `philtorch.estimation.kalman_filter` or `philtorch.estimation.kalman_smoother` | `A`, `C`, `Q`, and `R` shared, time-varying, per signal, or both; uses PyTorch's `associative_scan` in generic mode. |
-| Align two sequences, or measure their distance, by dynamic time warping. | `philtorch.align.dtw`, `philtorch.align.dtw_path`, or `philtorch.align.soft_dtw_divergence` | **CUDA GPUs only.** Takes any `(B, N, M)` cost, or features `x=`, `y=` of shapes `(B, N, F)` and `(B, M, F)` for their squared Euclidean distances, computed in the kernels (in memory linear in N + M, but for soft-DTW's gradient); `gamma=0` for DTW, positive for soft-DTW. Symmetric, asymmetric or orthogonal steps, padded lengths and, from features, a Sakoe-Chiba band. The gradient with respect to the cost is the alignment. |
-| Train a sequence model on unsegmented targets with the CTC loss, or align targets to frames. | `philtorch.align.ctc_loss` or `philtorch.align.forced_align` | **CUDA GPUs only.** The arguments of `torch.nn.functional.ctc_loss`, batch first: `(N, T, C)` log-probabilities, padded or concatenated targets, the same reductions. Faster than `torch.nn.functional.ctc_loss` on long inputs with targets of up to about 60 labels, and differentiable to any order. |
-| Infer or decode the states of a hidden Markov model. | `philtorch.estimation.hmm_filter`, `philtorch.estimation.hmm_smoother`, or `philtorch.estimation.hmm_viterbi` | **CUDA GPUs only.** Log-probabilities in; transitions shared, time-varying, per signal, or both. Chunked parallel scans in Triton, differentiable to any order in reverse mode; the work grows as K³, so they suit small state spaces on long sequences. |
-| Fit a Kalman or hidden Markov model by expectation-maximisation. | `philtorch.estimation.em` with `philtorch.estimation.kalman_em_step` or `philtorch.estimation.hmm_em_step` | Parameters shared by all signals or one per signal. `hmm_em_step` re-estimates the transitions and initial distribution and returns the posteriors for your emission model; **CUDA GPUs only.** |
-| Evaluate an LTI state-space system through eigendecomposition. | `philtorch.lti.diag_state_space` | Requires a diagonalisable `A`, or explicitly supplied `L`, `V`, and/or `Vinv`; diagonalisation failures propagate. |
-| Evaluate an LTI system whose states are delay lines, such as a feedback delay network. | `philtorch.lti.delay_state_space` | Computes `s[n + m] = A s[n] + B x[n]` and `y[n] = C s[n] + D x[n]`, with `s` the delay-line outputs. `delays` are positive integers, one per line; `B`, `C`, `D`, and `out_idx` follow `state_space`. `zi` holds each line's first `m_i` outputs, and `(y, zf)` is returned only when it is given. `absorption` adds a filter to each line, a cascade of second-order sections as in `sosfilt`, `(M, K, 5)`, or a gain, `(M,)`, placed by `absorption_position` after the delay (`"delay"`, the default), after `A` (`"matrix"`), or before `A` with the output unfiltered (`"feedback"`); with sections, `(y, zf, absorption_zf)` is returned when `zi` or `absorption_zi` is given. |
-| Apply an LTI comb filter or cubic-spline interpolation. | `philtorch.lti.comb_filter` or `philtorch.lti.cubic_spline` | These utilities are also part of the public LTI exports. |
-
-## Comparison with `scipy.signal`
-
-PhilTorch functions take PyTorch tensors, support autograd and batching, and keep the input dtype and device.
-Coefficients are normalised so that `a0 = 1`: divide SciPy's `b` and `a` by `a[0]`, then pass `a[1:]` as the denominator, as in the [Quickstart](#quickstart) example.
-
-| SciPy | PhilTorch | Differences |
-| --- | --- | --- |
-| `lfilter` | `philtorch.lti.lfilter`, `philtorch.lti.fir` | Filters the last axis of 1-D or batched 2-D tensors, batches coefficients, and supports `df2`, `tdf2`, `df1`, and `tdf1`. `fir` is the batched FIR-only path. |
-| `lfiltic` | `philtorch.lti.lfiltic` | Builds the filter state from past inputs and outputs. |
-| `lfilter_zi` | `philtorch.lti.lfilter_zi` | Takes `(a, b)`, the reverse of SciPy's `(b, a)`. |
-| `filtfilt` | `philtorch.lti.filtfilt` | Defaults to `padmode="replicate"` and disables padding with `padmode=None`; `method="gust"` is not implemented and `irlen` is unused. |
-| `cspline1d`, `cspline1d_eval` | `philtorch.lti.cubic_spline` | Upsamples batched 2-D signals by an integer factor only; no arbitrary evaluation points or smoothing (`lamb` must be zero); uses PyTorch reflect padding unless `scipy_padding=True`. |
-| `dlsim` | `philtorch.lti.state_space` | Takes `A`, `B`, `C`, `D` tensors instead of a system object and returns the output, plus the final state when `zi` is given; no time vector or full state trajectory. `dimpulse` and `dstep` can be reproduced with explicit impulse or step inputs. |
-| — | `philtorch.lpv.lfilter`, `philtorch.lpv.fir`, `philtorch.lpv.allpole`, `philtorch.lpv.state_space` | Time-varying filters and state-space models whose coefficients carry a time dimension. |
-| — | `philtorch.lti.linear_recurrence`, `philtorch.lpv.linear_recurrence`, `state_space_recursion` | Differentiable scalar recurrences and internal state sequences. |
-| — | `philtorch.lti.diag_state_space` | State-space evaluation through the eigendecomposition of a diagonalisable `A`. |
-| — | `philtorch.lti.comb_filter` | Delayed all-pole comb recurrence with a given coefficient and delay; it does not design filters like `iircomb`. |
-
-
-## Performance
-
-Recursive filters are hard to parallelise, so PhilTorch implements custom C++ and CUDA kernels, with Metal ones for MPS.
-With the default `unroll_factor=None`, the state-space paths (`lfilter`, `state_space`, and `state_space_recursion`) choose a kernel from the device, the dtype and the filter order, which is the state size `M`:
-
-| Device | LTI, M = 1 | LTI, M = 2 | LTI, M ≥ 3 | LPV, M = 1 | LPV, M = 2 | LPV, M = 3 | LPV, M ≥ 4 |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| CPU | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| CUDA (source builds) | ✓ | ✓ | ✓¹ | ✓ | ✓ | ✓ | ✓¹ |
-| MPS | ✓² | ✓² | ✓¹² | ✓² | ✓² | ✓² | ✓¹² |
-
-✓ native kernel. An input no kernel takes raises `NotImplementedError`; pass `unroll_factor=1` for the sequential loop, or 2 up to one less than the sequence length for a block-unrolled recursion, or use CPU.
-¹ Up to M = 128 (64 for complex dtypes); larger M raises. ² float32, float16, bfloat16, int64, complex64 and complex32.
-
-The CPU and CUDA kernels take floating-point and complex dtypes, and int64, exactly; the MPS kernels take the dtypes of ²; other dtypes raise.
-
-Passing an integer `unroll_factor` runs PyTorch ops instead. `unroll_factor=1` runs the sequential loop. Setting `1 < unroll_factor < sequence length` switches to a block-unrolled recursion, which computes blocks in parallel with matrix multiplications ([background](https://iamycy.github.io/posts/2025/06/28/unroll-ssm/)); larger values run the sequential loop too. Both run on any device, in the dtypes PyTorch's matrix products take there: integers on CPU, but not on CUDA.
-The block-unrolled recursion is slower than the native kernels but much faster than the sequential loop.
-Good starting points are 8 on CPU and 16–32 on CUDA, but benchmark your own batch size, sequence length, state size, dtype, and device, for example with `torch.utils.benchmark`.
-Native kernels are fastest for filters of order 1 to 3, so prefer cascades or parallel banks of such sections, especially on CUDA.
 
 ## Examples
 
