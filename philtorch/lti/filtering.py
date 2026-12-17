@@ -19,7 +19,7 @@ from ..utils import (
 )
 from .conversions import (
     _as_batch,
-    _check_lattice_types,
+    _check_inexact,
     _check_sos,
     _sections_by_row,
     latc2ss,
@@ -481,7 +481,7 @@ def _check_lattice_args(
     """
     given = {"k": k, "v": v, "x": x, "zi": zi}
     given = {name: t for name, t in given.items() if t is not None}
-    _check_lattice_types(**given)
+    _check_inexact(**given)
     unbatched = _check_batching(time_varying, **given)
     if v is not None and v.size(-1) == 0:
         raise ValueError("v must have at least one coefficient.")

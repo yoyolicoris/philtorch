@@ -32,7 +32,7 @@ Once a task is agreed, the main agent (which talks with the maintainer) delegate
 - **Subagents don't commit or push:** the main agent commits, and pushes only when the maintainer asks.
 - **Open questions go up:** a subagent reports them to its caller instead of deciding them; the main agent asks the maintainer.
 - **The tree and build are shared:** the main agent rebuilds between rounds, never while subagents run.
-- **Tests:** a subagent runs its part's tests by name and reports which, as "Commands" says; builds and long or GPU-heavy runs are the main agent's.
+- **Tests:** a subagent runs its part's tests by name, within a share of the resource limiter's budget, and reports which; builds and long or GPU-heavy runs are the main agent's.
 - **Benchmarks:** the main agent runs them last, one at a time, with nothing else competing for the machine or GPU.
 - **The main agent reviews every diff, corrects what is wrong and reports to the maintainer:** a subagent's report is a claim to check.
 - **Without subagents,** an agent that can't spawn them, or whose tool file defines no tiers, does the work itself.
@@ -44,7 +44,7 @@ On Linux, wrap builds and full test runs in the resource limiter:
 
 ```bash
 ./scripts/run-limited pixi reinstall philtorch   # rebuild after changing philtorch/csrc/*
-./scripts/run-limited pixi run pytest            # full suite, left to CI
+./scripts/run-limited pixi run pytest            # full suite: CI's, or when the maintainer asks
 
 pixi run pytest tests/test_lti_lfilter.py::test_time_invariant_filter     # one test
 pixi run pytest tests/test_recur.py -k "integers or dispatch"             # by name
@@ -56,7 +56,6 @@ pixi run docs                    # Sphinx -W: warnings, unresolved references in
 ```
 
 Locally, run only the tests that exercise the change: search the tests for the changed function, op or kernel, select them by name (node IDs or `-k`), and state which you ran and why they cover it.
-Run the full suite only when the maintainer asks.
 
 Benchmarks run as `pixi run python benchmarks/<name>.py`.
 They time with `torch.utils.benchmark` (`benchmarks/_timing.py`'s `bench`) or `torch.profiler`, not `time`, `timeit` or `triton.testing`.

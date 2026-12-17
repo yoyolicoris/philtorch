@@ -139,9 +139,10 @@ Write signals with brackets.
 | `\text{batch}` | the batch size in a docstring that takes, returns or shows a matrix `B`, and in `tf2latc`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |
 
-`k` is only an index, never a gain or a coefficient, except in two groups of functions.
+`k` is only an index, never a gain or a coefficient, except in three groups of functions.
 `residuez` and `invresz` use `k` for the direct term.
 The lattice and waveguide functions, such as `latcfilt`, `rc2poly` and `waveguide`, use `k` for the reflection coefficients.
+Zero-pole-gain functions write zeros `z_i`, poles `p_i` and gain `k`.
 Where an argument such as `delayed_form` selects between two forms, show both equations, not one parameterised equation.
 Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`.
 Give a product or sum explicit bounds, not a condition subscript such as `\prod_{j < k}`.
