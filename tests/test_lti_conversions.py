@@ -1504,7 +1504,8 @@ def test_tf2ss_filters_as_lfilter_does_through_state_space(M_b, M, batched):
     lead = (4,) if batched else ()
     b, a = _random_filter(0, M_b, M, *lead)
     x = torch.randn(4 if batched else 1, 12, dtype=F64)
-    torch.testing.assert_close(state_space(*tf2ss(b, a)[:1], x, *tf2ss(b, a)[1:]), lfilter(b, a, x))
+    model = tf2ss(b, a)
+    torch.testing.assert_close(state_space(model[0], x, *model[1:]), lfilter(b, a, x))
 
 
 def test_tf2ss_of_a_gain_has_no_states():
@@ -2355,7 +2356,6 @@ def test_zpk2sos_gradients_are_finite_with_infinite_zeros_and_origin_roots(pairi
 def test_zpk2sos_in_half_precision_is_the_single_precision_result_cast_back(dtype):
     rng = np.random.default_rng(13)
     z = torch.from_numpy(_conjugate_roots(rng, 3, 0)).to(dtype)
-    p = torch.from_numpy(_conjugate_roots(rng, 1, 1, scale=0.9) + 0j).to(torch.complex64)
     p_real = torch.from_numpy(_conjugate_roots(rng, 4, 0)).to(dtype)
     k = torch.tensor(1.5, dtype=dtype)
     half = zpk2sos(z, p_real, k)
@@ -2365,7 +2365,6 @@ def test_zpk2sos_in_half_precision_is_the_single_precision_result_cast_back(dtyp
     # batched: the batch index is no result of the precision
     half, index = zpk2sos(z.expand(2, 3), p_real.expand(2, 4), k)
     assert half.dtype == dtype and index.dtype == torch.int64
-    del p
 
 
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
