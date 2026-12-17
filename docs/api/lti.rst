@@ -51,6 +51,8 @@ Conversions
    invresz
    rc2poly
    poly2rc
+   rc2lar
+   lar2rc
    latc2tf
    tf2latc
    latc2ss

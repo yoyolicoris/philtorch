@@ -2287,6 +2287,84 @@ def poly2rc(a: Tensor) -> Tensor:
 
 
 @_in_accumulation_dtype
+def rc2lar(k: Tensor) -> Tensor:
+    r"""Convert reflection coefficients to log area ratios.
+
+    The reflection coefficients :math:`k_1, \dots, k_M` are those that
+    :func:`rc2poly` takes. Their log area ratios are
+
+    .. math::
+        \lambda_m = 2 \operatorname{atanh}(k_m)
+        = \ln \frac{1 + k_m}{1 - k_m}, \quad m = 1, \dots, M.
+
+    For :math:`|k_m| < 1`, :math:`\lambda_m` takes any real value, which
+    suits interpolation and gradient-based fitting; it is :math:`\pm\infty`
+    at :math:`k_m = \pm 1` and NaN for :math:`|k_m| > 1`. :func:`lar2rc` is
+    the inverse.
+
+    Args:
+        k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of
+            shape :math:`(M)` or :math:`(B, M)`.
+
+    Returns:
+        Tensor: the log area ratios, of :attr:`k`'s shape.
+
+    Raises:
+        ValueError: if :attr:`k` is not 1-D or 2-D, or is not real
+            floating-point.
+
+    Example::
+
+        >>> from philtorch.lti import rc2lar
+        >>> # k_1 = 0.5 and k_2 = -0.5, so lambda_m = +-ln 3
+        >>> rc2lar(torch.tensor([0.5, -0.5]))
+        tensor([ 1.0986, -1.0986])
+    """
+    if not k.is_floating_point():
+        raise ValueError(f"k must be real floating-point, got {k.dtype}.")
+    _as_batch(k=k)
+    return 2 * torch.atanh(k)
+
+
+@_in_accumulation_dtype
+def lar2rc(lar: Tensor) -> Tensor:
+    r"""Convert log area ratios to reflection coefficients.
+
+    The log area ratios :math:`\lambda_1, \dots, \lambda_M` give the
+    reflection coefficients that :func:`rc2poly` takes by
+
+    .. math::
+        k_m = \tanh\frac{\lambda_m}{2}, \quad m = 1, \dots, M.
+
+    Every :math:`\lambda_m` gives :math:`|k_m| < 1`, though :math:`k_m`
+    rounds to :math:`\pm 1` for :math:`|\lambda_m|` above about 18 in
+    float32 and 38 in float64. :func:`rc2lar` is the inverse.
+
+    Args:
+        lar (Tensor): log area ratios :math:`\lambda_1, \dots,
+            \lambda_M`, of shape :math:`(M)` or :math:`(B, M)`.
+
+    Returns:
+        Tensor: the reflection coefficients, of :attr:`lar`'s shape.
+
+    Raises:
+        ValueError: if :attr:`lar` is not 1-D or 2-D, or is not real
+            floating-point.
+
+    Example::
+
+        >>> from philtorch.lti import lar2rc
+        >>> # lambda_m = +-ln 3, so k_1 = 0.5 and k_2 = -0.5
+        >>> lar2rc(torch.tensor([1.0986, -1.0986]))
+        tensor([ 0.5000, -0.5000])
+    """
+    if not lar.is_floating_point():
+        raise ValueError(f"lar must be real floating-point, got {lar.dtype}.")
+    _as_batch(lar=lar)
+    return torch.tanh(lar / 2)
+
+
+@_in_accumulation_dtype
 def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     r"""Convert a lattice-ladder filter to transfer function coefficients.
 
