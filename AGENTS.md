@@ -11,7 +11,7 @@ Without skill loading, read `.github/skills/<name>/SKILL.md`.
 ## Before starting a task
 
 Agree on the task with the maintainer first.
-Where the request leaves details, scope or changes open, ask: don't assume the maintainer sees it your way, or build on a guess.
+Where the request leaves details, scope or changes open, ask rather than assume or build on a guess.
 Ask in particular before:
 
 - widening or narrowing the scope, or adding unrequested work;
@@ -32,7 +32,7 @@ Once a task is agreed, the main agent (which talks with the maintainer) delegate
 - **Subagents don't commit or push:** the main agent commits, and pushes only when the maintainer asks.
 - **Open questions go up:** a subagent reports them to its caller instead of deciding them; the main agent asks the maintainer.
 - **The tree and build are shared:** the main agent rebuilds between rounds, never while subagents run.
-- **Tests:** a subagent runs its part's tests by name and reports which, as "Commands" says; builds and long or GPU-heavy runs are the main agent's.
+- **Tests:** a subagent runs its part's tests by name, within a share of the resource limiter's budget, and reports which; builds and long or GPU-heavy runs are the main agent's.
 - **Benchmarks:** the main agent runs them last, one at a time, with nothing else competing for the machine or GPU.
 - **The main agent reviews every diff, corrects what is wrong and reports to the maintainer:** a subagent's report is a claim to check.
 - **Without subagents,** an agent that can't spawn them, or whose tool file defines no tiers, does the work itself.
