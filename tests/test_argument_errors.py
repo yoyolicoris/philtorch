@@ -987,6 +987,22 @@ _LTI_FILTERING_CASES = [
         "b must have at least one coefficient",
         id="tf2latc-b-empty",
     ),
+    # latc2ss(k, v, normalised): latc2tf's checks
+    pytest.param(
+        lambda: lti.latc2ss(_ones(3), _ones(4).float()),
+        "k and v must share a dtype and a device",
+        id="latc2ss-v-dtype",
+    ),
+    pytest.param(
+        lambda: lti.latc2ss(_ones(2, 3), _ones(3, 4)),
+        "must share a batch size",
+        id="latc2ss-batch-mismatch",
+    ),
+    pytest.param(
+        lambda: lti.latc2ss(_ones(3), _ones(0)),
+        "v must have at least one coefficient",
+        id="latc2ss-v-empty",
+    ),
     # latcfilt(k, v, x, zi), latcfir(k, x, zi): floating-point or complex tensors of one
     # dtype and device
     pytest.param(

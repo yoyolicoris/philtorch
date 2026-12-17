@@ -7,6 +7,7 @@ with the differences noted in each docstring.
 from .conversions import (
     cascade_ss,
     invresz,
+    latc2ss,
     latc2tf,
     poly2rc,
     rc2poly,
@@ -59,6 +60,7 @@ __all__ = [
     "poly2rc",
     "latc2tf",
     "tf2latc",
+    "latc2ss",
     "unique_roots",
     "lfiltic",
     "filtfilt",

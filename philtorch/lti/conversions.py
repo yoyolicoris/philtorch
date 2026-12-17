@@ -2,8 +2,9 @@
 
 The coefficients follow :mod:`scipy.signal`'s functions of the same names, with
 the differences noted in each docstring, except the lattice conversions
-(:func:`rc2poly`, :func:`poly2rc`, :func:`latc2tf` and :func:`tf2latc`), which
-follow MATLAB's sign convention, with the differences noted in each docstring.
+(:func:`rc2poly`, :func:`poly2rc`, :func:`latc2tf`, :func:`tf2latc` and
+:func:`latc2ss`), which follow MATLAB's sign convention, with the differences
+noted in each docstring.
 """
 
 from collections.abc import Sequence
@@ -996,6 +997,40 @@ def _step_down(a: Tensor, b: Tensor | None = None) -> tuple[Tensor, Tensor | Non
 
 
 @_in_accumulation_dtype
+def _lattice_model(
+    k: Tensor, v: Tensor, normalised: bool = False
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    """The state-space model (A, B, C, D) of a lattice-ladder filter.
+
+    ``k`` is of shape (..., M) and ``v`` of shape (..., L) with L <= M + 1. The
+    state is the backward signals of the stages 0, ..., M - 1 at the previous
+    step. The rows of ``Aext`` and the entries of ``Bext`` give the backward
+    signals of the stages 0, ..., M at the current step.
+    """
+    M, L = k.size(-1), v.size(-1)
+    r = F.pad(k.conj(), (1, 0), value=1)
+    # -r_j k_l, negating k, which has fewer entries than the product
+    kk = r[..., :, None] * k.neg()[..., None, :]
+    if normalised:
+        c = (1 - _abs_squared(k)).sqrt()
+        # P[j, l] is the product of c_i for i = j + 1, ..., l
+        upper = torch.ones(M + 1, M, dtype=torch.bool, device=k.device).triu()
+        P = F.pad(c[..., None, :].where(upper, 1).cumprod(-1), (1, 0), value=1)
+        # c in kk's dtype: scattering a real c into a complex kk fails in backward
+        Aext = torch.triu(kk * P[..., :M]).diagonal_scatter(c.to(kk.dtype), -1, -2, -1)
+        Bext = r * P[..., M]
+    else:
+        # -|k_j|^2 on the subdiagonal, raised to 1 - |k_j|^2
+        Aext = torch.triu(kk, -1)
+        Aext.diagonal(-1, -2, -1).add_(1)
+        Bext = r
+    C = (v[..., None, :] @ Aext[..., :L, :]).squeeze(-2)
+    # vecdot conjugates its first argument, so conjugate v to cancel it
+    D = torch.linalg.vecdot(v.conj(), Bext[..., :L])
+    return Aext[..., :M, :], Bext[..., :M], C, D
+
+
+@_in_accumulation_dtype
 def rc2poly(k: Tensor) -> Tensor:
     r"""Convert reflection coefficients to a denominator polynomial.
 
@@ -1235,6 +1270,130 @@ def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
         raise ValueError("b must have at least one coefficient.")
     k, v = _step_down(F.pad(a, (0, max(b.size(-1) - 1 - a.size(-1), 0))), b)
     return _lattice_output(k, batched), _lattice_output(v, batched)
+
+
+def latc2ss(
+    k: Tensor, v: Tensor, normalised: bool = False
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    r"""Convert a lattice-ladder filter to a state-space model.
+
+    This is the model of `State-space structures of ladder canonical forms`_
+    (Morf and Lee, 1980) that :func:`~philtorch.lti.latcfilt` runs through
+    :func:`~philtorch.lti.state_space`, for the lattice-ladder that
+    :func:`~philtorch.lti.latcfilt` defines from :attr:`k` and :attr:`v`. The
+    lattice has :math:`M' = \max(M, M_b)` stages. In the matrices,
+    :math:`k_m = 0` for :math:`m > M` and :math:`v_m = 0` for :math:`m > M_b`.
+    The state :math:`\mathbf{h}[n]` holds the backward signals
+    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`, of the
+    normalised lattice with ``normalised=True``, and
+
+    .. math::
+        A = \begin{bmatrix}
+            -k_1 & -k_2 & -k_3 & \cdots & -k_{M'} \\
+            1 - |k_1|^2 & -\bar{k}_1 k_2 & -\bar{k}_1 k_3 & \cdots &
+                -\bar{k}_1 k_{M'} \\
+            0 & 1 - |k_2|^2 & -\bar{k}_2 k_3 & \cdots & -\bar{k}_2 k_{M'} \\
+            \vdots & \ddots & \ddots & \ddots & \vdots \\
+            0 & \cdots & 0 & 1 - |k_{M'-1}|^2 & -\bar{k}_{M'-1} k_{M'}
+        \end{bmatrix}, \quad B = \begin{bmatrix}
+            1 \\ \bar{k}_1 \\ \bar{k}_2 \\ \vdots \\ \bar{k}_{M'-1}
+        \end{bmatrix},
+
+    .. math::
+        C^\top = \begin{bmatrix}
+            (1 - |k_1|^2) v_1 - k_1 v_0 \\
+            (1 - |k_2|^2) v_2 - k_2 (v_0 + \bar{k}_1 v_1) \\
+            \vdots \\
+            (1 - |k_{M'}|^2) v_{M'}
+                - k_{M'} \left(v_0 + \sum_{m=1}^{M'-1} \bar{k}_m v_m\right)
+        \end{bmatrix},
+
+    .. math::
+        D = v_0 + \sum_{m=1}^{M'} \bar{k}_m v_m,
+
+    where :math:`\bar{k}_m` is the complex conjugate of :math:`k_m`.
+
+    With ``normalised=True``, the model is that of the normalised lattice of
+    :func:`~philtorch.lti.latcfilt`, with :math:`c_m = \sqrt{1 - |k_m|^2}`:
+
+    .. math::
+        A = \begin{bmatrix}
+            -k_1 & -c_1 k_2 & -c_1 c_2 k_3 & \cdots &
+                -k_{M'} \prod_{i=1}^{M'-1} c_i \\[2pt]
+            c_1 & -\bar{k}_1 k_2 & -\bar{k}_1 c_2 k_3 & \cdots &
+                -\bar{k}_1 k_{M'} \prod_{i=2}^{M'-1} c_i \\[2pt]
+            0 & c_2 & -\bar{k}_2 k_3 & \cdots &
+                -\bar{k}_2 k_{M'} \prod_{i=3}^{M'-1} c_i \\
+            \vdots & \ddots & \ddots & \ddots & \vdots \\
+            0 & \cdots & 0 & c_{M'-1} & -\bar{k}_{M'-1} k_{M'}
+        \end{bmatrix}, \quad B = \begin{bmatrix}
+            \prod_{i=1}^{M'} c_i \\[2pt] \bar{k}_1 \prod_{i=2}^{M'} c_i \\[2pt]
+            \bar{k}_2 \prod_{i=3}^{M'} c_i \\ \vdots \\ \bar{k}_{M'-1} c_{M'}
+        \end{bmatrix},
+
+    .. math::
+        C^\top = \begin{bmatrix}
+            c_1 v_1 - k_1 v_0 \\
+            c_2 v_2 - k_2 (c_1 v_0 + \bar{k}_1 v_1) \\
+            \vdots \\
+            c_{M'} v_{M'} - k_{M'} \left(v_0 \prod_{i=1}^{M'-1} c_i +
+                \sum_{m=1}^{M'-1} \bar{k}_m v_m \prod_{i=m+1}^{M'-1} c_i
+            \right)
+        \end{bmatrix},
+
+    .. math::
+        D = v_0 \prod_{i=1}^{M'} c_i
+            + \sum_{m=1}^{M'} \bar{k}_m v_m \prod_{i=m+1}^{M'} c_i.
+
+    Args:
+        k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
+            :math:`(M)` or :math:`(\text{batch}, M)`. :math:`M` may be 0.
+        v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
+            :math:`(M_b + 1)` or :math:`(\text{batch}, M_b + 1)`, with any
+            :math:`M_b \ge 0`. An unbatched one of :attr:`k` and :attr:`v`
+            is shared by the batch.
+        normalised (bool, optional): give the model of the normalised
+            lattice. Default: ``False``.
+
+    Returns:
+        tuple of Tensor: the matrices :math:`A`, :math:`B`, :math:`C` and
+        :math:`D`, of :attr:`k`'s dtype, for a scalar input and output: of
+        shapes :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, or without
+        the batch dimension when :attr:`k` and :attr:`v` are unbatched.
+        :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`,
+        where the filter is the gain :math:`D = v_0`.
+
+    Raises:
+        ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D, is not
+            floating-point or complex, their dtypes or devices differ, or both
+            are batched with different batch sizes; if :attr:`v` has no
+            coefficient.
+
+    Example::
+
+        >>> from philtorch.lti import latc2ss, latcfilt, state_space
+        >>> # a lattice of M = 2 stages and a ladder of M_b = 2
+        >>> k, v = torch.tensor([0.5, 0.25]), torch.tensor([1.0, 2.0, 3.0])
+        >>> A, B, C, D = latc2ss(k, v)
+        >>> A
+        tensor([[-0.5000, -0.2500],
+                [ 0.7500, -0.1250]])
+        >>> x = torch.tensor([[1.0, 0.0, 0.0, 0.0]])
+        >>> state_space(A, x, B, C, D)
+        tensor([[ 2.7500,  2.1562,  0.9648, -1.1421]])
+        >>> latcfilt(k, v, x)
+        tensor([[ 2.7500,  2.1562,  0.9648, -1.1421]])
+
+    .. _State-space structures of ladder canonical forms:
+        https://doi.org/10.1109/CDC.1980.271997
+    """
+    (k, v), batched = _lattice_inputs(k=k, v=v)
+    if v.size(-1) == 0:
+        raise ValueError("v must have at least one coefficient.")
+    M = max(k.size(-1), v.size(-1) - 1)
+    model = _lattice_model(F.pad(k, (0, M - k.size(-1))), v, normalised)
+    return model if batched else tuple(t[0] for t in model)
 
 
 @_in_accumulation_dtype

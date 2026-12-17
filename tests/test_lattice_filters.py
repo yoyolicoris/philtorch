@@ -83,6 +83,29 @@ def test_lti_latcfilt_matches_reference(normalised):
     torch.testing.assert_close(zf, zf_ref)
 
 
+@pytest.mark.parametrize("dtype", [F64, C128])
+@pytest.mark.parametrize("normalised", [False, True])
+@pytest.mark.parametrize("L", [2, 4, 6], ids=["short", "full", "long"])
+@pytest.mark.parametrize("shared", ["k", "v"])
+def test_latc2ss_runs_the_lattice_through_state_space(dtype, normalised, L, shared):
+    # M = 3 stages, and a ladder of M_b = 1, 3 or 5
+    B, N, M = 3, 40, 3
+    k = _reflection(*([] if shared == "k" else [B]), M, dtype=dtype)
+    v = torch.randn(*([] if shared == "v" else [B]), L, dtype=dtype)
+    x = torch.randn(B, N, dtype=dtype)
+    states = max(M, L - 1)
+    zi = torch.randn(B, states, dtype=dtype)
+    A, B_, C, D = lti.latc2ss(k, v, normalised)
+    shapes = [(B, states, states), (B, states), (B, states), (B,)]
+    assert [t.shape for t in (A, B_, C, D)] == shapes
+    y, zf = lti.state_space(A, x, B_, C, D, zi=zi)
+    k_t = k.expand(B, M)[:, None].expand(B, N, M)
+    v_t = v.expand(B, L)[:, None].expand(B, N, L)
+    y_ref, zf_ref = _lattice(k_t, x, v_t, zi, normalised)
+    torch.testing.assert_close(y, y_ref)
+    torch.testing.assert_close(zf, zf_ref)
+
+
 def test_lti_latcfir_matches_lfilter():
     B, N, M = 3, 40, 4
     k = _reflection(B, M, dtype=F64)
