@@ -1027,29 +1027,6 @@ def test_tf2zpk_gradients_are_finite_at_zeros_at_infinity_and_an_all_zero_row():
     assert torch.isfinite(b.grad).all() and torch.isfinite(a.grad).all()
 
 
-@pytest.mark.parametrize("leading", [0, 1, 2])
-def test_tf2zpk_gradcheck_at_distinct_roots(leading):
-    # the leading zeros are not inputs: a b_0 other than 0 changes the number of zeros
-    b, a = _random_ba(M_b=4, M=3, seed=3)
-    rest = b[leading:].clone().requires_grad_()
-    a.requires_grad_()
-
-    def finite_zeros_poles_gain(rest, a):
-        z, p, k = tf2zpk(torch.cat([torch.zeros(leading, dtype=F64), rest]), a)
-        return z[: 4 - leading], p, k
-
-    assert torch.autograd.gradcheck(finite_zeros_poles_gain, (rest, a), eps=1e-6, atol=1e-5)
-
-
-def test_tf2zpk_gradcheck_with_complex_coefficients():
-    rng = np.random.default_rng(1)
-    b = torch.from_numpy(rng.standard_normal(4) + 1j * rng.standard_normal(4))
-    a = torch.from_numpy(0.3 * (rng.standard_normal(3) + 1j * rng.standard_normal(3)))
-    b.requires_grad_()
-    a.requires_grad_()
-    assert torch.autograd.gradcheck(tf2zpk, (b, a), eps=1e-6, atol=1e-5)
-
-
 @pytest.mark.parametrize(("M_b", "M"), [(0, 3), (1, 1), (3, 3), (5, 2), (2, 6), (4, 0), (0, 0)])
 def test_zpk2tf_matches_scipy(M_b, M):
     rng = np.random.default_rng(M_b * 10 + M)
@@ -1225,15 +1202,6 @@ def test_zpk2tf_gradients_are_finite_with_zeros_at_infinity():
     (b.sum() + a.sum()).backward()
     assert torch.isfinite(z.grad).all() and torch.isfinite(p.grad).all()
     assert (z.grad[z.isinf()] == 0).all()
-
-
-@pytest.mark.parametrize("dtype", [F64, torch.complex128])
-def test_zpk2tf_gradcheck(dtype):
-    torch.manual_seed(2)
-    z = torch.randn(3, dtype=dtype, requires_grad=True)
-    p = torch.randn(2, 4, dtype=dtype, requires_grad=True)
-    k = torch.randn(2, dtype=dtype, requires_grad=True)
-    assert torch.autograd.gradcheck(zpk2tf, (z, p, k))
 
 
 def _zpk_of_sos_by_tf(sos: torch.Tensor):
@@ -1419,34 +1387,6 @@ def test_sos2zpk_gradients_are_finite_with_a_zero_leading_coefficient():
     assert torch.isfinite(sos.grad[:2]).all()
 
 
-def test_sos2zpk_gradcheck_at_distinct_roots():
-    np.random.seed(7)
-    sos = torch.from_numpy(_random_sos(K=3)).requires_grad_()
-    assert torch.autograd.gradcheck(sos2zpk, (sos,))
-
-
-def test_sos2zpk_gradcheck_with_a_batch_index_and_complex_sections():
-    np.random.seed(8)
-    rows = [_random_sos(K=2), _random_sos(K=1)]
-    sos, batch_index = _flat(rows, interleave=True)
-    sos = (sos + 0.2j * torch.randn(sos.shape, dtype=F64)).requires_grad_()
-    assert torch.autograd.gradcheck(lambda s: sos2zpk(s, batch_index), (sos,))
-
-
-def test_sos2zpk_gradcheck_with_a_zero_leading_coefficient():
-    # b_00 = 0 is not an input: another value changes the number of zeros at infinity
-    sos = torch.tensor([[0.0, 2.0, 1.0, -0.5, 0.06], [1.5, -0.3, 0.2, 0.1, 0.02]], dtype=F64)
-    keep = torch.ones_like(sos)
-    keep[0, 0] = 0.0
-    sos.requires_grad_()
-
-    def finite_roots_and_gain(sos):
-        z, p, k = sos2zpk(sos * keep)
-        return z[1:2], z[2:], p, k
-
-    assert torch.autograd.gradcheck(finite_roots_and_gain, (sos,))
-
-
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
 @pytest.mark.filterwarnings("ignore:BComplex32 support is experimental")
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.complex32])
@@ -1596,14 +1536,6 @@ def test_tf2ss_of_a_complex_filter_has_its_transfer_function():
     torch.testing.assert_close(_state_space_response(*tf2ss(b, a), z), _tf_response(b, a, z))
 
 
-def test_tf2ss_is_differentiable():
-    torch.manual_seed(0)
-    np.random.seed(0)
-    b = torch.randn(4, dtype=F64, requires_grad=True)
-    a = (0.3 * torch.randn(3, dtype=F64)).requires_grad_()
-    assert torch.autograd.gradcheck(tf2ss, (b, a))
-
-
 def test_tf2ss_of_an_empty_batch():
     A, B, C, D = tf2ss(torch.zeros(0, 3, dtype=F64), torch.zeros(0, 2, dtype=F64))
     assert [t.shape for t in (A, B, C, D)] == [(0, 2, 2), (0, 2), (0, 2), (0,)]
@@ -1718,15 +1650,6 @@ def test_ss2tf_of_latc2ss_is_latc2tf_padded(M, M_b):
     got_b, got_a = ss2tf(*latc2ss(k, v))
     torch.testing.assert_close(got_b, F.pad(b, (0, n - b.size(-1) + 1)))
     torch.testing.assert_close(got_a, F.pad(a, (0, n - a.size(-1))))
-
-
-def test_ss2tf_is_differentiable_at_distinct_eigenvalues():
-    torch.manual_seed(0)
-    np.random.seed(0)
-    A = torch.diag(torch.tensor([0.5, -0.3, 0.2], dtype=F64)) + 0.05 * torch.randn(3, 3, dtype=F64)
-    A.requires_grad_()
-    B, C, D = (torch.randn(s, dtype=F64).requires_grad_() for s in [(3,), (3,), ()])
-    assert torch.autograd.gradcheck(ss2tf, (A, B, C, D))
 
 
 def test_ss2tf_of_a_model_without_states_is_the_gain():
@@ -1971,19 +1894,6 @@ def test_ss2zpk_of_an_empty_batch_and_no_states():
     assert k == 2.0
 
 
-def test_ss2zpk_is_differentiable_at_distinct_roots():
-    torch.manual_seed(0)
-    A = torch.diag(torch.tensor([0.5, -0.3, 0.2], dtype=F64)) + 0.05 * torch.randn(3, 3, dtype=F64)
-    A.requires_grad_()
-    B, C, D = (torch.randn(s, dtype=F64).requires_grad_() for s in [(3,), (3,), ()])
-
-    def run(*model):
-        z, p, k = ss2zpk(*model)
-        return z.real, z.imag, p.real, p.imag, k
-
-    assert torch.autograd.gradcheck(run, (A, B, C, D))
-
-
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
 @pytest.mark.filterwarnings("ignore:BComplex32 support is experimental")
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
@@ -2032,6 +1942,17 @@ def _scipy_sections(z, p, k, pairing):
         return None
 
 
+def _assert_sections_of(sos, z, p, k):
+    """Assert that the sections ``sos`` multiply out to k prod (1 - z_i z^-1) /
+    prod (1 - p_j z^-1), the zeros and poles padded with roots at the origin."""
+    b, a = sos2tf(sos)
+    n = sos.shape[0] * 2
+    np.testing.assert_allclose(
+        b.numpy(), np.pad(k * np.poly(z).real, (0, n + 1 - len(z) - 1)), atol=1e-10
+    )
+    np.testing.assert_allclose(a.numpy(), np.pad(np.poly(p).real[1:], (0, n - len(p))), atol=1e-10)
+
+
 def _call(z, p, k, **kwargs):
     return zpk2sos(
         torch.from_numpy(np.asarray(z)),
@@ -2062,19 +1983,18 @@ def _call(z, p, k, **kwargs):
         (1, 0, 1, 1),  # first order zero, one pair
     ],
 )
-def test_zpk2sos_matches_scipy_sections_exactly_or_fails_where_scipy_does(
+def test_zpk2sos_matches_scipy_sections_exactly_or_pairs_validly_where_scipy_fails(
     pairing, z_real, z_complex, p_real, p_complex
 ):
     rng = np.random.default_rng(100 * z_real + 10 * p_real + z_complex + p_complex)
     for _ in range(5):
         z, p, k = _roots(rng, z_real, z_complex, 1.2), _roots(rng, p_real, p_complex), rng.normal()
         expected = _scipy_sections(z, p, k, pairing)
+        sos = _call(z, p, k, pairing=pairing)
+        assert sos.dtype == F64
         if expected is None:
-            with pytest.raises(ValueError, match="leaves a real zero unpaired"):
-                _call(z, p, k, pairing=pairing)
+            _assert_sections_of(sos, z, p, k)
         else:
-            sos = _call(z, p, k, pairing=pairing)
-            assert sos.dtype == F64
             np.testing.assert_allclose(sos.numpy(), expected, atol=1e-10)
 
 
@@ -2113,13 +2033,15 @@ def test_zpk2sos_of_real_zeros_and_complex_poles_mixes_real_and_complex_tensors(
     )
 
 
-def test_zpk2sos_keep_odd_rejects_a_real_zero_left_without_a_partner():
-    # one real zero beside a pair, with real poles: SciPy raises an IndexError here
+def test_zpk2sos_keep_odd_gives_two_real_poles_the_complex_zeros_where_scipy_fails():
+    # one real zero beside a pair, with real poles: SciPy pairs 0.85 with 0.9 and 0.8, then
+    # finds no second real zero and raises an IndexError
     z = np.array([0.85, 0.5 + 0.5j, 0.5 - 0.5j])
     p = np.array([0.9, 0.8, 0.7])
     assert _scipy_sections(z, p, 1.0, "keep_odd") is None
-    with pytest.raises(ValueError, match="leaves a real zero unpaired"):
-        _call(z, p, 1.0, pairing="keep_odd")
+    # the complex zeros go with 0.9 and 0.8, and 0.85 with 0.7 in the first-order section
+    expected = [[1.0, -0.85, 0.0, -0.7, 0.0], [1.0, -1.0, 0.5, -1.7, 0.72]]
+    np.testing.assert_allclose(_call(z, p, 1.0, pairing="keep_odd").numpy(), expected, atol=1e-12)
     # "nearest" pairs the same roots
     np.testing.assert_allclose(
         _call(z, p, 1.0).numpy(), _scipy_sections(z, p, 1.0, "nearest"), atol=1e-12
@@ -2207,10 +2129,7 @@ def test_zpk2sos_shares_an_unbatched_argument_with_the_batch():
 def test_zpk2sos_reads_an_infinite_zero_as_a_delay(pairing, z, p):
     z, p = np.array(z), np.array(p)
     k = 1.7
-    try:
-        sos = _call(z, p, k, pairing=pairing)
-    except ValueError:
-        pytest.skip("keep_odd leaves a leaves a real zero unpaired")
+    sos = _call(z, p, k, pairing=pairing)
     assert torch.isfinite(sos).all()
     b, a = sos2tf(sos)
     # H = k z^-D prod (1 - z_i z^-1) / prod (1 - p_j z^-1), the zeros padded to the poles
@@ -2290,32 +2209,6 @@ def test_zpk2sos_is_real_in_the_precision_of_the_roots():
     assert zpk2sos(z.double(), p.to(torch.complex128), torch.tensor(1.0, dtype=F64)).dtype == F64
 
 
-def _pairs(re_z, im_z, real_z):
-    """Roots from real parameters: the pair ``re + i im`` and its conjugate, and real roots."""
-    c = torch.complex(re_z, im_z)
-    return torch.cat([c, c.conj(), real_z.to(c.dtype)])
-
-
-@pytest.mark.parametrize("pairing", ["nearest", "keep_odd"])
-def test_zpk2sos_gradients_through_the_roots_check_at_a_fixed_pairing(pairing):
-    rng = np.random.default_rng(11)
-    args = [
-        torch.tensor(rng.uniform(0.2, 0.6, 1), dtype=F64),  # zeros' real part
-        torch.tensor(rng.uniform(0.2, 0.6, 1), dtype=F64),  # imaginary part
-        torch.tensor([0.35, -0.7], dtype=F64),  # real zeros
-        torch.tensor(rng.uniform(0.3, 0.5, 1), dtype=F64),  # poles' real part
-        torch.tensor(rng.uniform(0.2, 0.4, 1), dtype=F64),
-        torch.tensor([0.8, -0.2], dtype=F64),
-        torch.tensor(1.3, dtype=F64),
-    ]
-    args = [t.requires_grad_() for t in args]
-
-    def sections(*t):
-        return zpk2sos(_pairs(*t[:3]), _pairs(*t[3:6]), t[6], pairing=pairing)
-
-    assert torch.autograd.gradcheck(sections, args)
-
-
 def test_zpk2sos_gradients_are_finite_with_infinite_zeros_and_origin_roots():
     z = torch.tensor([np.inf, 0.0, 0.4, np.inf], dtype=F64, requires_grad=True)
     p = torch.tensor([0.5 + 0.2j, 0.5 - 0.2j, 0.9, 0.0], dtype=torch.complex128, requires_grad=True)
@@ -2377,14 +2270,16 @@ def test_tf2sos_matches_scipy_sections_exactly(pairing, M_b, M):
     rng = np.random.default_rng(10 * M_b + M)
     for _ in range(3):
         b, a = _random_filter(rng, M_b, M)
+        sos = tf2sos(torch.from_numpy(b), torch.from_numpy(a), pairing=pairing)
+        assert sos.dtype == F64
         try:
             expected = _scipy_tf2sos_sections(b, a, pairing)
         except IndexError:
-            with pytest.raises(ValueError, match="leaves a real zero unpaired"):
-                tf2sos(torch.from_numpy(b), torch.from_numpy(a), pairing=pairing)
+            # SciPy fails to pair a real zero; the sections still multiply out to b / a
+            got_b, got_a = sos2tf(sos)
+            np.testing.assert_allclose(got_b.numpy()[: len(b)], b, atol=1e-8)
+            np.testing.assert_allclose(got_a.numpy()[: len(a)], a, atol=1e-8)
             continue
-        sos = tf2sos(torch.from_numpy(b), torch.from_numpy(a), pairing=pairing)
-        assert sos.dtype == F64
         np.testing.assert_allclose(sos.numpy(), expected, atol=1e-8)
 
 

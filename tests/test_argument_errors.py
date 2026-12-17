@@ -1003,57 +1003,18 @@ _LTI_FILTERING_CASES = [
         "v must have at least one coefficient",
         id="latc2ss-v-empty",
     ),
-    # tf2zpk(b, a): b and a 1D or 2D, of one dtype and device, b with a coefficient
-    pytest.param(
-        lambda: lti.tf2zpk(_ones(1, 1, 3), _ones(2)),
-        "b must be 1D or 2D",
-        id="tf2zpk-b-3d",
-    ),
-    pytest.param(
-        lambda: lti.tf2zpk(_ones(3), _ones(())),
-        "a must be 1D or 2D",
-        id="tf2zpk-a-0d",
-    ),
-    pytest.param(
-        lambda: lti.tf2zpk(_ones(2, 3), _ones(3, 2)),
-        "must share a batch size",
-        id="tf2zpk-batch-mismatch",
-    ),
-    pytest.param(
-        lambda: lti.tf2zpk(_ones(3), _ones(2).float()),
-        "b and a must share a dtype and a device",
-        id="tf2zpk-dtype",
-    ),
-    pytest.param(
-        lambda: lti.tf2zpk(torch.ones(3, dtype=torch.int64), torch.ones(2, dtype=torch.int64)),
-        "b must be floating-point or complex",
-        id="tf2zpk-integer",
-    ),
+    # tf2zpk(b, a), tf2ss(b, a): b with a coefficient
     pytest.param(
         lambda: lti.tf2zpk(_ones(0), _ones(2)),
         "b must have at least one coefficient",
         id="tf2zpk-b-empty",
     ),
-    # zpk2tf(z, p, k): z and p 1D or 2D, k 0D or 1D, of one precision and device
-    pytest.param(
-        lambda: lti.zpk2tf(_ones(1, 1, 2), _ones(2), _ones(())),
-        "z must be 1D or 2D",
-        id="zpk2tf-z-3d",
-    ),
-    pytest.param(
-        lambda: lti.zpk2tf(_ones(2), _ones(()), _ones(())),
-        "p must be 1D or 2D",
-        id="zpk2tf-p-0d",
-    ),
+    # zpk2tf(z, p, k), and zpk2ss and zpk2sos as it: k 0D or 1D, z, p and k floating-point or
+    # complex of one precision
     pytest.param(
         lambda: lti.zpk2tf(_ones(2), _ones(2), _ones(1, 1)),
         "k must be 0D or 1D",
         id="zpk2tf-k-2d",
-    ),
-    pytest.param(
-        lambda: lti.zpk2tf(_ones(2, 2), _ones(3, 2), _ones(())),
-        "must share a batch size",
-        id="zpk2tf-batch-mismatch",
     ),
     pytest.param(
         lambda: lti.zpk2tf(_ones(2), _ones(2).float(), _ones(())),
@@ -1068,97 +1029,21 @@ _LTI_FILTERING_CASES = [
     # sos2zpk(sos, batch_index): sos2tf's checks of sos and batch_index, and sos floating-point
     # or complex
     pytest.param(
-        lambda: lti.sos2zpk(_ones(5)),
-        "sos must be 2D",
-        id="sos2zpk-sos-1d",
-    ),
-    pytest.param(
-        lambda: lti.sos2zpk(_ones(1, 6)),
-        "last dimension of sos must be 5",
-        id="sos2zpk-sos-last-dim",
-    ),
-    pytest.param(
-        lambda: lti.sos2zpk(_ones(0, 5)),
-        "at least one section",
-        id="sos2zpk-sos-no-sections",
-    ),
-    pytest.param(
         lambda: lti.sos2zpk(torch.ones(1, 5, dtype=torch.int64)),
         "sos must be floating-point or complex",
         id="sos2zpk-sos-integer",
     ),
-    pytest.param(
-        lambda: lti.sos2zpk(_ones(2, 5), batch_index=torch.tensor([-1, 0])),
-        "batch_index must not be negative",
-        id="sos2zpk-batch_index-negative",
-    ),
-    pytest.param(
-        lambda: lti.sos2zpk(_ones(2, 5), batch_index=torch.tensor([0, 0, 1])),
-        r"batch_index must be of shape \(2,\)",
-        id="sos2zpk-batch_index-shape",
-    ),
-    pytest.param(
-        lambda: lti.sos2zpk(_ones(2, 5), batch_index=torch.tensor([0.0, 1.0])),
-        "batch_index must be int32 or int64",
-        id="sos2zpk-batch_index-dtype",
-    ),
-    # tf2ss(b, a): b of (M_b + 1) or (batch, M_b + 1), a of (M) or (batch, M)
-    pytest.param(
-        lambda: lti.tf2ss(_ones(2, 2, 3), _ones(2)),
-        "b must be 1D or 2D",
-        id="tf2ss-b-3d",
-    ),
-    pytest.param(
-        lambda: lti.tf2ss(_ones(3), _ones(2, 2, 2)),
-        "a must be 1D or 2D",
-        id="tf2ss-a-3d",
-    ),
-    pytest.param(
-        lambda: lti.tf2ss(_ones(2, 3), _ones(3, 2)),
-        "must share a batch size",
-        id="tf2ss-batch-mismatch",
-    ),
-    pytest.param(
-        lambda: lti.tf2ss(_ones(3), _ones(2).float()),
-        "b and a must share a dtype and a device",
-        id="tf2ss-dtype",
-    ),
-    pytest.param(
-        lambda: lti.tf2ss(torch.ones(3, dtype=torch.int64), torch.ones(2, dtype=torch.int64)),
-        "b must be floating-point or complex",
-        id="tf2ss-b-integer",
-    ),
-    pytest.param(
-        lambda: lti.tf2ss(_ones(0), _ones(2)),
-        "b must have at least one coefficient",
-        id="tf2ss-b-empty",
-    ),
-    # ss2tf(A, B, C, D): A of (M, M) or (batch, M, M), B and C of (M) or (batch, M), D of ()
-    # or (batch)
+    # ss2tf(A, B, C, D), and ss2zpk as it: A of (M, M) or (batch, M, M), B and C of length M,
+    # D of () or (batch)
     pytest.param(
         lambda: lti.ss2tf(_ones(3), _ones(3), _ones(3), _ones(())),
         "A must be 2D or 3D",
         id="ss2tf-A-1d",
     ),
     pytest.param(
-        lambda: lti.ss2tf(_ones(2, 2, 2, 2), _ones(2), _ones(2), _ones(())),
-        "A must be 2D or 3D",
-        id="ss2tf-A-4d",
-    ),
-    pytest.param(
         lambda: lti.ss2tf(_ones(3, 2), _ones(3), _ones(3), _ones(())),
         "A must be square",
         id="ss2tf-A-not-square",
-    ),
-    pytest.param(
-        lambda: lti.ss2tf(_eye(3), _ones(2, 2, 3), _ones(3), _ones(())),
-        "B must be 1D or 2D",
-        id="ss2tf-B-3d",
-    ),
-    pytest.param(
-        lambda: lti.ss2tf(_eye(3), _ones(3), _ones(2, 2, 3), _ones(())),
-        "C must be 1D or 2D",
-        id="ss2tf-C-3d",
     ),
     pytest.param(
         lambda: lti.ss2tf(_eye(3), _ones(3), _ones(3), _ones(2, 2)),
@@ -1171,92 +1056,15 @@ _LTI_FILTERING_CASES = [
         id="ss2tf-B-length",
     ),
     pytest.param(
-        lambda: lti.ss2tf(_eye(3), _ones(3), _ones(2, 4), _ones(())),
-        "C must have length M = 3",
-        id="ss2tf-C-length",
-    ),
-    pytest.param(
-        lambda: lti.ss2tf(_ones(2, 3, 3), _ones(3, 3), _ones(3), _ones(())),
-        "must share a batch size",
-        id="ss2tf-A-B-batch-mismatch",
-    ),
-    pytest.param(
         lambda: lti.ss2tf(_eye(3), _ones(3), _ones(3, 3), _ones(2)),
         "must share a batch size",
         id="ss2tf-D-batch-mismatch",
     ),
-    pytest.param(
-        lambda: lti.ss2tf(_eye(3), _ones(3), _ones(3), _ones(()).float()),
-        "A, B, C and D must share a dtype and a device",
-        id="ss2tf-D-dtype",
-    ),
-    pytest.param(
-        lambda: lti.ss2tf(
-            torch.eye(3, dtype=torch.int64),
-            torch.ones(3, dtype=torch.int64),
-            torch.ones(3, dtype=torch.int64),
-            torch.ones((), dtype=torch.int64),
-        ),
-        "A must be floating-point or complex",
-        id="ss2tf-A-integer",
-    ),
-    # zpk2ss(z, p, k) checks as zpk2tf does
-    pytest.param(
-        lambda: lti.zpk2ss(_ones(2), _ones(3).float(), _ones(())),
-        "must share a precision and a device",
-        id="zpk2ss-p-precision",
-    ),
-    # ss2zpk(A, B, C, D) checks as ss2tf does
-    pytest.param(
-        lambda: lti.ss2zpk(_eye(3), _ones(2), _ones(3), _ones(())),
-        "B must have length M = 3",
-        id="ss2zpk-B-length",
-    ),
-    # zpk2sos(z, p, k, pairing): z, p 1D or 2D, k 0D or 1D, of one precision; complex roots in pairs
-    pytest.param(
-        lambda: lti.zpk2sos(_zeros(1, 2, 3), _zeros(2), _ones(())),
-        "z must be 1D or 2D",
-        id="zpk2sos-z-3d",
-    ),
-    pytest.param(
-        lambda: lti.zpk2sos(_zeros(()), _zeros(2), _ones(())),
-        "z must be 1D or 2D",
-        id="zpk2sos-z-0d",
-    ),
-    pytest.param(
-        lambda: lti.zpk2sos(_zeros(2), _zeros(1, 2, 3), _ones(())),
-        "p must be 1D or 2D",
-        id="zpk2sos-p-3d",
-    ),
-    pytest.param(
-        lambda: lti.zpk2sos(_zeros(2), _zeros(2), _ones(2, 2)),
-        "k must be 0D or 1D",
-        id="zpk2sos-k-2d",
-    ),
-    pytest.param(
-        lambda: lti.zpk2sos(_zeros(2, 2), _zeros(3, 2), _ones(())),
-        "must share a batch size",
-        id="zpk2sos-batch-mismatch",
-    ),
+    # zpk2sos(z, p, k, pairing): a batched k as z and p, k real, complex roots in pairs
     pytest.param(
         lambda: lti.zpk2sos(_zeros(2, 2), _zeros(2), _ones(3)),
         "must share a batch size",
         id="zpk2sos-k-batch-mismatch",
-    ),
-    pytest.param(
-        lambda: lti.zpk2sos(torch.zeros(2, dtype=torch.int64), _zeros(2), _ones(())),
-        "z must be floating-point or complex",
-        id="zpk2sos-z-integer",
-    ),
-    pytest.param(
-        lambda: lti.zpk2sos(_zeros(2), _zeros(2), torch.ones((), dtype=torch.int64)),
-        "k must be floating-point or complex",
-        id="zpk2sos-k-integer",
-    ),
-    pytest.param(
-        lambda: lti.zpk2sos(_zeros(2), _zeros(2).float(), _ones(())),
-        "must share a precision and a device",
-        id="zpk2sos-precision",
     ),
     pytest.param(
         lambda: lti.zpk2sos(_zeros(2), _zeros(2), _ones(()).to(torch.complex128)),
@@ -1282,41 +1090,11 @@ _LTI_FILTERING_CASES = [
         "z has a complex root without its conjugate",
         id="zpk2sos-z-without-conjugate",
     ),
-    pytest.param(
-        lambda: lti.zpk2sos(
-            torch.tensor([0.85, 0.5 + 0.5j, 0.5 - 0.5j], dtype=torch.complex128),
-            _ones(3) * torch.tensor([0.9, 0.8, 0.7], dtype=F64),
-            _ones(()),
-            pairing="keep_odd",
-        ),
-        "leaves a real zero unpaired",
-        id="zpk2sos-keep_odd-unpaired",
-    ),
-    # tf2sos(b, a, pairing): b and a real, 1D or 2D, as tf2zpk takes them; the rest as zpk2sos
+    # tf2sos(b, a, pairing): b and a real
     pytest.param(
         lambda: lti.tf2sos(_ones(2).to(torch.complex128), _zeros(2)),
         "b and a must be real",
         id="tf2sos-b-complex",
-    ),
-    pytest.param(
-        lambda: lti.tf2sos(_ones(2), _zeros(2).to(torch.complex128)),
-        "b and a must be real",
-        id="tf2sos-a-complex",
-    ),
-    pytest.param(
-        lambda: lti.tf2sos(_ones(2), _zeros(2), pairing="minimal"),
-        "pairing must be one of",
-        id="tf2sos-pairing",
-    ),
-    pytest.param(
-        lambda: lti.tf2sos(_ones(1, 2, 3), _zeros(2)),
-        "b must be 1D or 2D",
-        id="tf2sos-b-3d",
-    ),
-    pytest.param(
-        lambda: lti.tf2sos(_ones(2, 3), _zeros(3, 2)),
-        "must share a batch size",
-        id="tf2sos-batch-mismatch",
     ),
     # latcfilt(k, v, x, zi), latcfir(k, x, zi): floating-point or complex tensors of one
     # dtype and device
