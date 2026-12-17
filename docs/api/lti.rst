@@ -38,6 +38,15 @@ Conversions
    wg2ss
    sos2pfe
    cascade_ss
+   tf2zpk
+   zpk2tf
+   sos2zpk
+   zpk2sos
+   tf2sos
+   tf2ss
+   ss2tf
+   zpk2ss
+   ss2zpk
    residuez
    invresz
    rc2poly

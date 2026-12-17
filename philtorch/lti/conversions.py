@@ -7,6 +7,7 @@ the differences noted in each docstring, except the lattice conversions
 noted in each docstring.
 """
 
+import math
 from collections.abc import Sequence
 from functools import reduce
 from itertools import accumulate, groupby
@@ -29,9 +30,8 @@ from ..utils import (
 _RTYPES = ("max", "maximum", "min", "minimum", "avg", "mean")
 
 
-def _check_lattice_types(**named: Tensor) -> None:
-    """Check that the tensors of a lattice function are floating-point or complex and
-    share a dtype and a device."""
+def _check_inexact(**named: Tensor) -> None:
+    """Check that the tensors are floating-point or complex and share a dtype and a device."""
     for name, t in named.items():
         if not (t.is_floating_point() or t.is_complex()):
             raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
@@ -935,13 +935,1024 @@ def invresz(
     return (b, a) if batched else (b[0], a[0])
 
 
+def _zpk_inputs(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, bool]:
+    """Check zeros, poles and a gain, and make them batched.
+
+    ``z`` is (M_b) or (B, M_b), ``p`` (M) or (B, M) and ``k`` () or (B); an
+    unbatched one is shared by the batch. They are floating-point or complex
+    of one precision and on one device. Returns ``z`` as (B, M_b), ``p`` as
+    (B, M), ``k`` as (B,), and whether any of them was batched.
+    """
+    if k.dim() not in (0, 1):
+        raise ValueError(f"k must be 0D or 1D, got {tuple(k.shape)}.")
+    (z, p, k), batched = _as_batch(z=z, p=p, k=k.unsqueeze(-1))
+    for name, t in (("z", z), ("p", p), ("k", k)):
+        if not (t.is_floating_point() or t.is_complex()):
+            raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
+    _check_shared(precision=True, z=z, p=p, k=k)
+    return z, p, k[:, 0], batched
+
+
+def _infinity(like: Tensor) -> Tensor:
+    """Complex ``inf``, with its real part infinite and its imaginary part 0, shaped like
+    the complex tensor ``like``."""
+    return torch.full_like(like, complex(math.inf, 0.0))
+
+
+def _from_roots(roots: Tensor, at_infinity: Tensor | None = None) -> Tensor:
+    """The polynomials in z^{-1} with the given roots, monic.
+
+    ``roots`` is of shape (B, N); the result is of shape (B, N + 1), the product of the factors
+    (1 - r z^{-1}), or z^{-1} for a root where the boolean ``at_infinity`` is ``True``, which
+    must already be finite in ``roots``.
+    """
+    lead = torch.ones_like(roots)
+    tail = -roots
+    if at_infinity is not None:
+        lead = lead.masked_fill(at_infinity, 0)
+        tail = torch.where(at_infinity, torch.ones_like(roots), tail)
+    if roots.numel() == 0:
+        # the empty product, 1, or no polynomial, built from the roots to stay in their graph
+        return F.pad(roots, (1, 0), value=1)
+    return _tree_prod(torch.stack((lead, tail), -1))
+
+
+@_in_accumulation_dtype
+def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+    r"""Convert transfer function coefficients to zeros, poles and a gain.
+
+    For
+
+    .. math::
+        H(z) = \frac{b_0 + b_1 z^{-1} + \cdots + b_{M_b} z^{-M_b}}
+                    {1 + a_1 z^{-1} + \cdots + a_M z^{-M}},
+
+    this returns the zeros :math:`z_i`, the poles :math:`p_j` and the gain
+    :math:`k` of
+
+    .. math::
+        H(z) = k z^{-D}
+            \frac{\prod_{i} (1 - z_i z^{-1})}{\prod_{j=1}^{M} (1 - p_j z^{-1})},
+
+    where the product over :math:`i` runs over the finite zeros, and :math:`D`
+    is the number of leading zero coefficients of :attr:`b`,
+    :math:`b_0 = \cdots = b_{D-1} = 0`, which are zeros at infinity, listed as
+    ``inf`` after the finite zeros. The gain :math:`k = b_D` is the first
+    coefficient that is not zero; with all of :attr:`b` zero, :math:`k = 0`
+    and the :math:`M_b` zeros are at infinity. The finite zeros
+    are the roots of :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and the poles
+    those of :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, in no particular order.
+
+    The roots of high-order polynomials are ill-conditioned, and the
+    gradients with respect to :attr:`b` and :attr:`a` are infinite at a
+    repeated root.
+
+    Args:
+        b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
+            shape :math:`(M_b + 1)` or :math:`(B, M_b + 1)`, with any
+            :math:`M_b \ge 0`.
+        a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
+            the leading 1, of shape :math:`(M)` or :math:`(B, M)`, with any
+            :math:`M \ge 0`. An unbatched one of :attr:`b` and :attr:`a` is
+            shared by the batch.
+
+    Returns:
+        tuple of Tensor: the zeros :math:`z` and the poles :math:`p`, complex
+        of :attr:`b`'s precision and of shapes :math:`(M_b)` and :math:`(M)`,
+        and the gain :math:`k`, of :attr:`b`'s dtype and shape :math:`()`.
+        With a batched :attr:`b` or :attr:`a`, of shapes :math:`(B, M_b)`,
+        :math:`(B, M)` and :math:`(B)`.
+
+    Raises:
+        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
+            floating-point or complex, their dtypes or devices differ, or both
+            are batched with different batch sizes; if :attr:`b` has no
+            coefficient.
+
+    Note:
+        Unlike :func:`scipy.signal.tf2zpk`, :attr:`a` has no leading 1, and
+        the leading zeros of :attr:`b` are zeros at infinity, where SciPy
+        trims them, so that :math:`z` always has :math:`M_b` entries.
+
+    Example::
+
+        >>> from philtorch.lti import tf2zpk
+        >>> # (1 - 0.5 z^-1) / (1 - 0.75 z^-1 + 0.125 z^-2)
+        >>> #     = (1 - 0.5 z^-1) / ((1 - 0.5 z^-1) (1 - 0.25 z^-1))
+        >>> b = torch.tensor([1.0, -0.5])
+        >>> z, p, k = tf2zpk(b, torch.tensor([-0.75, 0.125]))
+        >>> z.real
+        tensor([0.5000])
+        >>> p.real.sort().values
+        tensor([0.2500, 0.5000])
+        >>> k
+        tensor(1.)
+        >>> # 2 z^-1 (1 - 0.5 z^-1) / (1 - 0.5 z^-1), a zero at infinity
+        >>> b = torch.tensor([0.0, 2.0, -1.0])
+        >>> z, p, k = tf2zpk(b, torch.tensor([-0.5]))
+        >>> z.real
+        tensor([0.5000,    inf])
+        >>> k
+        tensor(2.)
+    """
+    (b, a), batched = _as_batch(b=b, a=a)
+    _check_inexact(b=b, a=a)
+    if b.size(-1) == 0:
+        raise ValueError("b must have at least one coefficient.")
+    M_b = b.size(-1) - 1
+
+    # D leading zeros, found by a mask; an all-zero b has M_b zeros at infinity and k = 0
+    leading = (b == 0).to(torch.int8).cumprod(-1)
+    D = leading.sum(-1, keepdim=True).clamp(max=M_b)
+    k = b.gather(-1, D)
+    # the monic polynomial of the finite zeros, padded with zero coefficients to M_b
+    index = D + torch.arange(1, M_b + 1, device=b.device)
+    monic = b.gather(-1, index.clamp(max=M_b)) / torch.where(k == 0, torch.ones_like(k), k)
+    monic = monic.masked_fill(index > M_b, 0)
+    # The companion matrix of the padded polynomial, cut into the block of the finite zeros and
+    # a block of zeros: the entries below the diagonal from the block's last row on are dropped,
+    # so that the D eigenvalues of the zero block are exactly 0 and the smallest.
+    C = companion(monic)
+    rows, cols = (
+        torch.arange(M_b, device=b.device).unsqueeze(-1),
+        torch.arange(M_b, device=b.device),
+    )
+    cut = (rows == cols + 1) & (rows >= M_b - D.unsqueeze(-1))
+    z = torch.linalg.eigvals(C.masked_fill(cut, 0))
+    rank = z.detach().abs().argsort(dim=-1, stable=True).argsort(dim=-1)
+    at_infinity = rank < D
+    z = torch.where(at_infinity, _infinity(z), z)
+    z = z.gather(-1, at_infinity.to(torch.int8).argsort(dim=-1, stable=True))
+    p = torch.linalg.eigvals(companion(a))
+    return (z, p, k[:, 0]) if batched else (z[0], p[0], k[0, 0])
+
+
+@_in_accumulation_dtype
+def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
+    r"""Convert zeros, poles and a gain to transfer function coefficients.
+
+    This is the inverse of :func:`tf2zpk`: it multiplies out
+
+    .. math::
+        H(z) = k z^{-D}
+            \frac{\prod_{i} (1 - z_i z^{-1})}{\prod_{j=1}^{M} (1 - p_j z^{-1})},
+
+    where :math:`D` is the number of zeros that are ``inf``, and the product
+    over :math:`i` runs over the other zeros. The numerator has
+    :math:`M_b + 1` coefficients, :math:`M_b` being the number of zeros, the
+    infinite ones included. The zeros and poles are not checked for conjugate
+    pairs: the coefficients are complex when any input is, even where their
+    imaginary parts are zero.
+
+    Args:
+        z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
+            real or complex, with any :math:`M_b \ge 0`. A zero may be
+            ``inf``.
+        p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`, real or
+            complex, with any :math:`M \ge 0`.
+        k (Tensor): the gain, of shape :math:`()` or :math:`(B)`, real or
+            complex. Batched :attr:`z`, :attr:`p` and :attr:`k` have the same
+            batch size, and an unbatched one is shared by the batch.
+
+    Returns:
+        tuple of Tensor: the numerator :math:`b`, of shape :math:`(M_b + 1)`,
+        and the denominator :math:`a` without its leading 1, of shape
+        :math:`(M)`, in ascending powers of :math:`z^{-1}`, as
+        :func:`~philtorch.lti.lfilter` takes them, and with a leading batch
+        dimension of size :math:`B` when any input is batched. They are real
+        when :attr:`z`, :attr:`p` and :attr:`k` are all real, and complex, of
+        their precision, when any is complex.
+
+    Raises:
+        ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
+            not 0-D or 1-D, any is not floating-point or complex, their
+            precisions or devices differ, or their batch sizes differ.
+
+    Note:
+        Unlike :func:`scipy.signal.zpk2tf`, :attr:`a` has no leading 1, and
+        a zero at ``inf`` is the factor :math:`z^{-1}`.
+
+    Example::
+
+        >>> from philtorch.lti import zpk2tf
+        >>> # 2 (1 - 0.5 z^-1) / ((1 - 0.5 z^-1) (1 - 0.25 z^-1))
+        >>> z, k = torch.tensor([0.5]), torch.tensor(2.0)
+        >>> b, a = zpk2tf(z, torch.tensor([0.5, 0.25]), k)
+        >>> b
+        tensor([ 2., -1.])
+        >>> a
+        tensor([-0.7500,  0.1250])
+        >>> # 2 z^-1 (1 - 0.5 z^-1) / (1 - 0.5 z^-1), a zero at infinity
+        >>> z = torch.tensor([0.5, torch.inf])
+        >>> b, a = zpk2tf(z, torch.tensor([0.5]), torch.tensor(2.0))
+        >>> b
+        tensor([ 0.,  2., -1.])
+    """
+    z, p, k, batched = _zpk_inputs(z, p, k)
+    dtype = z.dtype.to_complex() if any(t.is_complex() for t in (z, p, k)) else z.dtype
+    z, p, k = z.to(dtype), p.to(dtype), k.to(dtype)
+    at_infinity = z.isinf()
+    numerator = _from_roots(z.masked_fill(at_infinity, 0), at_infinity)
+    b = k.unsqueeze(-1) * numerator
+    a = _from_roots(p)[..., 1:]
+    return (b, a) if batched else (b[0], a[0])
+
+
+def _quadratic_roots(c0: Tensor, c1: Tensor, c2: Tensor) -> Tensor:
+    """The roots of c0 z^2 + c1 z + c2 for complex coefficients of one shape, as a tensor of
+    shape (..., 2); a root of the polynomial of lower degree is inf, a double root at 0 is
+    0 twice."""
+    one, inf = torch.ones_like(c1), _infinity(c1)
+    degenerate = c0 == 0
+    # a constant polynomial has two roots at infinity, whatever its square root: its
+    # discriminant is 0, where the square root has no derivative
+    constant = degenerate & (c1 == 0)
+    root = torch.where(
+        constant,
+        torch.zeros_like(c1),
+        torch.sqrt(torch.where(constant, one, c1 * c1 - 4 * c0 * c2)),
+    )
+    # the sign that adds, rather than cancels, the two terms of q
+    sign = torch.where((c1.conj() * root).real >= 0, 1.0, -1.0)
+    q = -(c1 + sign * root) / 2
+    null = q == 0
+    x1 = torch.where(degenerate, inf, q / torch.where(degenerate, one, c0))
+    x2 = torch.where(
+        null, torch.where(degenerate, inf, torch.zeros_like(c1)), c2 / torch.where(null, one, q)
+    )
+    return torch.stack((x1, x2), -1)
+
+
+@_in_accumulation_dtype
+def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tensor, Tensor]:
+    r"""Convert second-order sections to zeros, poles and a gain.
+
+    This finds the zeros, poles and gain of the cascade of the sections,
+
+    .. math::
+        H(z) = \prod_{l=1}^{K}
+            \frac{b_{l0} + b_{l1} z^{-1} + b_{l2} z^{-2}}
+                 {1 + a_{l1} z^{-1} + a_{l2} z^{-2}},
+
+    as :func:`tf2zpk` defines them. Each section's zeros and poles are the
+    roots of its own numerator and denominator, as polynomials in :math:`z`,
+    listed in the order of the sections, two zeros and two poles per section,
+    a zero at infinity before the finite one. A section with
+    :math:`b_{l0} = 0` has one zero at infinity, and with
+    :math:`b_{l0} = b_{l1} = 0` two. The gain :math:`k` is the product of each
+    section's first coefficient that is not zero. The gradients are infinite
+    at a section's double zero or pole, such as the two zeros at 0 of
+    :math:`b_{l1} = b_{l2} = 0`.
+
+    With :attr:`batch_index`, each filter is the cascade of its own sections,
+    in the order they are listed, and :math:`K` in the shapes below is the
+    most sections of a filter: a filter of fewer sections, or of none, ends in
+    sections of gain 1, :math:`[1, 0, 0, 0, 0]`, whose zeros and poles are at
+    0.
+
+    Args:
+        sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
+            :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
+            :math:`S \ge 1`, the sections of all the filters. Each row is one
+            section, :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`, as in
+            :func:`sos2tf`.
+        batch_index (Tensor, optional): the filter each section belongs to,
+            of shape :math:`(S)`, as in :func:`sos2tf`. Default: ``None``,
+            one cascade of all the sections.
+
+    Returns:
+        tuple of Tensor: the zeros :math:`z` and the poles :math:`p`, complex
+        of :attr:`sos`'s precision and of shape :math:`(2K)`, and the gain
+        :math:`k`, of :attr:`sos`'s dtype and shape :math:`()`. With
+        :attr:`batch_index`, of shapes :math:`(B, 2K)`, :math:`(B, 2K)` and
+        :math:`(B)`, :math:`B` being the largest value of :attr:`batch_index`
+        plus 1.
+
+    Raises:
+        ValueError: if :attr:`sos` or :attr:`batch_index` is invalid, as in
+            :func:`sos2tf`, or :attr:`sos` is not floating-point or complex.
+
+    Note:
+        Unlike :func:`scipy.signal.sos2zpk`, the leading zero coefficients of
+        a section's numerator are zeros at infinity, where SciPy lists zeros
+        at 0 in their place.
+
+    Example::
+
+        >>> from philtorch.lti import sos2zpk
+        >>> # 2 (1 - 0.25 z^-2) / (1 - 0.5 z^-1 + 0.06 z^-2), then
+        >>> # z^-1 (1 - 0.5 z^-1) / (1 - 0.5 z^-1 - 0.06 z^-2)
+        >>> sos = torch.tensor([[2.0, 0.0, -0.5, -0.5, 0.06],
+        ...                     [0.0, 1.0, -0.5, -0.5, -0.06]])
+        >>> z, p, k = sos2zpk(sos)
+        >>> z.real
+        tensor([-0.5000,  0.5000,     inf,  0.5000])
+        >>> p.real
+        tensor([ 0.3000,  0.2000,  0.6000, -0.1000])
+        >>> k
+        tensor(2.)
+    """
+    _check_sos(sos)
+    if not (sos.is_floating_point() or sos.is_complex()):
+        raise ValueError(f"sos must be floating-point or complex, got {sos.dtype}.")
+    padded = sos.unsqueeze(0) if batch_index is None else _sections_by_row(sos, batch_index)[0]
+    c = padded.to(padded.dtype.to_complex())
+    z = _quadratic_roots(c[..., 0], c[..., 1], c[..., 2])
+    p = _quadratic_roots(torch.ones_like(c[..., 3]), c[..., 3], c[..., 4])
+    b = padded[..., :3]
+    # each section's first coefficient that is not zero
+    first = torch.where(
+        b[..., 0] != 0, b[..., 0], torch.where(b[..., 1] != 0, b[..., 1], b[..., 2])
+    )
+    z, p, k = z.flatten(-2), p.flatten(-2), first.prod(-1)
+    return (z, p, k) if batch_index is not None else (z[0], p[0], k[0])
+
+
+_PAIRINGS = ("nearest", "keep_odd")
+
+
+def _conjugate_items(roots: Tensor, name: str) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    """Split roots (B, N) into real roots and conjugate pairs, one item each.
+
+    A root within ``100 eps |root|`` of the real axis is real, and so is an
+    infinite one. Each complex pair is one item of positive imaginary part, the
+    mean of its two roots. Per row, the items are listed as SciPy's
+    ``_cplxreal`` lists them, the pairs, then the real roots, which are sorted
+    by value with the infinite ones last; the rows are padded to N items.
+    Returns the items (B, N), whether each is a pair, whether it is a root and
+    not padding, and whether it is infinite, all (B, N). Raises a
+    ``ValueError`` for a complex root without its conjugate.
+    """
+    B, N = roots.shape
+    infinite = torch.isinf(roots)
+    roots = torch.where(infinite, torch.zeros_like(roots), roots)
+    real = roots.real.detach()
+    key = torch.where(infinite, torch.inf, real)
+    if not roots.is_complex():
+        order = key.argsort(dim=-1, stable=True)
+        return (
+            roots.gather(-1, order),
+            torch.zeros_like(infinite),
+            torch.ones_like(infinite),
+            infinite.gather(-1, order),
+        )
+
+    tol = 100 * torch.finfo(real.dtype).eps
+    imag = roots.imag.detach()
+    is_real = (imag.abs() <= tol * roots.detach().abs()) | infinite
+    # SciPy's lexsort: by real part, then by the size of the imaginary part
+    order = imag.abs().argsort(dim=-1, stable=True)
+    order = order.gather(-1, key.gather(-1, order).argsort(dim=-1, stable=True))
+    is_real = is_real.gather(-1, order)
+    imag = imag.gather(-1, order)
+
+    half = N // 2
+    columns = torch.arange(N, device=roots.device)
+
+    def listed(mask: Tensor, width: int) -> Tensor:
+        """The positions in ``roots`` of the roots where ``mask``, in order."""
+        return order.gather(-1, (~mask).argsort(dim=-1, stable=True))[:, :width]
+
+    positive = ~is_real & (imag > 0)
+    negative = ~is_real & (imag < 0)
+    n_pairs = positive.sum(-1, keepdim=True)
+    zp = roots.gather(-1, listed(positive, half))
+    zn = roots.gather(-1, listed(negative, half))
+    paired = columns[:half] < n_pairs
+
+    # Runs of the same real part are sorted by their imaginary parts, in
+    # both lists, as the runs of the positive ones.
+    zp_real = zp.real.detach()
+    same = (zp_real[:, 1:] - zp_real[:, :-1] <= tol * zp.detach().abs()[:, :-1]) & paired[:, 1:]
+    run = torch.cat([same.new_ones(B, min(half, 1)), ~same], -1).cumsum(-1)
+
+    def sorted_in_runs(z: Tensor) -> Tensor:
+        size = torch.where(paired, z.imag.detach().abs(), torch.inf)
+        first = size.argsort(dim=-1, stable=True)
+        return z.gather(-1, first.gather(-1, run.gather(-1, first).argsort(dim=-1, stable=True)))
+
+    zp, zn = sorted_in_runs(zp), sorted_in_runs(zn)
+    mismatch = paired & ((zp - zn.conj()).detach().abs() > tol * zn.detach().abs())
+    if (negative.sum(-1, keepdim=True) != n_pairs).any() or mismatch.any():
+        raise ValueError(f"{name} has a complex root without its conjugate.")
+    pairs = (zp + zn.conj()) / 2
+
+    n_real = is_real.sum(-1, keepdim=True)
+    place = listed(is_real, N)
+    reals = roots.gather(-1, place).real.to(roots.dtype)
+    real_alive = columns < n_real
+    items = torch.cat([pairs, reals], -1)
+    is_pair = torch.cat([paired, torch.zeros_like(real_alive)], -1)
+    alive = torch.cat([paired, real_alive], -1)
+    inf = torch.cat([torch.zeros_like(paired), infinite.gather(-1, place) & real_alive], -1)
+    # the pairs and then the real roots first, the padding last
+    keep = (~alive).argsort(dim=-1, stable=True)[:, :N]
+    return (
+        items.gather(-1, keep),
+        is_pair.gather(-1, keep),
+        alive.gather(-1, keep),
+        inf.gather(-1, keep),
+    )
+
+
+def _paired_sections(z: Tensor, p: Tensor, k: Tensor, pairing: str) -> Tensor:
+    """The sections of the rows of ``z`` (B, M_b), ``p`` (B, M) and ``k`` (B), as
+    SciPy's ``zpk2sos`` pairs them, but all rows at once: (B, K, 5)."""
+    B, N = z.size(0), max(z.size(1), p.size(1))
+    real = k.dtype
+    if N == 0:
+        return F.pad(k[:, None, None], (0, 4))
+    # as many zeros as poles, and an even number for "nearest", with roots at 0
+    N += N % 2 * (pairing == "nearest")
+    z, p = (torch.cat([t, t.new_zeros(B, N - t.size(1))], -1) for t in (z, p))
+    K = (N + 1) // 2
+    zv, zc, za, zi = _conjugate_items(z, "z")
+    pv, pc, pa, _ = _conjugate_items(p, "p")
+    columns = torch.arange(N, device=z.device)
+    row = torch.arange(B, device=z.device)
+    far = torch.finfo(real).max
+
+    def at(t: Tensor, i: Tensor) -> Tensor:
+        return t.gather(-1, i[:, None])[:, 0]
+
+    def without(alive: Tensor, i: Tensor, rows: Tensor | None = None) -> Tensor:
+        gone = columns == i[:, None]
+        return alive & ~(gone if rows is None else gone & rows[:, None])
+
+    sections = []
+    stuck = torch.zeros_like(row, dtype=torch.bool)
+    for _ in range(K):
+        # the pole closest to the unit circle
+        off = (1 - pv.detach().abs()).abs()
+        i_p1 = torch.where(pa, off, torch.inf).argmin(-1)
+        p1, p1_pair = at(pv, i_p1), at(pc, i_p1)
+        pa = without(pa, i_p1)
+        reals_left = (pa & ~pc).sum(-1)
+        # a lone real pole (an odd count of them, "keep_odd" only) leaves its section first
+        # order; with one real pole and one real zero left, a complex pole must take a
+        # complex zero, to leave them for a first-order section
+        lone = ~p1_pair & (reals_left == 0)
+        forced = (
+            p1_pair & (reals_left == 1) & (pa.sum(-1) + 1 == za.sum(-1)) & ((za & ~zc).sum(-1) == 1)
+        )
+
+        # its nearest zero: a real one when lone, a complex one when forced, any otherwise
+        near = torch.where(zi, far, (zv.detach() - p1.detach()[:, None]).abs())
+        wanted = za & ((zc == forced[:, None]) | (~lone & ~forced)[:, None])
+        i_z1 = torch.where(wanted, near, torch.inf).argmin(-1)
+        z1, z1_pair, z1_inf = at(zv, i_z1), at(zc, i_z1), at(zi, i_z1)
+        za = without(za, i_z1)
+
+        # a real pole takes the real pole next closest to the unit circle, a real zero the
+        # real zero next nearest to the first pole; unless lone, or the zero is a pair
+        second_pole = ~lone & ~p1_pair
+        i_p2 = torch.where(pa & ~pc, off, torch.inf).argmin(-1)
+        p2 = at(pv, i_p2).real
+        pa = without(pa, i_p2, second_pole)
+        second_zero = ~lone & ~z1_pair
+        i_z2 = torch.where(za & ~zc, near, torch.inf).argmin(-1)
+        z2, z2_inf = at(zv, i_z2).real, at(zi, i_z2)
+        stuck = stuck | (second_zero & ~(za & ~zc).any(-1))
+        za = without(za, i_z2, second_zero)
+
+        # numerator: (1 - z1 / z) (1 - z2 / z), an infinite zero being a factor 1 / z
+        u, v = z1.real, torch.where(second_zero, z2, 0.0)
+        finite_u, finite_v = ~z1_inf, ~(second_zero & z2_inf)
+        both_finite, both_infinite = finite_u & finite_v, ~finite_u & ~finite_v
+        b0 = (z1_pair | both_finite).to(real)
+        b1 = torch.where(
+            z1_pair,
+            -2 * u,
+            torch.where(both_finite, -(u + v), (~both_infinite).to(real)),
+        )
+        b2 = torch.where(
+            z1_pair,
+            _abs_squared(z1),
+            torch.where(
+                both_finite, u * v, torch.where(both_infinite, torch.ones_like(u), -(u + v))
+            ),
+        )
+        # denominator: (1 - p1 / z) (1 - p2 / z), p2 being 0 for a lone pole
+        q = torch.where(second_pole, p2, 0.0)
+        a1 = torch.where(p1_pair, -p1.real * 2, -(p1.real + q))
+        a2 = torch.where(p1_pair, _abs_squared(p1), p1.real * q)
+        sections.append(torch.stack([b0, b1, b2, a1, a2], -1))
+
+    if pairing == "keep_odd" and stuck.any():
+        raise ValueError("pairing='keep_odd' leaves a real zero unpaired.")
+    # the poles closest to the unit circle came first, and go last
+    sos = torch.stack(sections[::-1], 1)
+    gain = torch.where(
+        torch.arange(K, device=z.device) == 0, k[:, None], torch.ones_like(k[:, None])
+    )
+    # + 0.0 turns the -0.0 of a zero coefficient into 0.0
+    return torch.cat([sos[..., :3] * gain[..., None], sos[..., 3:]], -1) + 0.0
+
+
+@_in_accumulation_dtype
+def zpk2sos(
+    z: Tensor, p: Tensor, k: Tensor, pairing: str = "nearest"
+) -> Tensor | tuple[Tensor, Tensor]:
+    r"""Convert zeros, poles and a gain to second-order sections.
+
+    The zeros :math:`z_i`, poles :math:`p_j` and gain :math:`k` are those of
+
+    .. math::
+        H(z) = k z^{-D}
+            \frac{\prod_{i=1}^{M_b - D} (1 - z_i z^{-1})}
+                 {\prod_{j=1}^{M} (1 - p_j z^{-1})},
+
+    where a zero at infinity, ``inf``, is a factor :math:`z^{-1}` and
+    :math:`D` is their number. The result is :math:`K` sections, with
+
+    .. math::
+        H(z) = \prod_{l=1}^{K}
+            \frac{b_{l0} + b_{l1} z^{-1} + b_{l2} z^{-2}}
+                 {1 + a_{l1} z^{-1} + a_{l2} z^{-2}},
+
+    where each section has two zeros and two poles of :math:`H(z)`, real or a
+    complex-conjugate pair. The :math:`M_b` zeros, those at infinity
+    included, and the :math:`M` poles are :attr:`z` and :attr:`p`. The
+    shorter of the two is padded with roots at the origin, which leave
+    :math:`H(z)` as it is, so that
+    :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`; with no roots,
+    the one section is the gain alone, :math:`b_{10} = k`.
+
+    The roots are paired to keep the peak gain of each section low, as
+    :func:`scipy.signal.zpk2sos` does, which describes the details. Working
+    back from the last section, each takes the remaining pole whose magnitude
+    is closest to 1, with its conjugate or a second real pole, and the zeros
+    nearest to that pole in the complex plane, a complex zero with its
+    conjugate. A zero at infinity is taken as farther than any other. The
+    poles closest to the unit circle are in the last sections, and the first
+    section's numerator carries the gain. The pairing is a discrete choice,
+    which a gradient treats as constant: it reaches the roots selected.
+
+    Args:
+        z (Tensor): the zeros, real or complex, of shape :math:`(M_b)` or
+            :math:`(B, M_b)` for :math:`B` filters. The complex ones come in
+            conjugate pairs.
+        p (Tensor): the poles, as :attr:`z`, of shape :math:`(M)` or
+            :math:`(B, M)`.
+        k (Tensor): the gain, real, of shape :math:`()` or :math:`(B)`. An
+            unbatched :attr:`z`, :attr:`p` or :attr:`k` is shared by the
+            batch.
+        pairing (str, optional): how to pair the roots when
+            :math:`\max(M_b, M)` is odd. ``"nearest"`` adds a pole and a zero
+            at the origin and pairs them like the other roots; ``"keep_odd"``
+            keeps one section of first order, with
+            :math:`b_{l2} = a_{l2} = 0`. They are the same when it is even.
+            Default: ``"nearest"``.
+
+    Returns:
+        Tensor or tuple of Tensor: the sections, of shape :math:`(K, 5)` and
+        the real dtype of the inputs' precision, as :func:`~philtorch.lti.sosfilt` takes
+        them: row :math:`l` is :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1},
+        a_{l2}`. If any input is batched, the sections are of shape
+        :math:`(B K, 5)`, those of one filter in consecutive rows, and a
+        second tensor gives the filter each belongs to, of shape
+        :math:`(B K)` and dtype ``torch.int64``: the two go straight into
+        :func:`~philtorch.lti.sosfilt`, :func:`sos2tf` and :func:`sos2ss`.
+
+    Raises:
+        ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
+            not 0-D or 1-D, their batch sizes differ, one is neither
+            floating-point nor complex, their precisions or devices differ,
+            :attr:`k` is complex, :attr:`pairing` is unknown, a complex root
+            has no conjugate within a relative tolerance of 100 machine
+            epsilons, or ``"keep_odd"`` leaves a real zero unpaired.
+
+    Note:
+        Unlike :func:`scipy.signal.zpk2sos`, this function returns sections of
+        five columns, without :math:`a_{l0} = 1`, takes batches, which it
+        returns as flat sections and a batch index, and reads an ``inf`` zero
+        as a delay.
+
+    Example::
+
+        >>> from philtorch.lti import zpk2sos
+        >>> # (1 + z^-1)(1 + z^-1 + 0.5 z^-2)
+        >>> # / ((1 - 0.75 z^-1)(1 - 1.6 z^-1 + 0.65 z^-2)): "nearest" adds
+        >>> # a pole and a zero at the origin, and pairs the zero with the
+        >>> # complex poles, which it is nearest to
+        >>> z = torch.tensor([-1.0, -0.5 + 0.5j, -0.5 - 0.5j])
+        >>> p = torch.tensor([0.75, 0.8 + 0.1j, 0.8 - 0.1j])
+        >>> k = torch.tensor(1.0)
+        >>> zpk2sos(z, p, k)
+        tensor([[ 1.0000,  1.0000,  0.5000, -0.7500,  0.0000],
+                [ 1.0000,  1.0000,  0.0000, -1.6000,  0.6500]])
+        >>> zpk2sos(z, p, k, pairing="keep_odd")
+        tensor([[ 1.0000,  1.0000,  0.0000, -0.7500,  0.0000],
+                [ 1.0000,  1.0000,  0.5000, -1.6000,  0.6500]])
+        >>> # 2 z^-1 (1 - 0.5 z^-1) / ((1 - 0.9 z^-1)(1 + 0.2 z^-1))
+        >>> z = torch.tensor([torch.inf, 0.5])
+        >>> p = torch.tensor([0.9, -0.2])
+        >>> zpk2sos(z, p, torch.tensor(2.0))
+        tensor([[ 0.0000,  2.0000, -1.0000, -0.7000, -0.1800]])
+        >>> # two filters of one section each, both in one tensor
+        >>> z = torch.tensor([[-1.0, -1.0], [0.5, -0.5]])
+        >>> p = torch.tensor([[0.8 + 0.3j, 0.8 - 0.3j], [0.9 + 0j, -0.2 + 0j]])
+        >>> sos, batch_index = zpk2sos(z, p, torch.tensor(2.0))
+        >>> sos
+        tensor([[ 2.0000,  4.0000,  2.0000, -1.6000,  0.7300],
+                [ 2.0000,  0.0000, -0.5000, -0.7000, -0.1800]])
+        >>> batch_index
+        tensor([0, 1])
+    """
+    if pairing not in _PAIRINGS:
+        raise ValueError(f"pairing must be one of {_PAIRINGS}, got {pairing!r}.")
+    z, p, k, batched = _zpk_inputs(z, p, k)
+    if k.is_complex():
+        raise ValueError(f"k must be real, got {k.dtype}.")
+    sos = _paired_sections(z, p, k, pairing)
+    if not batched:
+        return sos[0]
+    B, K = sos.shape[:2]
+    return sos.reshape(B * K, 5), torch.arange(B * K, device=sos.device) // K
+
+
+@_in_accumulation_dtype
+def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Tensor, Tensor]:
+    r"""Convert transfer function coefficients to second-order sections.
+
+    For
+
+    .. math::
+        H(z) = \frac{b_0 + b_1 z^{-1} + \cdots + b_{M_b} z^{-M_b}}
+                    {1 + a_1 z^{-1} + \cdots + a_M z^{-M}},
+
+    this finds the zeros and poles of :math:`H(z)` as :func:`tf2zpk` does and
+    pairs them into sections as :func:`zpk2sos` does.
+
+    The roots of high-order polynomials are ill-conditioned: for a filter of
+    a high order, find its sections with :func:`zpk2sos` from
+    its zeros and poles, when you have them.
+
+    Args:
+        b (Tensor): the real numerator coefficients, of shape
+            :math:`(M_b + 1)` or :math:`(B, M_b + 1)`.
+        a (Tensor): the real denominator coefficients without the leading 1,
+            of shape :math:`(M)` or :math:`(B, M)`. If only one of :attr:`b`
+            and :attr:`a` is batched, the other is shared by its batch.
+        pairing (str, optional): ``"nearest"`` or ``"keep_odd"``, how to pair
+            the roots, as in :func:`zpk2sos`. Default: ``"nearest"``.
+
+    Returns:
+        Tensor or tuple of Tensor: the sections, as in :func:`zpk2sos`, of
+        shape :math:`(K, 5)` and :attr:`b`'s dtype, with
+        :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`. With a batched
+        :attr:`b` or :attr:`a`, a tuple of the sections, of shape
+        :math:`(B K, 5)`, and the filter each belongs to, of shape
+        :math:`(B K)` and dtype ``torch.int64``.
+
+    Raises:
+        ValueError: if :attr:`b` or :attr:`a` is complex, or invalid as in
+            :func:`tf2zpk`, :attr:`pairing` is unknown, or ``"keep_odd"``
+            leaves a real zero unpaired.
+
+    Note:
+        Unlike :func:`scipy.signal.tf2sos`, :attr:`a` has no leading 1, the
+        sections are those of :func:`zpk2sos`, and the leading zero
+        coefficients of :attr:`b`, a delay, are kept as zeros at infinity
+        instead of trimmed.
+
+    Example::
+
+        >>> from philtorch.lti import tf2sos
+        >>> # (1 + z^-1)^2 / (1 - 1.6 z^-1 + 0.73 z^-2)
+        >>> b = torch.tensor([1.0, 2.0, 1.0])
+        >>> a = torch.tensor([-1.6, 0.73])
+        >>> tf2sos(b, a)
+        tensor([[ 1.0000,  2.0000,  1.0000, -1.6000,  0.7300]])
+    """
+    if b.is_complex() or a.is_complex():
+        raise ValueError(f"b and a must be real, got {b.dtype} and {a.dtype}.")
+    return zpk2sos(*tf2zpk(b, a), pairing=pairing)
+
+
+@_in_accumulation_dtype
+def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    r"""Convert a transfer function to a state-space model.
+
+    For
+
+    .. math::
+        H(z) = \frac{b_0 + b_1 z^{-1} + \cdots + b_{M_b} z^{-M_b}}
+                    {1 + a_1 z^{-1} + \cdots + a_M z^{-M}},
+
+    the model is the controllable canonical form, which
+    :func:`~philtorch.lti.lfilter` runs as direct form II, in the convention of
+    :func:`~philtorch.lti.state_space`. With :math:`M' = \max(M, M_b)`,
+    :math:`b_i = 0` for :math:`i > M_b` and :math:`a_j = 0` for :math:`j > M`,
+    its terms are
+
+    .. math::
+        A = \begin{bmatrix}
+            -a_1 & -a_2 & \cdots & -a_{M'-1} & -a_{M'} \\
+            1 & 0 & \cdots & 0 & 0 \\
+            0 & 1 & \cdots & 0 & 0 \\
+            \vdots & \vdots & \ddots & \vdots & \vdots \\
+            0 & 0 & \cdots & 1 & 0
+        \end{bmatrix}, \quad
+        B = \begin{bmatrix} 1 \\ 0 \\ \vdots \\ 0 \end{bmatrix},
+
+    .. math::
+        C^\top = \begin{bmatrix}
+            b_1 - b_0 a_1 & b_2 - b_0 a_2 & \cdots & b_{M'} - b_0 a_{M'}
+        \end{bmatrix}, \quad D = b_0.
+
+    Args:
+        b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
+            shape :math:`(M_b + 1)` or :math:`(\text{batch}, M_b + 1)`, with
+            any :math:`M_b \ge 0`.
+        a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
+            the leading 1, of shape :math:`(M)` or :math:`(\text{batch}, M)`.
+            :math:`M` may be 0. An unbatched :attr:`b` or :attr:`a` is
+            shared by the batch.
+
+    Returns:
+        tuple of Tensor: the terms :math:`A`, :math:`B`, :math:`C` and
+        :math:`D`, of :attr:`b`'s dtype, of shapes
+        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, or without the
+        batch dimension when :attr:`b` and :attr:`a` are unbatched.
+        :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`,
+        where the filter is the gain :math:`D = b_0`.
+
+    Raises:
+        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
+            floating-point or complex, their dtypes or devices differ, or both
+            are batched with different batch sizes; if :attr:`b` has no
+            coefficient.
+
+    Note:
+        Unlike :func:`scipy.signal.tf2ss`, which raises an error when
+        :math:`M_b > M`, this pads :attr:`a` with zero coefficients, which are
+        poles at the origin, as :func:`~philtorch.lti.lfilter` does.
+
+    Example::
+
+        >>> from philtorch.lti import lfilter, state_space, tf2ss
+        >>> # (1 + 0.5 z^-1) / (1 - 0.5 z^-1 + 0.25 z^-2)
+        >>> b, a = torch.tensor([1.0, 0.5]), torch.tensor([-0.5, 0.25])
+        >>> A, B, C, D = tf2ss(b, a)
+        >>> A
+        tensor([[ 0.5000, -0.2500],
+                [ 1.0000,  0.0000]])
+        >>> # the impulse response, both ways
+        >>> x = torch.tensor([[1.0, 0.0, 0.0, 0.0]])
+        >>> state_space(A, x, B, C, D)
+        tensor([[ 1.0000,  1.0000,  0.2500, -0.1250]])
+        >>> lfilter(b, a, x)
+        tensor([[ 1.0000,  1.0000,  0.2500, -0.1250]])
+    """
+    (b, a), batched = _as_batch(b=b, a=a)
+    _check_inexact(b=b, a=a)
+    if b.size(-1) == 0:
+        raise ValueError("b must have at least one coefficient.")
+    b, a, C, D = _ssm.direct_form(b, a)
+    B = (torch.arange(a.size(-1), device=a.device) == 0).to(a.dtype).expand_as(a)
+    model = companion(a), B, C, D
+    return model if batched else tuple(t[0] for t in model)
+
+
+@_in_accumulation_dtype
+def ss2tf(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor]:
+    r"""Convert a state-space model to a transfer function.
+
+    For the model of :func:`~philtorch.lti.state_space`, this returns the
+    coefficients of
+
+    .. math::
+        H(z) = D + C^\top (z I - A)^{-1} B
+             = \frac{b_0 + b_1 z^{-1} + \cdots + b_M z^{-M}}
+                    {1 + a_1 z^{-1} + \cdots + a_M z^{-M}},
+
+    where :math:`M` is the number of states, the denominator is
+    :math:`\det(I - A z^{-1})`, and the numerator is
+    :math:`\det(I - (A - B C^\top) z^{-1}) + (D - 1) \det(I - A z^{-1})`.
+    The determinants are computed from the eigenvalues of :math:`A` and
+    :math:`A - B C^\top`, which loses accuracy at high orders, and the
+    gradient is infinite at repeated eigenvalues.
+
+    Args:
+        A (Tensor): state matrices, of shape :math:`(M, M)` or
+            :math:`(\text{batch}, M, M)`. :math:`M` may be 0.
+        B (Tensor): input vectors, of shape :math:`(M)` or
+            :math:`(\text{batch}, M)`.
+        C (Tensor): output vectors, of shape :math:`(M)` or
+            :math:`(\text{batch}, M)`.
+        D (Tensor): feedthrough gains, of shape :math:`()` or
+            :math:`(\text{batch})`. An unbatched one of :attr:`A`, :attr:`B`,
+            :attr:`C` and :attr:`D` is shared by the batch.
+
+    Returns:
+        tuple of Tensor: the numerator :math:`b`, of shape :math:`(M + 1)`, and
+        the denominator :math:`a` without its leading 1, of shape :math:`(M)`,
+        in ascending powers of :math:`z^{-1}`, as
+        :func:`~philtorch.lti.lfilter` takes them, with a leading
+        :math:`\text{batch}` when any argument is batched. They are real when
+        the arguments are, and complex when they are. For :math:`M = 0`,
+        :math:`b` is the one coefficient :math:`D` and :math:`a` is empty.
+
+    Raises:
+        ValueError: if :attr:`A` is not 2-D or 3-D and square, :attr:`B` or
+            :attr:`C` is not 1-D or 2-D of length :math:`M`, :attr:`D` is not
+            0-D or 1-D, the batched ones have different batch sizes, or the
+            arguments are not floating-point or complex, or differ in dtype
+            or device.
+
+    Note:
+        Unlike :func:`scipy.signal.ss2tf`, which takes several inputs and
+        outputs and an ``input`` index, this takes a single input and output:
+        for input :math:`j` and output :math:`i` of a larger model, call
+        ``ss2tf(A, B[:, j], C[i], D[i, j])``.
+
+    Example::
+
+        >>> from philtorch.lti import ss2tf
+        >>> # the model of (1 + 0.5 z^-1) / (1 - 0.5 z^-1 + 0.25 z^-2)
+        >>> A = torch.tensor([[0.5, -0.25], [1.0, 0.0]])
+        >>> B, C = torch.tensor([1.0, 0.0]), torch.tensor([1.0, -0.25])
+        >>> b, a = ss2tf(A, B, C, torch.tensor(1.0))
+        >>> b
+        tensor([1.0000, 0.5000, 0.0000])
+        >>> a
+        tensor([-0.5000,  0.2500])
+    """
+    if A.dim() not in (2, 3):
+        raise ValueError(f"A must be 2D or 3D, got {tuple(A.shape)}.")
+    M = A.size(-1)
+    if A.size(-2) != M:
+        raise ValueError(f"A must be square, got {tuple(A.shape[-2:])}.")
+    if D.dim() not in (0, 1):
+        raise ValueError(f"D must be 0D or 1D, got {tuple(D.shape)}.")
+    (A, B, C, D), batched = _as_batch(A=A.flatten(-2), B=B, C=C, D=D.unsqueeze(-1))
+    A, D = A.unflatten(-1, (M, M)), D[:, 0]
+    for name, t in (("B", B), ("C", C)):
+        if t.size(-1) != M:
+            raise ValueError(f"{name} must have length M = {M}, got {t.size(-1)}.")
+    _check_inexact(A=A, B=B, C=C, D=D)
+    if M == 0:
+        a, b = D.new_empty(D.size(0), 0), D[:, None]
+    elif D.size(0) == 0:
+        # polymul takes no empty batch; as the lattice conversions do, the result is built anew
+        a, b = D.new_empty(0, M), D.new_empty(0, M + 1)
+    else:
+        a, b = (
+            _tree_prod(torch.stack((torch.ones_like(lam), -lam), -1))
+            for lam in torch.linalg.eigvals(torch.stack((A, A - B[..., :, None] * C[..., None, :])))
+        )
+        # the polynomials' first coefficient is 1: b = det(I - (A - B C^T) z^-1) + (D - 1) a
+        b = b + (D - 1)[:, None] * a
+        a = a[:, 1:]
+        if not A.is_complex():
+            a, b = a.real, b.real
+    return (b, a) if batched else (b[0], a[0])
+
+
+@_in_accumulation_dtype
+def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    r"""Convert zeros, poles and a gain to a state-space model.
+
+    This is the controllable canonical form of :func:`tf2ss` for the
+    transfer function of :func:`zpk2tf`,
+
+    .. math::
+        H(z) = k \frac{\prod_{i=1}^{M_b} (1 - z_i z^{-1})}
+                      {\prod_{j=1}^{M} (1 - p_j z^{-1})},
+
+    where a zero at ``inf`` is the factor :math:`z^{-1}` in place of
+    :math:`1 - z_i z^{-1}`. To get a real model of a real filter, better
+    conditioned at high orders, pass the sections of :func:`zpk2sos` to
+    :func:`sos2ss`.
+
+    Args:
+        z (Tensor): the zeros, of shape :math:`(M_b)` or
+            :math:`(\text{batch}, M_b)`, with any :math:`M_b \ge 0`. A zero
+            may be ``inf``.
+        p (Tensor): the poles, of shape :math:`(M)` or
+            :math:`(\text{batch}, M)`, with any :math:`M \ge 0`.
+        k (Tensor): the gain, of shape :math:`()` or :math:`(\text{batch})`.
+            An unbatched one of :attr:`z`, :attr:`p` and :attr:`k` is shared
+            by the batch.
+
+    Returns:
+        tuple of Tensor: the terms :math:`A`, :math:`B`, :math:`C` and
+        :math:`D` of :func:`~philtorch.lti.state_space`, as :func:`tf2ss`
+        returns them, of shapes
+        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, with
+        :math:`M' = \max(M, M_b)`, or without the batch dimension when
+        :attr:`z`, :attr:`p` and :attr:`k` are unbatched. They are real when
+        :attr:`z`, :attr:`p` and :attr:`k` are all real, and complex, of their
+        precision, when any is.
+
+    Raises:
+        ValueError: if :attr:`z`, :attr:`p` or :attr:`k` is invalid, as in
+            :func:`zpk2tf`.
+
+    Note:
+        Unlike :func:`scipy.signal.zpk2ss`, which delays the filter by
+        :math:`M - M_b` samples when there are fewer zeros than poles, this
+        reads the factors in powers of :math:`z^{-1}`, so nothing delays the
+        filter but a zero at ``inf``.
+
+    Example::
+
+        >>> from philtorch.lti import lfilter, state_space, zpk2ss, zpk2tf
+        >>> # 2 (1 - 0.5 z^-1) / ((1 - 0.75 z^-1) (1 - 0.25 z^-1))
+        >>> z, p = torch.tensor([0.5]), torch.tensor([0.75, 0.25])
+        >>> k = torch.tensor(2.0)
+        >>> A, B, C, D = zpk2ss(z, p, k)
+        >>> # the impulse response, both ways
+        >>> x = torch.tensor([[1.0, 0.0, 0.0, 0.0]])
+        >>> state_space(A, x, B, C, D)
+        tensor([[2.0000, 1.0000, 0.6250, 0.4375]])
+        >>> lfilter(*zpk2tf(z, p, k), x)
+        tensor([[2.0000, 1.0000, 0.6250, 0.4375]])
+    """
+    return tf2ss(*zpk2tf(z, p, k))
+
+
+@_in_accumulation_dtype
+def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+    r"""Convert a state-space model to zeros, poles and a gain.
+
+    For the model of :func:`~philtorch.lti.state_space`, this returns the
+    zeros :math:`z_i`, the poles :math:`p_j` and the gain :math:`k` of
+
+    .. math::
+        H(z) = D + C^\top (z I - A)^{-1} B
+             = k \frac{\prod_{i=1}^{M} (1 - z_i z^{-1})}
+                      {\prod_{j=1}^{M} (1 - p_j z^{-1})},
+
+    where :math:`M` is the number of states and a zero at ``inf`` is the
+    factor :math:`z^{-1}` in place of :math:`1 - z_i z^{-1}`. The poles are the
+    eigenvalues of :math:`A`. The zeros and the gain are those of :func:`tf2zpk`
+    for the transfer function of :func:`ss2tf`: the gain :math:`k` is the first
+    coefficient of the numerator that is not zero, and each zero coefficient
+    before it, such as :math:`D = 0` for the first, is a zero at ``inf``; a
+    numerator of zeros gives :math:`k = 0`. For :math:`M = 0`, :math:`z` and
+    :math:`p` are empty and :math:`k = D`. The zeros and poles are
+    ill-conditioned at high orders, and their gradients are infinite at a
+    repeated zero or pole.
+
+    Args:
+        A (Tensor): state matrices, of shape :math:`(M, M)` or
+            :math:`(\text{batch}, M, M)`. :math:`M` may be 0.
+        B (Tensor): input vectors, of shape :math:`(M)` or
+            :math:`(\text{batch}, M)`.
+        C (Tensor): output vectors, of shape :math:`(M)` or
+            :math:`(\text{batch}, M)`.
+        D (Tensor): feedthrough gains, of shape :math:`()` or
+            :math:`(\text{batch})`. An unbatched one of :attr:`A`, :attr:`B`,
+            :attr:`C` and :attr:`D` is shared by the batch.
+
+    Returns:
+        tuple of Tensor: the zeros :math:`z` and the poles :math:`p`, complex
+        and of shape :math:`(M)`, and the gain :math:`k`, of shape :math:`()`,
+        which is real when the arguments are, and complex when they are. With
+        any batched argument, they have a leading :math:`\text{batch}`.
+
+    Raises:
+        ValueError: if an argument is invalid, as in :func:`ss2tf`.
+
+    Note:
+        Unlike :func:`scipy.signal.ss2zpk`, this takes a single input and
+        output, as :func:`ss2tf` does, and lists a zero at infinity as
+        ``inf``, where SciPy trims it.
+
+    Example::
+
+        >>> from philtorch.lti import ss2zpk
+        >>> # 0.25 z^-1 (1 - 0.5 z^-1) / ((1 - 0.5 z^-1) (1 - 0.25 z^-1)), a
+        >>> # zero at infinity as D = 0, and a common factor kept
+        >>> A = torch.tensor([[0.75, -0.125], [1.0, 0.0]])
+        >>> B, C = torch.tensor([1.0, 0.0]), torch.tensor([0.25, -0.125])
+        >>> z, p, k = ss2zpk(A, B, C, torch.tensor(0.0))
+        >>> z.real
+        tensor([0.5000,    inf])
+        >>> p.real.sort().values
+        tensor([0.2500, 0.5000])
+        >>> k
+        tensor(0.2500)
+    """
+    b, a = ss2tf(A, B, C, D)
+    z, _, k = tf2zpk(b, a)
+    poles = torch.linalg.eigvals(A) if A.size(-1) else A.new_empty(A.shape[:-1], dtype=z.dtype)
+    # an unbatched A with a batched B, C or D shares its poles
+    p = poles.expand(*b.shape[:-1], -1)
+    return z, p, k
+
+
 def _lattice_inputs(**named: Tensor) -> tuple[list[Tensor], bool]:
     """Check the arguments of a lattice conversion and make them 2-D.
 
     Returns them and whether any was batched.
     """
     tensors, batched = _as_batch(**named)
-    _check_lattice_types(**named)
+    _check_inexact(**named)
     return tensors, batched
 
 
