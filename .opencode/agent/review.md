@@ -3,7 +3,7 @@ description: >-
   Review a philtorch pull request or diff with the philtorch-code-review skill.
   Reads files and runs read-only git and gh; never edits, approves or merges.
 mode: all
-model: model_api/muse-spark-1.3-contributor
+model: model_api/muse-ember-1.1
 tools:
   read: true
   grep: true
