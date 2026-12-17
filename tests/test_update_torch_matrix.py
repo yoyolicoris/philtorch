@@ -20,7 +20,7 @@ TM = UPDATE.tm
 
 TODAY = datetime.date(2026, 10, 29)
 ARCHS = "7.5 8.0 8.6 9.0 10.0 12.0"
-FILES = ("torch_matrix.json", "pyproject.toml", "README.md")
+FILES = ("torch_matrix.json", "pyproject.toml", "docs/install.md")
 EOL = {f"3.{n}": f"{2026 + n - 10}-10" for n in range(10, 18)}  # 3.10 ends 2026-10, ...
 
 
@@ -99,7 +99,7 @@ classifiers = [
 line-length = 100
 target-version = "py3{target}"
 """
-README = "Prose.\n\n{start}\n{table}\n{end}\n\nMore prose.\n"
+INSTALL = "Prose.\n\n{start}\n{table}\n{end}\n\nMore prose.\n"
 ARCH_LISTS = {"12": ARCHS + "+PTX", "13": ARCHS + "+PTX"}
 
 
@@ -110,8 +110,8 @@ def pyproject(oldest, newest):
     return PYPROJECT.format(requires=oldest, classifiers=classifiers, target=oldest)
 
 
-def readme(torch):
-    return README.format(
+def install_page(torch):
+    return INSTALL.format(
         start=UPDATE.TABLE_START, table=UPDATE.render_index_table(torch), end=UPDATE.TABLE_END
     )
 
@@ -124,9 +124,10 @@ def write_repo(root, torch, oldest=11, arch_lists=ARCH_LISTS):
         "torch": torch,
     }
     newest = max(int(e["python"][2:]) for e in torch)
+    (root / "docs").mkdir(exist_ok=True)
     (root / FILES[0]).write_text(UPDATE.render_matrix(matrix), encoding="utf-8")
     (root / FILES[1]).write_text(pyproject(oldest, newest), encoding="utf-8")
-    (root / FILES[2]).write_text(readme(torch), encoding="utf-8")
+    (root / FILES[2]).write_text(install_page(torch), encoding="utf-8")
     return matrix
 
 
@@ -148,8 +149,9 @@ def read(root):
 
 def test_current_upstream_reproduces_the_repository_files(tmp_path, monkeypatch):
     # Upstream as the checked-in matrix describes it: nothing to change, now
-    # and on a second run, and the README's table is the one the matrix
+    # and on a second run, and the install page's table is the one the matrix
     # generates. The floor's branch has no arch table.
+    (tmp_path / "docs").mkdir()
     for name in FILES:
         (tmp_path / name).write_text(
             (REPO_ROOT / name).read_text(encoding="utf-8"), encoding="utf-8"
@@ -160,7 +162,7 @@ def test_current_upstream_reproduces_the_repository_files(tmp_path, monkeypatch)
     for _ in range(2):
         run(tmp_path, urls, monkeypatch)
         assert read(tmp_path) == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(FILES)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(["docs", *FILES[:2]])
 
 
 @pytest.mark.parametrize(
@@ -202,7 +204,7 @@ def test_new_release_updates_matrix(tmp_path, monkeypatch, torch, older, dropped
     assert matrix["policy"] == "kept"
     assert files[FILES[0]] == UPDATE.render_matrix(matrix)
     assert files[FILES[1]] == pyproject(11, max(int(e["python"][2:]) for e in expected))
-    assert files[FILES[2]] == readme(expected)
+    assert files[FILES[2]] == install_page(expected)
     # A second run, now that upstream and the files agree, changes nothing.
     run(tmp_path, urls, monkeypatch)
     assert read(tmp_path) == files

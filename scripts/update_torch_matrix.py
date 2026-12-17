@@ -2,9 +2,10 @@
 """Rebuild PhilTorch's PyTorch-dependent configuration from upstream.
 
 Rewrites ``torch_matrix.json``, ``pyproject.toml`` (requires-python, the
-Python classifiers and ruff's target) and the CUDA index table of ``README.md``
-under ``--root`` (default: the repository root), from PyPI, download.pytorch.org,
-pytorch/pytorch's release branches and the CPython release cycle.
+Python classifiers and ruff's target) and the CUDA index table of
+``docs/install.md`` under ``--root`` (default: the repository root), from PyPI,
+download.pytorch.org, pytorch/pytorch's release branches and the CPython
+release cycle.
 A file is rewritten only when its content changes, and nothing is written if
 any step fails. Standard library only; network access goes through ``fetch``.
 """
@@ -37,7 +38,11 @@ ARCH_TABLE_URL = (
 PAGES_URL = "https://yoyolicoris.github.io/philtorch/"
 TABLE_START = "<!-- cuda-index-table:start -->"
 TABLE_END = "<!-- cuda-index-table:end -->"
-MATRIX_FILE, PYPROJECT_FILE, README_FILE = "torch_matrix.json", "pyproject.toml", "README.md"
+MATRIX_FILE, PYPROJECT_FILE, INSTALL_FILE = (
+    "torch_matrix.json",
+    "pyproject.toml",
+    "docs/install.md",
+)
 
 
 def fetch(url):
@@ -203,7 +208,7 @@ def update_pyproject(text, oldest, newest):
 
 
 def render_index_table(torch):
-    """The README's CUDA index table: a row per CUDA major, newest first."""
+    """The installation page's CUDA index table: a row per CUDA major, newest first."""
     majors = sorted({int(tm.cuda_major(c)) for e in torch for c in e["cuda"]}, reverse=True)
     lines = ["| CUDA | Index |", "| --- | --- |"]
     for major in majors:
@@ -212,19 +217,19 @@ def render_index_table(torch):
     return "\n".join(lines)
 
 
-def update_readme(text, torch):
+def update_install_page(text, torch):
     return _sub_once(
         rf"({re.escape(TABLE_START)}\n).*?(\n{re.escape(TABLE_END)})",
         lambda m: m[1] + render_index_table(torch) + m[2],
         text,
-        f"{TABLE_START} block in README.md",
+        f"{TABLE_START} block in docs/install.md",
         flags=re.DOTALL,
     )
 
 
 def run(root, today):
     """Compute the new text of the files under ``root`` that change."""
-    names = (MATRIX_FILE, PYPROJECT_FILE, README_FILE)
+    names = (MATRIX_FILE, PYPROJECT_FILE, INSTALL_FILE)
     old_text = {name: (Path(root) / name).read_text(encoding="utf-8") for name in names}
     oldest = tm.oldest_python(old_text[PYPROJECT_FILE])
     old = tm.validate_matrix(json.loads(old_text[MATRIX_FILE]), oldest, MATRIX_FILE)
@@ -238,7 +243,7 @@ def run(root, today):
     new_text = {
         MATRIX_FILE: render_matrix(new),
         PYPROJECT_FILE: update_pyproject(old_text[PYPROJECT_FILE], oldest, newest),
-        README_FILE: update_readme(old_text[README_FILE], torch),
+        INSTALL_FILE: update_install_page(old_text[INSTALL_FILE], torch),
     }
     return {name: text for name, text in new_text.items() if text != old_text[name]}
 

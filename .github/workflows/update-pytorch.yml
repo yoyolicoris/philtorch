@@ -72,7 +72,7 @@ jobs:
 
           Check before merging:
 
-          - the diff of \`torch_matrix.json\`, \`pyproject.toml\` and the README table;
+          - the diff of \`torch_matrix.json\`, \`pyproject.toml\` and the CUDA table of \`docs/install.md\`;
           - the places that name the oldest Python, when \`requires-python\` rises;
           - whether \`MIN_TORCH\` in \`build_support.py\` must rise, by the criteria under "The floor" in CONTRIBUTING.md; it doesn't follow new minors.
 

@@ -29,8 +29,7 @@ def linear_recurrence(
             chosen by device and dtype, and raises where none takes the
             input. ``1`` runs the sequential PyTorch loop, as does :math:`N`
             or more; a value from 2 to :math:`N - 1` runs a block-unrolled
-            PyTorch recursion with blocks of that length. See the README for
-            guidance. Default: ``None``.
+            PyTorch recursion with blocks of that length. Default: ``None``.
 
     Returns:
         Tensor: :math:`h[1], \dots, h[N]`, of shape :math:`(B, N)`.
