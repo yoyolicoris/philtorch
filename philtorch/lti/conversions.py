@@ -2290,23 +2290,22 @@ def poly2rc(a: Tensor) -> Tensor:
 def rc2lar(k: Tensor) -> Tensor:
     r"""Convert reflection coefficients to log area ratios.
 
-    The reflection coefficients :math:`k_m` are those that :func:`rc2poly`
+    The reflection coefficients :math:`k` are those that :func:`rc2poly`
     takes. Their log area ratios are, elementwise,
 
     .. math::
-        \lambda_m = 2 \operatorname{atanh}(k_m)
-        = \ln \frac{1 + k_m}{1 - k_m}.
+        \lambda = 2 \operatorname{atanh}(k) = \ln \frac{1 + k}{1 - k}.
 
-    For :math:`|k_m| < 1`, :math:`\lambda_m` takes any real value, which
-    suits interpolation and gradient-based fitting; it is :math:`\pm\infty`
-    at :math:`k_m = \pm 1` and NaN for :math:`|k_m| > 1`. :func:`lar2rc` is
-    the inverse.
+    For :math:`|k| < 1`, :math:`\lambda` takes any real value, which suits
+    interpolation and gradient-based fitting; it is :math:`\pm\infty` at
+    :math:`k = \pm 1` and NaN for :math:`|k| > 1`. :func:`lar2rc` is the
+    inverse.
 
     Args:
-        k (Tensor): reflection coefficients :math:`k_m`, of any shape.
+        k (Tensor): reflection coefficients, of any shape.
 
     Returns:
-        Tensor: the log area ratios :math:`\lambda_m`, of :attr:`k`'s shape.
+        Tensor: the log area ratios :math:`\lambda`, of :attr:`k`'s shape.
 
     Raises:
         ValueError: if :attr:`k` is not real floating-point.
@@ -2314,7 +2313,7 @@ def rc2lar(k: Tensor) -> Tensor:
     Example::
 
         >>> from philtorch.lti import rc2lar
-        >>> # k_1 = 0.5 and k_2 = -0.5, so lambda_m = +-ln 3
+        >>> # k = +-0.5, so lambda = +-ln 3
         >>> rc2lar(torch.tensor([0.5, -0.5]))
         tensor([ 1.0986, -1.0986])
     """
@@ -2327,22 +2326,21 @@ def rc2lar(k: Tensor) -> Tensor:
 def lar2rc(lar: Tensor) -> Tensor:
     r"""Convert log area ratios to reflection coefficients.
 
-    The log area ratios :math:`\lambda_m` give, elementwise, the reflection
+    The log area ratios :math:`\lambda` give, elementwise, the reflection
     coefficients that :func:`rc2poly` takes:
 
     .. math::
-        k_m = \tanh\frac{\lambda_m}{2}.
+        k = \tanh\frac{\lambda}{2}.
 
-    Every finite :math:`\lambda_m` gives :math:`|k_m| < 1`, though :math:`k_m`
-    rounds to :math:`\pm 1` for :math:`|\lambda_m|` above about 18 in
-    float32 and 38 in float64. :func:`rc2lar` is the inverse.
+    Every finite :math:`\lambda` gives :math:`|k| < 1`, though :math:`k`
+    rounds to :math:`\pm 1` for :math:`|\lambda|` above about 18 in float32
+    and 38 in float64. :func:`rc2lar` is the inverse.
 
     Args:
-        lar (Tensor): log area ratios :math:`\lambda_m`, of any shape.
+        lar (Tensor): log area ratios :math:`\lambda`, of any shape.
 
     Returns:
-        Tensor: the reflection coefficients :math:`k_m`, of :attr:`lar`'s
-        shape.
+        Tensor: the reflection coefficients :math:`k`, of :attr:`lar`'s shape.
 
     Raises:
         ValueError: if :attr:`lar` is not real floating-point.
@@ -2350,7 +2348,7 @@ def lar2rc(lar: Tensor) -> Tensor:
     Example::
 
         >>> from philtorch.lti import lar2rc
-        >>> # lambda_m = +-ln 3, so k_1 = 0.5 and k_2 = -0.5
+        >>> # lambda = +-ln 3, so k = +-0.5
         >>> lar2rc(torch.tensor([1.0986, -1.0986]))
         tensor([ 0.5000, -0.5000])
     """
