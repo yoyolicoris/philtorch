@@ -1278,13 +1278,14 @@ def latc2ss(
     r"""Convert a lattice-ladder filter to a state-space model.
 
     This is the model of `State-space structures of ladder canonical forms`_
-    (Morf and Lee, 1980), which :func:`~philtorch.lti.latcfilt` runs through
-    :func:`~philtorch.lti.state_space`, and which defines the lattice-ladder
-    that :attr:`k` and :attr:`v` describe. The lattice has
-    :math:`M' = \max(M, M_b)` stages. In the matrices, :math:`k_m = 0` for
-    :math:`m > M` and :math:`v_m = 0` for :math:`m > M_b`. The state
-    :math:`\mathbf{h}[n]` holds the backward signals
-    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`, and
+    (Morf and Lee, 1980) that :func:`~philtorch.lti.latcfilt` runs through
+    :func:`~philtorch.lti.state_space`, for the lattice-ladder that
+    :func:`~philtorch.lti.latcfilt` defines from :attr:`k` and :attr:`v`. The
+    lattice has :math:`M' = \max(M, M_b)` stages. In the matrices,
+    :math:`k_m = 0` for :math:`m > M` and :math:`v_m = 0` for :math:`m > M_b`.
+    The state :math:`\mathbf{h}[n]` holds the backward signals
+    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`, of the
+    normalised lattice with ``normalised=True``, and
 
     .. math::
         A = \begin{bmatrix}
