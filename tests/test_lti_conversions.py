@@ -1,3 +1,4 @@
+import itertools
 from functools import reduce
 
 import numpy as np
@@ -1900,9 +1901,11 @@ def _assert_sections_of(sos, z, p, k):
     b, a = sos2tf(sos)
     n = sos.shape[0] * 2
     np.testing.assert_allclose(
-        b.numpy(), np.pad(k * np.poly(z).real, (0, n + 1 - len(z) - 1)), atol=1e-10
+        b.numpy(), np.pad(k * np.atleast_1d(np.poly(z)).real, (0, n - len(z))), atol=1e-10
     )
-    np.testing.assert_allclose(a.numpy(), np.pad(np.poly(p).real[1:], (0, n - len(p))), atol=1e-10)
+    np.testing.assert_allclose(
+        a.numpy(), np.pad(np.atleast_1d(np.poly(p)).real[1:], (0, n - len(p))), atol=1e-10
+    )
 
 
 def _call(z, p, k, **kwargs):
@@ -1914,27 +1917,76 @@ def _call(z, p, k, **kwargs):
     )
 
 
+# numbers of real and complex-pair zeros and poles: (z_real, z_complex, p_real, p_complex)
+_ROOT_COUNTS = [
+    (2, 1, 2, 1),  # even, mixed, as many zeros as poles
+    (1, 1, 1, 1),  # even
+    (3, 0, 3, 0),  # odd, all real
+    (4, 0, 4, 0),  # even, all real
+    (1, 2, 1, 2),  # odd count of real roots, several pairs
+    (0, 2, 4, 0),  # complex zeros, real poles
+    (4, 0, 0, 2),  # real zeros, complex poles
+    (1, 2, 3, 1),  # more poles than zeros, odd
+    (2, 0, 0, 3),  # fewer zeros than poles, even
+    (0, 0, 3, 0),  # no zeros
+    (2, 2, 0, 0),  # no poles
+    (5, 0, 2, 1),  # more zeros than poles
+    (1, 1, 2, 2),  # odd zeros, even poles
+    (3, 1, 1, 1),  # more zeros than poles, odd
+    (1, 0, 1, 1),  # first order zero, one pair
+]
+
+
+def _section_roots(row):
+    """The zeros and poles of one section, as two arrays of two: a zero lost to a vanishing
+    b_0 is at infinity."""
+    zeros = np.roots(row[:3])  # drops the leading zeros of the polynomial
+    return np.r_[zeros, np.full(2 - len(zeros), np.inf)], np.roots(np.r_[1.0, row[3:]])
+
+
+def _cost(zero, pole):
+    return 0.0 if np.isinf(zero) else abs(zero - pole)
+
+
+def _section_distance(z, p):
+    """The distance between two zeros and two poles that share a section: the smaller sum of
+    two distances over the two ways to match them, a zero at infinity being at no distance."""
+    return min(_cost(z[0], p[0]) + _cost(z[1], p[1]), _cost(z[0], p[1]) + _cost(z[1], p[0]))
+
+
+def _sos_distance(sos):
+    """The total distance of the zeros of each section from its poles."""
+    return sum(_section_distance(*_section_roots(row)) for row in sos.numpy())
+
+
+def _least_distance_by_enumeration(z, p):
+    """The least total distance over every placement of the zeros in the pole groups of the
+    greedy pairing: each complex pole pair is a group and the real poles go two by two in
+    order of closeness to the unit circle. A section takes two real zeros (infinite ones
+    too) or one conjugate pair. The roots are padded to an even number of the same length
+    with roots at the origin."""
+    n = max(len(z), len(p))
+    n += n % 2
+    z, p = (np.pad(np.asarray(r, np.complex128), (0, n - len(r))) for r in (z, p))
+    real_poles = sorted(p[p.imag == 0], key=lambda q: abs(1 - abs(q)))
+    groups = [(q, q.conjugate()) for q in p[p.imag > 0]] + list(
+        zip(real_poles[::2], real_poles[1::2])
+    )
+
+    def placements():
+        for order in itertools.permutations(z):
+            pairs = list(zip(order[::2], order[1::2]))
+            if all((w1.imag == 0 and w2.imag == 0) or w1 == w2.conjugate() for w1, w2 in pairs):
+                yield pairs
+
+    return min(
+        sum(_section_distance(pair, group) for pair, group in zip(pairs, groups))
+        for pairs in placements()
+    )
+
+
 @pytest.mark.parametrize("pairing", ["nearest", "keep_odd"])
-@pytest.mark.parametrize(
-    "z_real, z_complex, p_real, p_complex",
-    [
-        (2, 1, 2, 1),  # even, mixed, as many zeros as poles
-        (1, 1, 1, 1),  # even
-        (3, 0, 3, 0),  # odd, all real
-        (4, 0, 4, 0),  # even, all real
-        (1, 2, 1, 2),  # odd count of real roots, several pairs
-        (0, 2, 4, 0),  # complex zeros, real poles
-        (4, 0, 0, 2),  # real zeros, complex poles
-        (1, 2, 3, 1),  # more poles than zeros, odd
-        (2, 0, 0, 3),  # fewer zeros than poles, even
-        (0, 0, 3, 0),  # no zeros
-        (2, 2, 0, 0),  # no poles
-        (5, 0, 2, 1),  # more zeros than poles
-        (1, 1, 2, 2),  # odd zeros, even poles
-        (3, 1, 1, 1),  # more zeros than poles, odd
-        (1, 0, 1, 1),  # first order zero, one pair
-    ],
-)
+@pytest.mark.parametrize("z_real, z_complex, p_real, p_complex", _ROOT_COUNTS)
 def test_zpk2sos_matches_scipy_sections_exactly_or_pairs_validly_where_scipy_fails(
     pairing, z_real, z_complex, p_real, p_complex
 ):
@@ -1971,6 +2023,87 @@ def test_zpk2sos_matches_scipy_on_designed_filters(pairing, design):
     np.testing.assert_allclose(
         _call(z, p, k, pairing=pairing).numpy(), _scipy_sections(z, p, k, pairing), atol=1e-10
     )
+
+
+@pytest.mark.parametrize("with_infinite_zero", [False, True])
+@pytest.mark.parametrize("z_real, z_complex, p_real, p_complex", _ROOT_COUNTS)
+def test_zpk2sos_optimal_has_the_least_total_distance_of_all_placements_of_the_zeros(
+    z_real, z_complex, p_real, p_complex, with_infinite_zero
+):
+    rng = np.random.default_rng([z_real, z_complex, p_real, p_complex, int(with_infinite_zero)])
+    for _ in range(5):
+        z, p, k = (
+            _conjugate_roots(rng, z_real, z_complex, scale=1.2),
+            _conjugate_roots(rng, p_real, p_complex),
+            rng.normal(),
+        )
+        if with_infinite_zero and z_real:
+            z[np.flatnonzero(z.imag == 0)[0]] = np.inf
+        sos = _call(z, p, k, pairing="optimal")
+        assert _sos_distance(sos) == pytest.approx(_least_distance_by_enumeration(z, p), abs=1e-8)
+
+
+@pytest.mark.parametrize(
+    "z_real, z_complex, p_real, p_complex",
+    [*_ROOT_COUNTS, (3, 2, 2, 3), (4, 2, 1, 3), (2, 3, 7, 0)],
+)
+def test_zpk2sos_optimal_sections_have_the_transfer_function_of_the_roots(
+    z_real, z_complex, p_real, p_complex
+):
+    rng = np.random.default_rng(z_real + 7 * z_complex + 11 * p_real + 13 * p_complex)
+    for _ in range(3):
+        z, p, k = (
+            _conjugate_roots(rng, z_real, z_complex, scale=1.2),
+            _conjugate_roots(rng, p_real, p_complex),
+            rng.normal(),
+        )
+        sos = _call(z, p, k, pairing="optimal")
+        assert sos.dtype == F64 and sos.shape == (-(-max(len(z), len(p)) // 2), 5)
+        _assert_sections_of(sos, z, p, k)
+
+
+def test_zpk2sos_optimal_orders_the_sections_with_the_nearest_pole_to_the_circle_last():
+    rng = np.random.default_rng(15)
+    for _ in range(5):
+        # five poles, one of them at the origin as padding, and four zeros
+        z, p = _conjugate_roots(rng, 2, 2, scale=1.2), _conjugate_roots(rng, 3, 1)
+        sos = _call(z, p, 1.0, pairing="optimal")
+        nearness = [min(abs(1 - abs(_section_roots(row)[1]))) for row in sos.numpy()]
+        assert nearness == sorted(nearness, reverse=True)
+
+
+@pytest.mark.parametrize(
+    "design",
+    [
+        lambda: signal.ellip(4, 1, 40, 0.3, output="zpk"),
+        lambda: signal.cheby2(6, 60, 0.4, output="zpk"),
+        lambda: signal.ellip(8, 0.5, 70, 0.6, output="zpk"),
+    ],
+    ids=["ellip-4", "cheby2-6", "ellip-8"],
+)
+def test_zpk2sos_optimal_of_complex_zeros_and_poles_is_no_farther_than_nearest(design):
+    z, p, k = design()
+    assert (np.imag(z) != 0).all() and (np.imag(p) != 0).all()
+    optimal = _call(z, p, k, pairing="optimal")
+    _assert_sections_of(optimal, z, p, k)
+    assert _sos_distance(optimal) <= _sos_distance(_call(z, p, k, pairing="nearest")) + 1e-10
+
+
+@pytest.mark.parametrize(
+    "z, p",
+    [
+        (np.array([0.5, -0.5, 0.2]), np.array([0.9, -0.3, 0.1])),
+        (
+            np.array([0.5, -0.4, 0.8, 0.2]),
+            np.array([0.6 + 0.3j, 0.6 - 0.3j, 0.5 + 0.7j, 0.5 - 0.7j]),
+        ),
+    ],
+    ids=["real-roots", "real-zeros-and-complex-poles"],
+)
+def test_zpk2sos_optimal_takes_real_tensors_and_mixes_real_and_complex_tensors(z, p):
+    sos = _call(z, p, 1.5, pairing="optimal")
+    assert sos.dtype == F64
+    _assert_sections_of(sos, z, p, 1.5)
 
 
 def test_zpk2sos_of_real_roots_takes_real_tensors():
@@ -2023,7 +2156,7 @@ def test_zpk2sos_batched_rows_with_different_numbers_of_real_roots_equal_each_ro
     z = np.stack([_conjugate_roots(rng, zr, zc, scale=1.2) + 0j for zr, zc, _, _ in counts])
     p = np.stack([_conjugate_roots(rng, pr, pc) + 0j for _, _, pr, pc in counts])
     k = rng.normal(size=4)
-    for pairing in ["nearest", "keep_odd"]:
+    for pairing in ["nearest", "keep_odd", "optimal"]:
         sos, batch_index = zpk2sos(
             torch.from_numpy(z), torch.from_numpy(p), torch.from_numpy(k), pairing=pairing
         )
@@ -2040,37 +2173,43 @@ def test_zpk2sos_batched_rows_with_different_numbers_of_real_roots_equal_each_ro
             torch.testing.assert_close(sos[3 * i : 3 * i + 3], alone, atol=0, rtol=0)
 
 
-def test_zpk2sos_batched_sections_filter_each_signal_as_its_own_cascade():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_batched_sections_filter_each_signal_as_its_own_cascade(pairing):
     rng = np.random.default_rng(8)
     counts = [(2, 1, 2, 1), (0, 2, 4, 0), (4, 0, 0, 2), (2, 1, 4, 0)]
     z = np.stack([_conjugate_roots(rng, zr, zc, scale=1.2) + 0j for zr, zc, _, _ in counts])
     p = np.stack([_conjugate_roots(rng, pr, pc) + 0j for _, _, pr, pc in counts])
     k = torch.from_numpy(rng.normal(size=4))
     zt, pt = torch.from_numpy(z), torch.from_numpy(p)
-    sos, batch_index = zpk2sos(zt, pt, k)
+    sos, batch_index = zpk2sos(zt, pt, k, pairing=pairing)
     x = torch.randn(4, 24, dtype=F64)
     y = sosfilt(sos, x, batch_index=batch_index)
     for i in range(4):
-        torch.testing.assert_close(y[i], sosfilt(zpk2sos(zt[i], pt[i], k[i]), x[i]))
+        torch.testing.assert_close(
+            y[i], sosfilt(zpk2sos(zt[i], pt[i], k[i], pairing=pairing), x[i])
+        )
     # the model of sos2ss has the same output
     A, B, C, D = sos2ss(sos, batch_index)
     assert A.shape == (4, 4, 4)
 
 
-def test_zpk2sos_shares_an_unbatched_argument_with_the_batch():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_shares_an_unbatched_argument_with_the_batch(pairing):
     rng = np.random.default_rng(9)
     z = torch.from_numpy(_conjugate_roots(rng, 2, 1, scale=1.2) + 0j)
     p = torch.from_numpy(np.stack([_conjugate_roots(rng, 2, 1) + 0j for _ in range(3)]))
-    sos, batch_index = zpk2sos(z, p, torch.tensor(1.5, dtype=F64))
+    sos, batch_index = zpk2sos(z, p, torch.tensor(1.5, dtype=F64), pairing=pairing)
     assert sos.shape == (6, 5) and batch_index.tolist() == [0, 0, 1, 1, 2, 2]
-    torch.testing.assert_close(sos[2:4], zpk2sos(z, p[1], torch.tensor(1.5, dtype=F64)))
+    torch.testing.assert_close(
+        sos[2:4], zpk2sos(z, p[1], torch.tensor(1.5, dtype=F64), pairing=pairing)
+    )
     # a gain per row alone batches the outputs too
-    sos, batch_index = zpk2sos(z, p[0], torch.tensor([1.0, 2.0], dtype=F64))
+    sos, batch_index = zpk2sos(z, p[0], torch.tensor([1.0, 2.0], dtype=F64), pairing=pairing)
     assert sos.shape == (4, 5)
     torch.testing.assert_close(sos[2, :3], 2 * sos[0, :3])
 
 
-@pytest.mark.parametrize("pairing", ["nearest", "keep_odd"])
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
 @pytest.mark.parametrize(
     "z, p",
     [
@@ -2110,17 +2249,20 @@ def test_zpk2sos_puts_an_infinite_zero_in_the_numerator_as_a_delay():
     torch.testing.assert_close(sos, torch.tensor([[0.0, 0.0, 2.0, -0.7, -0.18]], dtype=F64))
 
 
-def test_zpk2sos_rejects_a_complex_root_without_its_conjugate():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_rejects_a_complex_root_without_its_conjugate(pairing):
     p = np.array([0.5, 0.5 + 0.2j, 0.3])
     with pytest.raises(ValueError, match="p has a complex root without its conjugate"):
-        _call(np.array([0.1, 0.2]), p, 1.0)
+        _call(np.array([0.1, 0.2]), p, 1.0, pairing=pairing)
     z = np.array([0.5 + 0.2j, 0.5 + 0.2j])  # two of the same half
     with pytest.raises(ValueError, match="z has a complex root without its conjugate"):
-        _call(z, np.array([0.1, 0.2]), 1.0)
+        _call(z, np.array([0.1, 0.2]), 1.0, pairing=pairing)
     # one row of a batch is enough
     bad = np.stack([np.array([0.5 + 0.2j, 0.5 - 0.2j]), np.array([0.5 + 0.2j, 0.5 + 0.2j])])
     with pytest.raises(ValueError, match="without its conjugate"):
-        zpk2sos(torch.from_numpy(bad), torch.from_numpy(bad), torch.ones(2, dtype=F64))
+        zpk2sos(
+            torch.from_numpy(bad), torch.from_numpy(bad), torch.ones(2, dtype=F64), pairing=pairing
+        )
 
 
 def test_zpk2sos_takes_a_conjugate_pair_that_rounding_made_unequal():
@@ -2136,40 +2278,47 @@ def test_zpk2sos_takes_a_conjugate_pair_that_rounding_made_unequal():
     )
 
 
-def test_zpk2sos_without_roots_is_one_section_of_the_gain():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_without_roots_is_one_section_of_the_gain(pairing):
     empty = np.zeros(0)
     torch.testing.assert_close(
-        _call(empty, empty, 3.0), torch.tensor([[3.0, 0, 0, 0, 0]], dtype=F64)
+        _call(empty, empty, 3.0, pairing=pairing), torch.tensor([[3.0, 0, 0, 0, 0]], dtype=F64)
     )
     sos, batch_index = zpk2sos(
         torch.zeros(2, 0, dtype=F64),
         torch.zeros(2, 0, dtype=F64),
         torch.tensor([1.0, 2.0], dtype=F64),
+        pairing=pairing,
     )
     assert sos[:, 0].tolist() == [1.0, 2.0] and batch_index.tolist() == [0, 1]
 
 
-def test_zpk2sos_of_an_empty_batch_gives_empty_sections():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_of_an_empty_batch_gives_empty_sections(pairing):
     sos, batch_index = zpk2sos(
         torch.zeros(0, 3, dtype=torch.complex128),
         torch.zeros(0, 2, dtype=torch.complex128),
         torch.zeros(0, dtype=F64),
+        pairing=pairing,
     )
     assert sos.shape == (0, 5) and sos.dtype == F64
     assert batch_index.shape == (0,) and batch_index.dtype == torch.int64
 
 
-def test_zpk2sos_is_real_in_the_precision_of_the_roots():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_is_real_in_the_precision_of_the_roots(pairing):
     z, p = torch.tensor([0.5, -0.5]), torch.tensor([0.5 + 0.2j, 0.5 - 0.2j])
-    assert zpk2sos(z, p, torch.tensor(1.0)).dtype == torch.float32
-    assert zpk2sos(z.double(), p.to(torch.complex128), torch.tensor(1.0, dtype=F64)).dtype == F64
+    assert zpk2sos(z, p, torch.tensor(1.0), pairing=pairing).dtype == torch.float32
+    sos = zpk2sos(z.double(), p.to(torch.complex128), torch.tensor(1.0, dtype=F64), pairing=pairing)
+    assert sos.dtype == F64
 
 
-def test_zpk2sos_gradients_are_finite_with_infinite_zeros_and_origin_roots():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_gradients_are_finite_with_infinite_zeros_and_origin_roots(pairing):
     z = torch.tensor([np.inf, 0.0, 0.4, np.inf], dtype=F64, requires_grad=True)
     p = torch.tensor([0.5 + 0.2j, 0.5 - 0.2j, 0.9, 0.0], dtype=torch.complex128, requires_grad=True)
     k = torch.tensor(1.2, dtype=F64, requires_grad=True)
-    sos = zpk2sos(z, p, k)
+    sos = zpk2sos(z, p, k, pairing=pairing)
     (sos**2).sum().backward()
     for t in (z.grad, p.grad, k.grad):
         assert torch.isfinite(t).all()
@@ -2177,25 +2326,27 @@ def test_zpk2sos_gradients_are_finite_with_infinite_zeros_and_origin_roots():
 
 
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
-def test_zpk2sos_in_half_precision_is_the_single_precision_result_cast_back(dtype):
+def test_zpk2sos_in_half_precision_is_the_single_precision_result_cast_back(dtype, pairing):
     rng = np.random.default_rng(13)
     z = torch.from_numpy(_conjugate_roots(rng, 3, 0)).to(dtype)
     p = torch.from_numpy(_conjugate_roots(rng, 1, 1, scale=0.9) + 0j).to(torch.complex64)
     p_real = torch.from_numpy(_conjugate_roots(rng, 4, 0)).to(dtype)
     k = torch.tensor(1.5, dtype=dtype)
-    half = zpk2sos(z, p_real, k)
-    single = zpk2sos(z.float(), p_real.float(), k.float())
+    half = zpk2sos(z, p_real, k, pairing=pairing)
+    single = zpk2sos(z.float(), p_real.float(), k.float(), pairing=pairing)
     assert half.dtype == dtype
     torch.testing.assert_close(half, single.to(dtype), atol=0, rtol=0)
     # batched: the batch index is no result of the precision
-    half, index = zpk2sos(z.expand(2, 3), p_real.expand(2, 4), k)
+    half, index = zpk2sos(z.expand(2, 3), p_real.expand(2, 4), k, pairing=pairing)
     assert half.dtype == dtype and index.dtype == torch.int64
     del p
 
 
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
-def test_zpk2sos_of_complex_half_roots_is_the_single_precision_result_cast_back():
+@pytest.mark.parametrize("pairing", ["nearest", "keep_odd", "optimal"])
+def test_zpk2sos_of_complex_half_roots_is_the_single_precision_result_cast_back(pairing):
     rng = np.random.default_rng(14)
     z = (
         torch.from_numpy(_conjugate_roots(rng, 2, 1, scale=0.9))
@@ -2208,8 +2359,8 @@ def test_zpk2sos_of_complex_half_roots_is_the_single_precision_result_cast_back(
         .to(torch.complex32)
     )
     k = torch.tensor(1.5, dtype=torch.float16)
-    half = zpk2sos(z, p, k)
-    single = zpk2sos(z.to(torch.complex64), p.to(torch.complex64), k.float())
+    half = zpk2sos(z, p, k, pairing=pairing)
+    single = zpk2sos(z.to(torch.complex64), p.to(torch.complex64), k.float(), pairing=pairing)
     assert half.dtype == torch.float16
     torch.testing.assert_close(half, single.to(torch.float16), atol=0, rtol=0)
 
@@ -2236,6 +2387,19 @@ def test_tf2sos_matches_scipy_sections_exactly(pairing, M_b, M):
             np.testing.assert_allclose(got_a.numpy()[: len(a)], a, atol=1e-8)
             continue
         np.testing.assert_allclose(sos.numpy(), expected, atol=1e-8)
+
+
+@pytest.mark.parametrize("M_b, M", [(4, 4), (3, 5), (5, 3)])
+def test_tf2sos_optimal_pairs_the_roots_of_tf2zpk_as_zpk2sos_does(M_b, M):
+    rng = np.random.default_rng(M_b + 10 * M)
+    for _ in range(2):
+        b, a = _random_filter(rng, M_b, M)
+        torch.testing.assert_close(
+            tf2sos(b, a, pairing="optimal"),
+            zpk2sos(*tf2zpk(b, a), pairing="optimal"),
+            atol=0,
+            rtol=0,
+        )
 
 
 def test_tf2sos_sections_have_the_transfer_function_of_b_and_a():

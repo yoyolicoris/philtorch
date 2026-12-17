@@ -10,7 +10,7 @@ noted in each docstring.
 import math
 from collections.abc import Sequence
 from functools import reduce
-from itertools import accumulate, groupby
+from itertools import accumulate, combinations, groupby
 
 import torch
 import torch.nn.functional as F
@@ -1264,7 +1264,7 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
     return (z, p, k) if batch_index is not None else (z[0], p[0], k[0])
 
 
-_PAIRINGS = ("nearest", "keep_odd")
+_PAIRINGS = ("nearest", "keep_odd", "optimal")
 
 
 def _conjugate_items(roots: Tensor, name: str) -> tuple[Tensor, Tensor, Tensor, Tensor]:
@@ -1358,12 +1358,14 @@ def _paired_sections(z: Tensor, p: Tensor, k: Tensor, pairing: str) -> Tensor:
     real = k.dtype
     if N == 0:
         return F.pad(k[:, None, None], (0, 4))
-    # as many zeros as poles, and an even number for "nearest", with roots at 0
-    N += N % 2 * (pairing == "nearest")
+    # as many zeros as poles, and an even number but for "keep_odd", with roots at 0
+    N += N % 2 * (pairing != "keep_odd")
     z, p = (torch.cat([t, t.new_zeros(B, N - t.size(1))], -1) for t in (z, p))
     K = (N + 1) // 2
     zv, zc, za, zi = _conjugate_items(z, "z")
     pv, pc, pa, _ = _conjugate_items(p, "p")
+    if pairing == "optimal":
+        return _with_gain(_optimal_sections(zv, zc, zi, pv, pc, pa), k)
     columns = torch.arange(N, device=z.device)
     far = torch.finfo(real).max
 
@@ -1431,12 +1433,153 @@ def _paired_sections(z: Tensor, p: Tensor, k: Tensor, pairing: str) -> Tensor:
         sections.append(torch.stack([b0, b1, b2, a1, a2], -1))
 
     # the poles closest to the unit circle came first, and go last
-    sos = torch.stack(sections[::-1], 1)
+    return _with_gain(torch.stack(sections[::-1], 1), k)
+
+
+def _with_gain(sos: Tensor, k: Tensor) -> Tensor:
+    """Sections (B, K, 5) with the gains k (B) in the first section's numerator."""
     gain = torch.where(
-        torch.arange(K, device=z.device) == 0, k[:, None], torch.ones_like(k[:, None])
+        torch.arange(sos.size(1), device=sos.device) == 0, k[:, None], torch.ones_like(k[:, None])
     )
     # + 0.0 turns the -0.0 of a zero coefficient into 0.0
     return torch.cat([sos[..., :3] * gain[..., None], sos[..., 3:]], -1) + 0.0
+
+
+def _assignment(cost: Tensor) -> Tensor:
+    """The column of each row in an assignment of minimum total cost, (B, n), for costs
+    (B, n, n): the Hungarian algorithm by shortest augmenting paths, with loops of fixed
+    lengths, so that every matrix of the batch runs in lockstep and nothing waits on the
+    device."""
+    B, n, _ = cost.shape
+    rows = torch.arange(B, device=cost.device)
+    # row and column 0 are dummies; p holds the row of each column, way the path back
+    a = F.pad(cost, (1, 0, 1, 0))
+    u = cost.new_zeros(B, n + 1)
+    v = cost.new_zeros(B, n + 1)
+    p = torch.zeros(B, n + 1, dtype=torch.long, device=cost.device)
+    way = torch.zeros_like(p)
+    for i in range(1, n + 1):
+        p[:, 0] = i
+        j0 = torch.zeros_like(rows)
+        minv = torch.full_like(u, torch.inf)
+        used = torch.zeros_like(p, dtype=torch.bool)
+        active = torch.ones_like(rows, dtype=torch.bool)
+        # at most i steps find a free column for row i
+        for _ in range(i):
+            used = used | (F.one_hot(j0, n + 1).bool() & active[:, None])
+            i0 = p.gather(1, j0[:, None])
+            cur = a[rows, i0[:, 0]] - u.gather(1, i0) - v
+            better = active[:, None] & ~used & (cur < minv)
+            minv = torch.where(better, cur, minv)
+            way = torch.where(better, j0[:, None], way)
+            delta, j1 = minv.masked_fill(used, torch.inf).min(-1)
+            delta = delta.masked_fill(~active, 0)[:, None]
+            u = u.scatter_add(1, p, delta * used)
+            v = v - delta * used
+            minv = minv - delta * ~used
+            j0 = torch.where(active, j1, j0)
+            active = active & (p.gather(1, j0[:, None])[:, 0] != 0)
+        # and as many steps back along the path move its rows
+        for _ in range(i):
+            j1 = way.gather(1, j0[:, None])
+            moved = torch.where(j0[:, None] != 0, p.gather(1, j1), p.gather(1, j0[:, None]))
+            p = p.scatter(1, j0[:, None], moved)
+            j0 = torch.where(j0 != 0, j1[:, 0], j0)
+    return torch.empty_like(p[:, 1:]).scatter_(
+        1, p[:, 1:] - 1, torch.arange(n, device=cost.device).expand(B, n)
+    )
+
+
+def _matched(z1: Tensor, z2: Tensor, p1: Tensor, p2: Tensor) -> Tensor:
+    """The smaller total distance of the two ways to match zeros z1, z2 with poles p1, p2."""
+    return torch.minimum((z1 - p1).abs() + (z2 - p2).abs(), (z1 - p2).abs() + (z2 - p1).abs())
+
+
+def _optimal_sections(
+    zv: Tensor, zc: Tensor, zi: Tensor, pv: Tensor, pc: Tensor, pa: Tensor
+) -> Tensor:
+    """The sections (B, K, 5), without the gain, whose zeros are placed in the pole groups to
+    minimise their total distance, from the items of :func:`_conjugate_items` of N = 2K zeros
+    and poles.
+
+    The poles are grouped as the greedy pairing groups them. A complex zero pair takes a whole
+    section and real zeros take one slot each, so every choice of sections for the complex
+    pairs is solved by two assignments, all at once, and the best is kept; rows with
+    different numbers of complex zero pairs are solved apart.
+    """
+    B, N = zv.shape
+    K = N // 2
+    # the pole groups: the pairs, then the real poles two by two by closeness to the circle
+    off = (1 - pv.detach().abs()).abs()
+    order = torch.where(pc, -torch.inf, off.masked_fill(~pa, torch.inf)).argsort(
+        dim=-1, stable=True
+    )
+    pv, pc = pv.gather(1, order), pc.gather(1, order)
+    pairs = pc.sum(-1, keepdim=True)
+    group = torch.arange(K, device=zv.device)
+    paired = group < pairs
+    first = torch.where(paired, group, 2 * group - pairs)
+    p1 = pv.gather(1, first)
+    p2 = torch.where(paired, p1.conj(), pv.gather(1, (first + 1).clamp(max=N - 1)))
+    slots = torch.stack((p1, p2), -1)
+
+    # each row's zeros in their sections, and whether they are a pair or infinite
+    zs = slots.new_zeros(B, K, 2, dtype=zv.dtype)
+    zpair = torch.zeros_like(paired)
+    zinf = torch.zeros_like(slots, dtype=torch.bool)
+    counts = zc.sum(-1)
+    for c in counts.unique().tolist():
+        rows = (counts == c).nonzero()[:, 0]
+        n = len(rows)
+        zp, zr, zr_inf = zv[rows, :c], zv[rows, c : N - c], zi[rows, c : N - c]
+        s1, s2 = slots[rows, None, :, 0], slots[rows, None, :, 1]
+        pair_cost = _matched(zp[..., None], zp.conj()[..., None], s1, s2)
+        slot_cost = (
+            (zr[..., None] - slots[rows].reshape(n, 1, N)).abs().masked_fill(zr_inf[..., None], 0)
+        )
+        # every choice of c sections for the pairs; the real zeros take the others' slots
+        chosen = torch.tensor(list(combinations(range(K), c)), dtype=torch.long, device=zv.device)
+        chosen = chosen.reshape(math.comb(K, c), c)
+        rest = torch.zeros(len(chosen), K, dtype=torch.int8, device=zv.device)
+        rest = rest.scatter(1, chosen, 1).argsort(dim=-1, stable=True)[:, : K - c]
+        rest = torch.stack((2 * rest, 2 * rest + 1), -1).flatten(1)
+        costs = (pair_cost[:, :, chosen].transpose(1, 2), slot_cost[:, :, rest].transpose(1, 2))
+        cols = [_assignment(t.flatten(0, 1)).view(t.shape[:-1]) for t in costs]
+        total = sum(t.gather(-1, col[..., None]).sum((-2, -1)) for t, col in zip(costs, cols))
+        best = total.argmin(-1)
+        at = torch.arange(n, device=zv.device)
+        sections = chosen[best].gather(1, cols[0][at, best])
+        places = rest[best].gather(1, cols[1][at, best])
+        flat = zs.new_zeros(n, N).scatter(1, places, zr)
+        flat_inf = torch.zeros_like(flat, dtype=torch.bool).scatter(1, places, zr_inf)
+        pair = torch.zeros_like(paired[rows]).scatter(1, sections, True)
+        values = flat.view(n, K, 2)
+        values = values.scatter(
+            1, sections[..., None].expand(-1, -1, 2), torch.stack((zp, zp.conj()), -1)
+        )
+        zs = zs.index_put((rows,), values)
+        zpair = zpair.index_put((rows,), pair)
+        zinf = zinf.index_put((rows,), flat_inf.view(n, K, 2) & ~pair[..., None])
+
+    # numerators: a pair's, or the product of the factors 1 - z / z_i, z^-1 for z_i = inf
+    u, w = zs[..., 0].real, zs[..., 1].real
+    lead_u, lead_w = (~zinf[..., 0]).to(u.dtype), (~zinf[..., 1]).to(u.dtype)
+    tail_u, tail_w = (-u).masked_fill(zinf[..., 0], 1), (-w).masked_fill(zinf[..., 1], 1)
+    b = torch.stack(
+        (
+            torch.where(zpair, 1.0, lead_u * lead_w),
+            torch.where(zpair, -2 * u, lead_u * tail_w + tail_u * lead_w),
+            torch.where(zpair, _abs_squared(zs[..., 0]), tail_u * tail_w),
+        ),
+        -1,
+    )
+    a1 = torch.where(paired, -2 * p1.real, -(p1 + p2).real)
+    a2 = torch.where(paired, _abs_squared(p1), (p1 * p2).real)
+    sos = torch.cat((b, torch.stack((a1, a2), -1)), -1)
+    # the poles closest to the unit circle last
+    closeness = (1 - slots.detach().abs()).abs().amin(-1)
+    order = closeness.argsort(dim=-1, descending=True, stable=True)
+    return sos.gather(1, order[..., None].expand(-1, -1, 5))
 
 
 @_in_accumulation_dtype
@@ -1468,15 +1611,26 @@ def zpk2sos(
     :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`; with no roots,
     the one section is the gain alone, :math:`b_{10} = k`.
 
-    The roots are paired to keep the peak gain of each section low, as
-    :func:`scipy.signal.zpk2sos` does. Working back from the last section,
-    each takes the remaining pole whose magnitude is closest to 1, with its
-    conjugate or a second real pole, and the zeros nearest to that pole in the
-    complex plane, a complex zero with its conjugate. A zero at infinity is
-    taken as farther than any other. The poles closest to the unit circle are
-    in the last sections, and the first section's numerator carries the gain.
-    The pairing is a discrete choice: gradients reach the roots through the
-    coefficients of their sections, not through the choice.
+    With ``"nearest"`` and ``"keep_odd"``, the roots are paired to keep the
+    peak gain of each section low, as :func:`scipy.signal.zpk2sos` does.
+    Working back from the last section, each takes the remaining pole whose
+    magnitude is closest to 1, with its conjugate or a second real pole, and
+    the zeros nearest to that pole in the complex plane, where a complex zero
+    comes with its conjugate. A zero at infinity is taken as farther than any
+    other.
+
+    With ``"optimal"``, the poles are grouped alike, each complex pair in one
+    section and the real poles two by two in order of closeness to the unit
+    circle, and the zeros are placed to minimise the sum over the sections of
+    the distance from a section's two zeros to its two poles, matched the
+    nearer way, a zero at infinity adding nothing. Which of several
+    placements of equal distance is returned is unspecified, and may differ
+    between devices.
+
+    In every pairing, the poles closest to the unit circle are in the last
+    sections, and the first section's numerator carries the gain. The pairing
+    is a discrete choice: gradients reach the roots through the coefficients
+    of their sections, not through the choice.
 
     Args:
         z (Tensor): the zeros, real or complex, of shape :math:`(M_b)` or
@@ -1487,14 +1641,15 @@ def zpk2sos(
         k (Tensor): the gain, real, of shape :math:`()` or :math:`(B)`. An
             unbatched :attr:`z`, :attr:`p` or :attr:`k` is shared by the
             batch.
-        pairing (str, optional): how to pair the roots when
-            :math:`\max(M_b, M)` is odd. ``"nearest"`` adds one more pole and
-            zero at the origin and pairs them like the other roots;
-            ``"keep_odd"`` keeps one section of first order, with
+        pairing (str, optional): ``"nearest"``, ``"keep_odd"`` or
+            ``"optimal"``, how to pair the roots, as above. When
+            :math:`\max(M_b, M)` is odd, ``"nearest"`` and ``"optimal"`` add
+            one more pole and zero at the origin and pair them like the other
+            roots; ``"keep_odd"`` keeps one section of first order, with
             :math:`b_{l2} = a_{l2} = 0`, and gives a section of two poles a
-            complex pair of zeros when one real zero is left, which is then
-            that section's. They are the same when it is even.
-            Default: ``"nearest"``.
+            complex pair of zeros when one real zero is left, so that the real
+            zero goes to the first-order section. ``"nearest"`` and ``"keep_odd"`` are the same
+            when it is even. Default: ``"nearest"``.
 
     Returns:
         Tensor or tuple of Tensor: the sections, of shape :math:`(K, 5)` and
@@ -1517,8 +1672,12 @@ def zpk2sos(
     Note:
         Unlike :func:`scipy.signal.zpk2sos`, this function returns sections of
         five columns, without :math:`a_{l0} = 1`, takes batches, which it
-        returns as flat sections and a batch index, and with
-        ``pairing="keep_odd"`` also pairs the roots that SciPy fails to pair.
+        returns as flat sections and a batch index, with
+        ``pairing="keep_odd"`` also pairs the roots that SciPy fails to pair,
+        and offers ``pairing="optimal"``, which solves every choice of
+        sections for the :math:`c` complex zero pairs at once,
+        :math:`\binom{K}{c}` of them: its time and memory grow quickly with
+        the order when the zeros mix real ones and complex pairs.
 
     Example::
 
@@ -1586,8 +1745,9 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
         a (Tensor): denominator coefficients without the leading 1,
             of shape :math:`(M)` or :math:`(B, M)`. If only one of :attr:`b`
             and :attr:`a` is batched, the other is shared by its batch.
-        pairing (str, optional): ``"nearest"`` or ``"keep_odd"``, how to pair
-            the roots, as in :func:`zpk2sos`. Default: ``"nearest"``.
+        pairing (str, optional): ``"nearest"``, ``"keep_odd"`` or
+            ``"optimal"``, how to pair the roots, as in :func:`zpk2sos`.
+            Default: ``"nearest"``.
 
     Returns:
         Tensor or tuple of Tensor: the sections, as in :func:`zpk2sos`, of
