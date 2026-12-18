@@ -214,7 +214,7 @@ def lfilter(
     zi: Tensor | None = None,
     form: str | None = None,
     backend: str = "ssm",
-    **kwargs: dict | None,
+    **kwargs,
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with time-varying IIR filters.
 

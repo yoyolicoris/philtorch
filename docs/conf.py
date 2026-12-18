@@ -98,22 +98,14 @@ html_show_sourcelink = False
 
 # -- Short type names --------------------------------------------------------
 
+
 # The docstrings name types as PyTorch's do, e.g. "Tensor" or "Sequence[int]".
-# napoleon_type_aliases only covers argument types, so resolve the rest, such
-# as the parameters of a generic type, through intersphinx too.
-_TYPE_ALIASES = {"Tensor": "torch.Tensor", "Callable": "collections.abc.Callable"}
-
-
+# napoleon_type_aliases covers only plain type names; "Sequence[int]" is one
+# target, so resolve it through intersphinx too.
 def _resolve_type_alias(app, env, node, contnode):
-    if node.get("refdomain") != "py":
+    if node.get("refdomain") != "py" or not node.get("reftarget", "").startswith("Sequence["):
         return None
-    target = node.get("reftarget", "")
-    alias = _TYPE_ALIASES.get(target)
-    if alias is None and target.startswith("Sequence["):
-        alias = "collections.abc.Sequence"
-    if alias is None:
-        return None
-    node["reftarget"] = alias
+    node["reftarget"] = "collections.abc.Sequence"
     return missing_reference(app, env, node, contnode)
 
 

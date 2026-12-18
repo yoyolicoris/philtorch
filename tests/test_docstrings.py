@@ -67,6 +67,8 @@ def _documented_functions():
                 obj = getattr(module, entry[1])
                 if inspect.isfunction(obj):
                     yield f"{module.__name__}.{entry[1]}", obj
+                else:
+                    assert inspect.isclass(obj), f"{entry[1]} is neither a function nor a class"
 
 
 # Napoleon reads the text before a single colon, outside roles and literals, on
