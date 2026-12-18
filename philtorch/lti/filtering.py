@@ -1268,8 +1268,8 @@ def pfefilt(
     of its non-real poles stands for itself and its conjugate, whose terms
     have the conjugates of :math:`r_{ij}`, :math:`p_i` and
     :math:`\text{zi}_{ij}`, so that each pair of terms sums to a real one:
-    list one pole of each conjugate pair, as :func:`sos2pfe` does, not both,
-    as :func:`residuez` does. Its real poles need real residues and
+    list one pole of each conjugate pair, as :func:`sos2pfe` does, while
+    :func:`residuez` lists both. Its real poles need real residues and
     initial states. For a complex :attr:`x`, filter its real and imaginary
     parts. A complex :attr:`g` makes a complex filter, which lists every pole.
 
