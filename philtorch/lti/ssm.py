@@ -327,6 +327,7 @@ def _pfefilt(
     zi: Tensor | None,
     batch_index: Tensor | None,
     multiplicity: Tensor | None,
+    unroll_factor: int | None,
 ) -> Tensor | tuple[Tensor, Tensor]:
     """Run :func:`~philtorch.lti.pfefilt` on arguments that are already checked.
 
@@ -378,7 +379,7 @@ def _pfefilt(
                 a, init, c = a.real, init.real, c.real
             elif real:
                 c = 2 * c  # the pole and its conjugate: 2 Re(c s)
-            h = linear_recurrence(a, init, u)
+            h = linear_recurrence(a, init, u, unroll_factor=unroll_factor)
             # the output and the next power take the states before each input
             before = h[:, :-1]
             term, term0 = c.unsqueeze(-1) * before, c * init
@@ -681,6 +682,7 @@ def diag_state_space(
                 None if zi is None else s0,
                 batch_index,
                 None,
+                None,  # this route runs only with the default unroll_factor
             )
             if zi is None:
                 return y if half or not real else y.real

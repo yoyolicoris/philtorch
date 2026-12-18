@@ -892,6 +892,11 @@ _LTI_FILTERING_CASES = [
         "real poles need real residues",
         id="pfefilt-complex-residue-of-real-pole",
     ),
+    pytest.param(  # no samples run no recursion
+        lambda: lti.pfefilt(_ones(1), _zeros(1), _ones(()), _ones(2, 0), unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="pfefilt-unroll_factor-no-samples",
+    ),
     # residuez(b, a, tol, rtype, delayed_form): b and a 1D or 2D, of one precision
     pytest.param(
         lambda: lti.residuez(_ones(3), _ones(2).float()),
@@ -1272,6 +1277,11 @@ _LTI_FILTERING_CASES = [
         "padlen must not be negative",
         id="filtfilt-padlen-negative",
     ),
+    pytest.param(  # no signals still run lfilter, which checks the keywords
+        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(0, 16), unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="filtfilt-unroll_factor-no-signals",
+    ),
 ]
 
 
@@ -1290,6 +1300,16 @@ _LTI_INTERP_CASES = [
         lambda: lti.cubic_spline(_ones(1, 2), 2),
         "at least 3 samples",
         id="x-too-short",
+    ),
+    pytest.param(  # m = 1 returns x
+        lambda: lti.cubic_spline(_ones(1, 4), 1, unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="cubic_spline-unroll_factor-m-1",
+    ),
+    pytest.param(  # one sample runs no recursion
+        lambda: lti.interp.cspline(_ones(1, 1), unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="cspline-unroll_factor-one-sample",
     ),
 ]
 
