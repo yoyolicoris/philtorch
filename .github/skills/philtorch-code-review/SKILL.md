@@ -29,12 +29,13 @@ Review what was asked: the pull request, every pull request of a stack, and unco
 - **Tests?**
   - One test per path, covering each new behaviour and each new `ValueError`.
     Each new tensor argument has a mismatch case in `tests/test_argument_errors.py`.
-  - A case is redundant when another case, or a docstring example that `tests/test_docstrings.py` runs, reaches the same lines.
-    Drop it and compare `--cov=<module> --cov-report=term-missing`, then read what coverage can't tell apart, such as the two arms of a one-line conditional, or real and complex input through a `conj`.
+  - A case is redundant when another case, or a docstring example that `tests/test_docstrings.py` runs, reaches the same lines, such as a case of a function that a case of its caller already runs.
+    Run the check, don't reason it out: drop the case and compare `--cov=<module> --cov-report=term-missing`, then read what coverage can't tell apart, such as the two arms of a one-line conditional, or real and complex input through a `conj`.
     A check in a shared helper needs one error case, not one per caller.
   - A new device or dtype extends the existing tests.
     Parametrize only over values that reach distinct paths, and cross two parameters only where their combinations are paths of their own.
   - No test of an impossible branch or that restates the implementation, such as one that patches a function to see which path runs: test what the paths return.
+    Where the paths return the same, as for an option a function only passes on, such as `unroll_factor`, a test that wraps the callee and checks the option reaches it is the test.
   - Gradient tests, a `gradcheck` or a comparison with a reference's gradients, only for native ops, `custom_op`s and `autograd.Function`s: autograd through PyTorch ops is PyTorch's to test.
   - A removed test names the test that still covers its path.
 - **Docs?** Compact, with no tuning history or benchmark tables.
@@ -74,7 +75,7 @@ Tie each finding to a file and line, with the input that fails or the rule it br
 Drop what you can't, and what an earlier review raised and the pull request fixed.
 
 - 🔴 **[blocking]**: must be fixed before merging, such as a wrong gradient, an out-of-bounds access, a race, or a failing or missing test of new behaviour.
-- 🟡 **[important]**: should be fixed, or discussed if you disagree, such as a silent dtype promotion, a fallback that hides the `NotImplementedError`, or a CUDA test without the `cuda` mark.
+- 🟡 **[important]**: should be fixed, or discussed if you disagree, such as a silent dtype promotion, a fallback that hides the `NotImplementedError`, a redundant test case or parametrized grid, or a CUDA test without the `cuda` mark.
 - 🟢 **[nit]**: nice to have, such as naming or a comment.
 - 💡 **[suggestion]**: an alternative to consider.
 

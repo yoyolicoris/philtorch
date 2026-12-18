@@ -12,8 +12,10 @@ from philtorch.lti.interp import cspline
 _ONE_POLE = torch.tensor([0.5], dtype=torch.float64)
 
 
-# Each case reaches every forwarding line once: sosfiltfilt through sosfilt,
-# and the spline's two forms, one through cubic_spline.
+# The kernels and the PyTorch ops return the same, so this checks that the
+# value reaches every recursion. Each case reaches every forwarding line once:
+# sosfiltfilt through sosfilt, and the spline's two forms, one through
+# cubic_spline.
 @pytest.mark.parametrize(
     "call",
     [
