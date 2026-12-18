@@ -1,8 +1,4 @@
-"""Conversions between the forms of time-invariant filters.
-
-A function that shares its name with one of :mod:`scipy.signal`'s notes its
-differences from it in its docstring.
-"""
+"""Conversions between the forms of time-invariant filters."""
 
 import math
 from collections.abc import Sequence
@@ -382,11 +378,11 @@ def wg2ss(
     :math:`1, \dots, K`. With :math:`G = \operatorname{diag}(g_1, \dots, g_K)`
     the section gains, half a sample is the scattering of the junctions of one
     parity, followed by :math:`G`. The subscripts e and o mark the even and
-    the odd junctions: :math:`K_\text{e}` scatters at the even ones and
-    :math:`K_\text{o}` at the odd ones. For an even :math:`K`,
+    the odd junctions: :math:`J_\text{e}` scatters at the even ones and
+    :math:`J_\text{o}` at the odd ones. For an even :math:`K`,
 
     .. math::
-        K_\text{e} = \begin{bmatrix}
+        J_\text{e} = \begin{bmatrix}
             -k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
             0 & k_2 & 1 - k_2 & \cdots & 0 & 0 & 0 \\
             0 & 1 + k_2 & -k_2 & \cdots & 0 & 0 & 0 \\
@@ -397,7 +393,7 @@ def wg2ss(
         \end{bmatrix},
 
     .. math::
-        K_\text{o} = \begin{bmatrix}
+        J_\text{o} = \begin{bmatrix}
             k_1 & 1 - k_1 & 0 & \cdots & 0 & 0 \\
             1 + k_1 & -k_1 & 0 & \cdots & 0 & 0 \\
             0 & 0 & k_3 & \cdots & 0 & 0 \\
@@ -406,16 +402,16 @@ def wg2ss(
             0 & 0 & 0 & \cdots & 1 + k_{K-1} & -k_{K-1}
         \end{bmatrix};
 
-    for an odd :math:`K`, :math:`K_\text{o}` ends with :math:`k_K` and
-    :math:`K_\text{e}` with the block of junction :math:`K - 1`. These shapes
+    for an odd :math:`K`, :math:`J_\text{o}` ends with :math:`k_K` and
+    :math:`J_\text{e}` with the block of junction :math:`K - 1`. These shapes
     hold from :math:`K = 3`; with fewer sections only the blocks of the
-    junctions that exist remain: :math:`K_\text{e} = [-k_0]` and
-    :math:`K_\text{o} = [k_1]` for :math:`K = 1`, and
-    :math:`K_\text{e} = \operatorname{diag}(-k_0, k_2)` with
-    :math:`K_\text{o}` the block of junction 1 for :math:`K = 2`. With
+    junctions that exist remain: :math:`J_\text{e} = [-k_0]` and
+    :math:`J_\text{o} = [k_1]` for :math:`K = 1`, and
+    :math:`J_\text{e} = \operatorname{diag}(-k_0, k_2)` with
+    :math:`J_\text{o}` the block of junction 1 for :math:`K = 2`. With
     ``normalised=True``, :math:`c_j = \sqrt{1 - k_j^2}` replaces
-    :math:`1 + k_j` and :math:`1 - k_j` in :math:`K_\text{e}` and
-    :math:`K_\text{o}`.
+    :math:`1 + k_j` and :math:`1 - k_j` in :math:`J_\text{e}` and
+    :math:`J_\text{o}`.
 
     The odd junctions scatter half a sample after the even ones, so the inputs
     and outputs come in two parts. :math:`U_\text{e}` and :math:`U_\text{o}`
@@ -426,9 +422,9 @@ def wg2ss(
     entries are 0. Then
 
     .. math::
-        A = G K_\text{o} G K_\text{e}, \qquad
-        B = G K_\text{o} G U_\text{e} + G U_\text{o}, \qquad
-        C = Y_\text{e} + Y_\text{o} G K_\text{e}, \qquad
+        A = G J_\text{o} G J_\text{e}, \qquad
+        B = G J_\text{o} G U_\text{e} + G U_\text{o}, \qquad
+        C = Y_\text{e} + Y_\text{o} G J_\text{e}, \qquad
         D = Y_\text{o} G U_\text{e}.
 
     :math:`U_\text{e}` and :math:`U_\text{o}` have a column per input, in the
@@ -2695,7 +2691,7 @@ def sos2pfe(
             plus 1. Default: ``None``, one cascade of all the sections.
 
     Returns:
-        five tensors, the residues :math:`r`, complex of
+        five items, the residues :math:`r`, complex of
         :attr:`sos`'s precision and of shape :math:`(m_1 + \dots + m_U)`, the
         number of terms of all the filters: at most two per section, a real
         :attr:`sos` listing one term for a conjugate pair; the poles

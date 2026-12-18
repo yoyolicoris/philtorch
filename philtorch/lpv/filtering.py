@@ -61,9 +61,9 @@ def fir(
 
     Raises:
         ValueError: if :attr:`b`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, if they have the wrong number of dimensions, if two
-            batched arguments have different batch sizes, or if the other
-            shapes do not match.
+            and a device, if they have the wrong number of dimensions, if a
+            batched argument has a batch size other than that of :attr:`x`, one
+            for an unbatched :attr:`x`, or if the other shapes do not match.
 
     Example::
 
@@ -157,9 +157,9 @@ def allpole(
 
     Raises:
         ValueError: if :attr:`a`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, if they have the wrong number of dimensions, if two
-            batched arguments have different batch sizes, or if the other
-            shapes do not match.
+            and a device, if they have the wrong number of dimensions, if a
+            batched argument has a batch size other than that of :attr:`x`, one
+            for an unbatched :attr:`x`, or if the other shapes do not match.
         NotImplementedError: if :attr:`x` is floating point or complex but not
             float16, bfloat16, float32, float64, complex32, complex64 or
             complex128.
@@ -273,10 +273,11 @@ def lfilter(
         ValueError: if :attr:`b`, :attr:`a`, :attr:`zi` and :attr:`x` don't
             share a dtype and a device, if they have the wrong number of
             dimensions, if :attr:`form` or :attr:`backend` is unknown, if
-            :attr:`zi` is given with ``"df1"`` or ``"tdf1"``, if two batched
-            arguments have different batch sizes, if :attr:`zi` has other than
-            :math:`M` states, if the numbers of steps differ, or, with the
-            ``"ssm"`` backend, if ``unroll_factor`` is below 1.
+            :attr:`zi` is given with ``"df1"`` or ``"tdf1"``, if a batched
+            argument has a batch size other than that of :attr:`x`, one for an
+            unbatched :attr:`x`, if :attr:`zi` has other than :math:`M` states,
+            if the numbers of steps differ, or, with the ``"ssm"`` backend, if
+            ``unroll_factor`` is below 1.
         TypeError: with the ``"ssm"`` backend, if ``unroll_factor`` is not an
             integer.
         NotImplementedError: with ``backend="ssm"`` and
@@ -400,12 +401,13 @@ def latcfilt(
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, if they don't share a dtype and a
-            device, if they have the wrong number of dimensions, if two
-            batched arguments have different batch sizes, if the numbers of
-            steps of :attr:`k`, :attr:`v` and :attr:`x` differ, if :attr:`v`
-            has no coefficient, if :attr:`zi` has a number of states other
-            than :math:`M'`, or if :attr:`unroll_factor` is below 1.
+            floating-point or complex, if they don't share a dtype and a device,
+            if they have the wrong number of dimensions, if a batched argument
+            has a batch size other than that of :attr:`x`, one for an unbatched
+            :attr:`x`, if the numbers of steps of :attr:`k`, :attr:`v` and
+            :attr:`x` differ, if :attr:`v` has no coefficient, if :attr:`zi` has
+            a number of states other than :math:`M'`, or if
+            :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
@@ -474,12 +476,12 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         state is empty when :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, if they don't share a dtype and a
-            device, if they have the wrong number of dimensions, if two
-            batched arguments have different batch sizes, if the numbers of
-            steps of :attr:`k` and :attr:`x` differ, or if :attr:`zi` has a
-            number of states other than :math:`M`.
+        ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not floating-point
+            or complex, if they don't share a dtype and a device, if they have
+            the wrong number of dimensions, if a batched argument has a batch
+            size other than that of :attr:`x`, one for an unbatched :attr:`x`,
+            if the numbers of steps of :attr:`k` and :attr:`x` differ, or if
+            :attr:`zi` has a number of states other than :math:`M`.
 
     Example::
 
@@ -593,14 +595,15 @@ def waveguide(
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
             float16, bfloat16, float32 or float64, doesn't share a dtype and a
-            device with the others, or has the wrong number of dimensions; two
-            batched arguments have different batch sizes; the numbers of steps
-            of :attr:`k`, :attr:`x` and :attr:`gain` differ; :attr:`k` has
-            fewer than 2 junctions; an index is not a 1-D integer tensor on the
-            device of :attr:`k` or is out of range; the number of columns of
-            :attr:`x` differs from the number of input indices; :attr:`zi` has
-            other than :math:`K` entries per signal, or :attr:`gain` other than
-            :math:`K` per step; or :attr:`unroll_factor` is below 1.
+            device with the others, or has the wrong number of dimensions; a
+            batched argument has a batch size other than that of :attr:`x`, one
+            for an unbatched :attr:`x`; the numbers of steps of :attr:`k`,
+            :attr:`x` and :attr:`gain` differ; :attr:`k` has fewer than 2
+            junctions; an index is not a 1-D integer tensor on the device of
+            :attr:`k` or is out of range; the number of columns of :attr:`x`
+            differs from the number of input indices; :attr:`zi` has other than
+            :math:`K` entries per signal, or :attr:`gain` other than :math:`K`
+            per step; or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`K > 128` on CUDA and MPS.

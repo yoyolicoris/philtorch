@@ -98,6 +98,10 @@ def polymul(a: Tensor, b: Tensor) -> Tensor:
         ValueError: if :attr:`a` or :attr:`b` is 0-D, or :attr:`a` and
             :attr:`b` don't share a dtype and a device.
 
+    Note:
+        Unlike :func:`numpy.polymul`, this function keeps the product's
+        leading zeros instead of trimming them.
+
     Example::
 
         >>> from philtorch.poly import polymul

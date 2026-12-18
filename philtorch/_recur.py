@@ -404,16 +404,16 @@ class Recurrence(torch.autograd.Function):
 
 
 def recurrence(A: Tensor, zi: Tensor, x: Tensor) -> Tensor:
-    """h[t] = A[t] h[t - 1] + x[t], t = 0, ..., T - 1, from h[-1] = zi.
+    """h[n] = A[n] h[n - 1] + x[n], n = 0, ..., N - 1, from h[-1] = zi.
 
     Args:
-        A: (B or 1, T or 1, M, M): per batch item or shared, per step or
+        A: (B or 1, N or 1, M, M): per batch item or shared, per step or
             time-invariant.
         zi: the initial states, (B, M).
-        x: the inputs, (B, T, M).
+        x: the inputs, (B, N, M).
 
     Returns:
-        The states h, (B, T, M).
+        The states h, (B, N, M).
 
     Raises:
         ValueError: if the shapes disagree, or the tensors' dtypes or devices.
