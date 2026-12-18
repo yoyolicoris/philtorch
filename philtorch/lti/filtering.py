@@ -891,11 +891,11 @@ def waveguide(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_K`, of shape
-            :math:`(B, K + 1)`, with :math:`B` the number of signals, or
-            :math:`(K + 1)` to share them across the signals, with
-            :math:`K \ge 1`.
+            :math:`(\text{batch}, K + 1)`, with :math:`\text{batch}` the number
+            of signals, or :math:`(K + 1)` to share them across the signals,
+            with :math:`K \ge 1`.
         x (Tensor): input signals of :math:`N` steps, of shape
-            :math:`(B, N, F)` or :math:`(N, F)`. The first
+            :math:`(\text{batch}, N, F)` or :math:`(N, F)`. The first
             ``len(right_in_idx)`` columns feed :attr:`right_in_idx`, in order,
             and the rest feed :attr:`left_in_idx`, so :math:`F` is the total
             number of input indices. With no input, :math:`F = 0`: :attr:`x`
@@ -917,23 +917,23 @@ def waveguide(
             :math:`K - 1` whose arriving :math:`L_{j+1}` is output. Default:
             ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i` of the sections, of
-            shape :math:`(B, K)`, or :math:`(K)` to share them, with
+            shape :math:`(\text{batch}, K)`, or :math:`(K)` to share them, with
             :math:`g_1, \dots, g_K` along the last dimension. Default: ``None``,
             all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, laid
-            out as in :func:`wg2ss`, of shape :math:`(B, K)` or
+            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, K)` or
             :math:`(K)`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
     Returns:
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
-        :math:`(B, N, P)`, with :math:`P` the total number of output
+        :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
         indices, or :math:`K + 1` by default. With :attr:`zi`, the tuple of
         :math:`\mathbf{y}` and the final state, of shape
-        :math:`(B, K)`. Both have the dtype of :attr:`x`, and the
+        :math:`(\text{batch}, K)`. Both have the dtype of :attr:`x`, and the
         shapes :math:`(N, P)` and :math:`(K)` when the given :attr:`k`,
         :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
         :attr:`zi` with batched signals still gives one final state per

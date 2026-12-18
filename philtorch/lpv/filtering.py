@@ -547,12 +547,12 @@ def waveguide(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
-            :math:`(B, N, K + 1)`, with :math:`B` the number of signals and
-            :math:`K \ge 1`, or :math:`(N, K + 1)` to share them across the
-            signals. Step :math:`n` is along the second-to-last dimension and
-            junction :math:`j` along the last.
+            :math:`(\text{batch}, N, K + 1)`, with :math:`\text{batch}` the
+            number of signals and :math:`K \ge 1`, or :math:`(N, K + 1)` to
+            share them across the signals. Step :math:`n` is along the
+            second-to-last dimension and junction :math:`j` along the last.
         x (Tensor): input signals of :math:`N` steps, of shape
-            :math:`(B, N, F)` or :math:`(N, F)`, with a column per
+            :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with a column per
             input index and :math:`F = 0` with none, as in
             :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
             batch of one.
@@ -568,27 +568,27 @@ def waveguide(
         left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
-            shape :math:`(B, N, K)` or :math:`(N, K)` to share them, with step
-            :math:`n` along the second-to-last dimension and
+            shape :math:`(\text{batch}, N, K)` or :math:`(N, K)` to share them,
+            with step :math:`n` along the second-to-last dimension and
             :math:`g_1, \dots, g_K` along the last. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, as in
-            :func:`philtorch.lti.waveguide`, of shape :math:`(B, K)` or
-            :math:`(K)`. Default: ``None``, all zero.
+            :func:`philtorch.lti.waveguide`, of shape :math:`(\text{batch}, K)`
+            or :math:`(K)`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in
             :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
-        :math:`(B, N, P)`, with :math:`P` the total number of output indices,
-        or :math:`K + 1` by default. With :attr:`zi`, the tuple of
-        :math:`\mathbf{y}` and the final state, of shape :math:`(B, K)`. Both
-        have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
-        :math:`(K)` when :attr:`k` (of shape :math:`(N, K + 1)`), :attr:`x`,
-        :attr:`gain` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
-        batched signals still gives one final state per signal.
-        :math:`\mathbf{y}` is empty when :math:`P = 0`.
+        :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
+        indices, or :math:`K + 1` by default. With :attr:`zi`, the tuple of
+        :math:`\mathbf{y}` and the final state, of shape
+        :math:`(\text{batch}, K)`. Both have the dtype of :attr:`x`, and the
+        shapes :math:`(N, P)` and :math:`(K)` when :attr:`k` (of shape
+        :math:`(N, K + 1)`), :attr:`x`, :attr:`gain` and :attr:`zi` are all
+        unbatched; a shared :attr:`zi` with batched signals still gives one
+        final state per signal. :math:`\mathbf{y}` is empty when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not

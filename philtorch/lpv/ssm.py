@@ -31,17 +31,19 @@ def state_space_recursion(
 
     Args:
         A (Tensor): state matrices :math:`A[n]`, of shape :math:`(N, M, M)` to
-            share them or :math:`(B, N, M, M)`.
+            share them or :math:`(\text{batch}, N, M, M)`.
         zi (Tensor): the initial state :math:`\mathbf{z}_i`, of shape
-            :math:`(B, M)`.
-        x (Tensor): inputs, of shape :math:`(B, N, M)` or :math:`(B, N)`.
+            :math:`(\text{batch}, M)`.
+        x (Tensor): inputs, of shape :math:`(\text{batch}, N, M)` or
+            :math:`(\text{batch}, N)`.
         unroll_factor (int, optional): as in
             :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
         out_idx (int, optional): return only this state. Default: ``None``.
 
     Returns:
         the states :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`, of shape
-        :math:`(B, N, M)`, or :math:`(B, N)` with :attr:`out_idx`.
+        :math:`(\text{batch}, N, M)`, or :math:`(\text{batch}, N)` with
+        :attr:`out_idx`.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if :attr:`A`, :attr:`zi`

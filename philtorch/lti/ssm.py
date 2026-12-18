@@ -32,10 +32,11 @@ def state_space_recursion(
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
-            :math:`(B, M, M)`.
+            :math:`(\text{batch}, M, M)`.
         zi (Tensor): the initial state :math:`\mathbf{z}_i`, of shape
-            :math:`(B, M)`.
-        x (Tensor): inputs, of shape :math:`(B, N, M)` or :math:`(B, N)`.
+            :math:`(\text{batch}, M)`.
+        x (Tensor): inputs, of shape :math:`(\text{batch}, N, M)` or
+            :math:`(\text{batch}, N)`.
         unroll_factor (int, optional): ``None`` runs a native kernel, which
             doesn't take every input (see Raises). An integer runs PyTorch ops
             on any device, in the dtypes their matrix products take there:
@@ -46,7 +47,8 @@ def state_space_recursion(
 
     Returns:
         the states :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`, of shape
-        :math:`(B, N, M)`, or :math:`(B, N)` with :attr:`out_idx`.
+        :math:`(\text{batch}, N, M)`, or :math:`(\text{batch}, N)` with
+        :attr:`out_idx`.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if :attr:`A`, :attr:`zi`

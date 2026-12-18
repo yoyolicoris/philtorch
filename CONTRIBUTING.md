@@ -141,7 +141,7 @@ Write signals with brackets.
 | `D` | a delay in samples, or a feedthrough matrix |
 | `\mathbf{z}_i` | the initial state `zi` |
 | `\Sigma_0`, `\hat{\Sigma}_n` | Kalman covariances |
-| `\text{batch}` | the batch size in a docstring that takes, returns or shows a matrix `B`, and in `tf2latc`; `B` elsewhere |
+| `\text{batch}` | the batch size where a matrix `B` appears or beside one (`state_space_recursion`, `waveguide`), and in `tf2latc`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |
 
 `k` is only an index, never a gain or a coefficient, except in three groups of functions.
