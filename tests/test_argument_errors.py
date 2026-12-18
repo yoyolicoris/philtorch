@@ -634,6 +634,11 @@ _LTI_FILTERING_CASES = [
         "sos must be floating-point or complex",
         id="sosfiltfilt-x-integer",
     ),
+    pytest.param(  # no signals: returns before sosfilt
+        lambda: lti.sosfiltfilt(_ones(1, 5), _ones(0, 9), padmode=None, unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="sosfiltfilt-unroll_factor-no-signals",
+    ),
     # sosfilt_zi(sos, batch_index), with sosfilt's checks of sos and batch_index
     pytest.param(
         lambda: lti.sosfilt_zi(_ones(5)),
@@ -891,6 +896,11 @@ _LTI_FILTERING_CASES = [
         ),
         "real poles need real residues",
         id="pfefilt-complex-residue-of-real-pole",
+    ),
+    pytest.param(  # no samples run no recursion
+        lambda: lti.pfefilt(_ones(1), _zeros(1), _ones(()), _ones(2, 0), unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="pfefilt-unroll_factor-no-samples",
     ),
     # residuez(b, a, tol, rtype, delayed_form): b and a 1D or 2D, of one precision
     pytest.param(
@@ -1290,6 +1300,16 @@ _LTI_INTERP_CASES = [
         lambda: lti.cubic_spline(_ones(1, 2), 2),
         "at least 3 samples",
         id="x-too-short",
+    ),
+    pytest.param(  # m = 1 returns x
+        lambda: lti.cubic_spline(_ones(1, 4), 1, unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="unroll_factor-m-1",
+    ),
+    pytest.param(  # one sample runs no recursion
+        lambda: lti.interp.cspline(_ones(1, 1), unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="cspline-unroll_factor-one-sample",
     ),
 ]
 

@@ -8,6 +8,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
+from .. import _ssm
 from .._ops import (
     _conv_input,
     _resample_gradient,
@@ -75,7 +76,9 @@ def _as_param(value: Any, name: str) -> float | Tensor:
     return float(value)
 
 
-def _cubic_coeff(x: Tensor, parallel_form: bool, scipy_padding: bool) -> Tensor:
+def _cubic_coeff(
+    x: Tensor, parallel_form: bool, scipy_padding: bool, unroll_factor: int | None
+) -> Tensor:
     if not scipy_padding and x.shape[-1] == 1:
         # one sample reflects to a constant signal, whose coefficients are its
         # samples, as the B-splines sum to 1; its reflection has no period
@@ -97,19 +100,21 @@ def _cubic_coeff(x: Tensor, parallel_form: bool, scipy_padding: bool) -> Tensor:
     if parallel_form:
         mirrored_x = torch.cat([x, x.flip(-1) if scipy_padding else x[..., :-1].flip(-1)], dim=-1)
 
-        h = linear_recurrence(r, causal_zi, mirrored_x)
+        h = linear_recurrence(r, causal_zi, mirrored_x, unroll_factor=unroll_factor)
         causal_h, anticausal_h = h[..., : x.shape[-1]], h[..., -x.shape[-1] :].flip(-1)
         c = -6 * r / (1 - r * r) * (causal_h + anticausal_h - x)
     else:
         # causal inverse filtering
-        h = linear_recurrence(r, causal_zi, x)
+        h = linear_recurrence(r, causal_zi, x, unroll_factor=unroll_factor)
         if scipy_padding:
             zi = r / (r - 1) * h[..., -1]
         else:
             zi = -r / (1 - r * r) * (2 * h[..., -1] - x[..., -1])
 
         # anticausal inverse filtering
-        c_flip = linear_recurrence(r, zi, h[..., :-1].flip(-1) * -r).flip(-1)
+        c_flip = linear_recurrence(
+            r, zi, h[..., :-1].flip(-1) * -r, unroll_factor=unroll_factor
+        ).flip(-1)
         c = torch.cat([c_flip, zi.unsqueeze(-1)], dim=-1) * 6
     return c
 
@@ -134,6 +139,8 @@ def cspline(
     parallel_form: bool = True,
     scipy_padding: bool = False,
     lamb: float = 0.0,
+    *,
+    unroll_factor: int | None = None,
 ) -> Tensor:
     r"""Compute the cubic B-spline coefficients of signals.
 
@@ -150,11 +157,16 @@ def cspline(
             Default: ``False``.
         lamb (float, optional): the smoothing coefficient; only ``0.0`` is
             implemented. Default: ``0.0``.
+        unroll_factor (int, optional): see
+            :func:`~philtorch.lti.linear_recurrence`, which runs the filters.
+            Default: ``None``.
 
     Returns:
         Tensor: the coefficients, of shape :math:`(B, L)`.
 
     Raises:
+        ValueError: if :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: if :attr:`lamb` is not zero.
 
     .. _B-Spline Signal Processing\: Part II—Efficient Design and Applications:
@@ -164,7 +176,9 @@ def cspline(
         raise NotImplementedError(
             "Regularisation for cubic spline interpolation is not implemented."
         )
-    return _cubic_coeff(x, parallel_form, scipy_padding)
+    # checked here, as one sample runs no recursion
+    unroll_factor = _ssm.check_unroll_factor(unroll_factor)
+    return _cubic_coeff(x, parallel_form, scipy_padding, unroll_factor)
 
 
 def cubic_spline(
@@ -174,6 +188,7 @@ def cubic_spline(
     *,
     parallel_form: bool = True,
     lamb: float = 0.0,
+    unroll_factor: int | None = None,
 ) -> Tensor:
     r"""Upsample signals by an integer factor with cubic B-spline interpolation.
 
@@ -200,6 +215,9 @@ def cubic_spline(
             the same result. Default: ``True``.
         lamb (float, optional): the smoothing coefficient; only ``0.0`` is
             implemented. Default: ``0.0``.
+        unroll_factor (int, optional): see
+            :func:`~philtorch.lti.linear_recurrence`, which runs the filters.
+            Default: ``None``.
 
     Returns:
         Tensor: the upsampled signals, of shape :math:`(B, (L - 1) m + 1)`.
@@ -207,8 +225,10 @@ def cubic_spline(
 
     Raises:
         ValueError: if :attr:`m` is not an integer of at least 1,
-            :attr:`x` is not 2-D, or, for :attr:`m` above 1, :attr:`x` has
-            fewer than 3 samples, 2 with :attr:`scipy_padding`.
+            :attr:`unroll_factor` is below 1, :attr:`x` is not 2-D, or, for
+            :attr:`m` above 1, :attr:`x` has fewer than 3 samples, 2 with
+            :attr:`scipy_padding`.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: if :attr:`lamb` is not zero.
 
     Example::
@@ -233,6 +253,8 @@ def cubic_spline(
         raise ValueError("Interpolation factor m must be an integer >= 1.")
     if x.dim() != 2:
         raise ValueError(f"Input signal x must be 2D (batch, time), got {x.shape}")
+    # checked here too, as m = 1 returns without filtering
+    unroll_factor = _ssm.check_unroll_factor(unroll_factor)
     if m == 1 and lamb == 0.0:  # cspline below raises for another lamb
         return x
     if m > 1 and x.size(1) < 3 - scipy_padding:
@@ -241,7 +263,13 @@ def cubic_spline(
             f"{' with scipy_padding' if scipy_padding else ''}, got {x.size(1)}"
         )
 
-    c = cspline(x, parallel_form=parallel_form, scipy_padding=scipy_padding, lamb=lamb)
+    c = cspline(
+        x,
+        parallel_form=parallel_form,
+        scipy_padding=scipy_padding,
+        lamb=lamb,
+        unroll_factor=unroll_factor,
+    )
 
     kernel_idx = torch.arange(-2, 2, 1 / m, device=x.device, dtype=x.dtype).reshape(4, m)
     kernel = _cubic_spline_kernel(kernel_idx).flip(0).T

@@ -992,7 +992,12 @@ def waveguide(
 
 
 def sosfilt(
-    sos: Tensor, x: Tensor, zi: Tensor | None = None, batch_index: Tensor | None = None
+    sos: Tensor,
+    x: Tensor,
+    zi: Tensor | None = None,
+    batch_index: Tensor | None = None,
+    *,
+    unroll_factor: int | None = None,
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with cascades of second-order sections.
 
@@ -1031,6 +1036,8 @@ def sosfilt(
             the same signal need not be consecutive rows; they run in the
             order they are listed. Default: ``None``, one cascade of all the
             sections for every signal.
+        unroll_factor (int, optional): see :func:`state_space`.
+            Default: ``None``.
 
     Returns:
         Tensor or tuple of Tensor: the filtered signals, of the shape of
@@ -1043,8 +1050,10 @@ def sosfilt(
             it has no section, :attr:`x` is not 1-D or 2-D, :attr:`zi` is not
             of the shape given for it above, :attr:`batch_index` is not of
             shape :math:`(S)`, not int32 or int64, not on :attr:`x`'s device,
-            or not from 0 to :math:`B - 1`, or :attr:`sos` or :attr:`zi` has a
-            dtype or device other than that of :attr:`x`.
+            or not from 0 to :math:`B - 1`, :attr:`sos` or :attr:`zi` has a
+            dtype or device other than that of :attr:`x`, or
+            :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
 
     Example::
 
@@ -1120,7 +1129,13 @@ def sosfilt(
             y = y[:n]
         at = (lambda t: t[pos]) if shared else (lambda t: t[pos, :n])
         out = state_space(
-            at(A).mT, y, B=at(C), D=at(D), zi=at(z) if zi is not None else None, out_idx=0
+            at(A).mT,
+            y,
+            B=at(C),
+            D=at(D),
+            zi=at(z) if zi is not None else None,
+            out_idx=0,
+            unroll_factor=unroll_factor,
         )
         y, zf = out if zi is not None else (out, None)
         zfs.append(zf)
@@ -1223,6 +1238,8 @@ def pfefilt(
     zi: Tensor | None = None,
     batch_index: Tensor | None = None,
     multiplicity: Tensor | None = None,
+    *,
+    unroll_factor: int | None = None,
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with filters in parallel form.
 
@@ -1276,6 +1293,8 @@ def pfefilt(
         multiplicity (Tensor, optional): the multiplicities :math:`m_i`, of
             shape :math:`(U)`, int32 or int64 and at least 1. Default:
             ``None``, every pole of multiplicity 1, so that :math:`M = U`.
+        unroll_factor (int, optional): see :func:`linear_recurrence`, which
+            runs each term's section. Default: ``None``.
 
     Returns:
         Tensor or tuple of Tensor: the filtered signals, of the shape of
@@ -1293,8 +1312,9 @@ def pfefilt(
             range, :attr:`multiplicity` is below 1, the inputs differ in
             precision or device, are neither floating-point nor complex, or
             are bfloat16, which has no complex dtype, :attr:`g` is real and
-            :attr:`x` complex, or a real pole has a complex residue or initial
-            state.
+            :attr:`x` complex, a real pole has a complex residue or initial
+            state, or :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
 
     Example::
 
@@ -1329,6 +1349,8 @@ def pfefilt(
             raise ValueError(f"{name} must be on x's device, {x.device}, got {t.device}.")
     if multiplicity is not None and (multiplicity < 1).any():
         raise ValueError("multiplicity must be at least 1.")
+    # checked here, as no samples or no poles run no recursion
+    unroll_factor = _ssm.check_unroll_factor(unroll_factor)
     M = U if multiplicity is None else int(multiplicity.sum())
     if r.shape != (M,):
         raise ValueError(f"r must be 1D of length {M}, one per term, got shape {tuple(r.shape)}.")
@@ -1368,7 +1390,7 @@ def pfefilt(
                 "A real g makes a real filter, whose real poles need real residues "
                 "and initial states."
             )
-    out = _pfefilt(r, p, g, x, zi, batch_index, multiplicity)
+    out = _pfefilt(r, p, g, x, zi, batch_index, multiplicity, unroll_factor)
     if zi is None:
         return out if batched else out.squeeze(0)
     y, zf = out
@@ -1660,6 +1682,8 @@ def sosfiltfilt(
     padmode: str | None = "replicate",
     padlen: int | None = None,
     batch_index: Tensor | None = None,
+    *,
+    unroll_factor: int | None = None,
 ) -> Tensor:
     r"""Apply second-order sections forward and backward for zero phase.
 
@@ -1689,6 +1713,8 @@ def sosfiltfilt(
         batch_index (Tensor, optional): the signal each section filters, as in
             :func:`sosfilt`. Default: ``None``, one cascade of all the sections
             for every signal.
+        unroll_factor (int, optional): see :func:`state_space`.
+            Default: ``None``.
 
     Returns:
         Tensor: the filtered signals, of the shape of :attr:`x`.
@@ -1701,8 +1727,9 @@ def sosfiltfilt(
             from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
             ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
             :attr:`padlen` is negative, :attr:`sos` has a dtype or device
-            other than that of :attr:`x`, or :attr:`x` is not floating point
-            or complex.
+            other than that of :attr:`x`, :attr:`x` is not floating point
+            or complex, or :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
 
     Note:
         SciPy's default ``padtype="odd"`` has no equivalent here. SciPy's
@@ -1724,6 +1751,8 @@ def sosfiltfilt(
     if x.dim() not in (1, 2):
         raise ValueError(f"x must be 1D or 2D, got {tuple(x.shape)}.")
     _check_shared(sos=sos, x=x)
+    # checked here too, as an empty x returns without filtering
+    unroll_factor = _ssm.check_unroll_factor(unroll_factor)
     zi = sosfilt_zi(sos, batch_index)  # checks sos and batch_index's layout
     if batch_index is None:
         K = sos.size(0)
@@ -1737,6 +1766,6 @@ def sosfiltfilt(
         # each section's state scaled by the first sample of its signal
         s0 = s[..., :1]
         s0 = s0.unsqueeze(-1) if batch_index is None else s0.view(-1, 1)[batch_index]
-        return sosfilt(sos, s, zi=zi * s0, batch_index=batch_index)[0]
+        return sosfilt(sos, s, zi=zi * s0, batch_index=batch_index, unroll_factor=unroll_factor)[0]
 
     return _forward_backward(run, x, padmode, padlen)
