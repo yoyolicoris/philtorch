@@ -327,7 +327,7 @@ def _pfefilt(
     zi: Tensor | None,
     batch_index: Tensor | None,
     multiplicity: Tensor | None,
-    unroll_factor: int | None = None,
+    unroll_factor: int | None,
 ) -> Tensor | tuple[Tensor, Tensor]:
     """Run :func:`~philtorch.lti.pfefilt` on arguments that are already checked.
 
@@ -682,6 +682,7 @@ def diag_state_space(
                 None if zi is None else s0,
                 batch_index,
                 None,
+                None,  # this route runs only with the default unroll_factor
             )
             if zi is None:
                 return y if half or not real else y.real

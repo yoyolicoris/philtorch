@@ -634,11 +634,6 @@ _LTI_FILTERING_CASES = [
         "sos must be floating-point or complex",
         id="sosfiltfilt-x-integer",
     ),
-    pytest.param(  # no signals: returns before sosfilt
-        lambda: lti.sosfiltfilt(_ones(1, 5), _ones(0, 9), padmode=None, unroll_factor=0),
-        "unroll_factor must be None or at least 1",
-        id="sosfiltfilt-unroll_factor-no-signals",
-    ),
     # sosfilt_zi(sos, batch_index), with sosfilt's checks of sos and batch_index
     pytest.param(
         lambda: lti.sosfilt_zi(_ones(5)),
@@ -1281,6 +1276,11 @@ _LTI_FILTERING_CASES = [
         lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(16), padlen=-1),
         "padlen must not be negative",
         id="filtfilt-padlen-negative",
+    ),
+    pytest.param(  # no signals still run lfilter, which checks the keywords
+        lambda: lti.filtfilt(_ones(2), _zeros(1), _ones(0, 16), unroll_factor=0),
+        "unroll_factor must be None or at least 1",
+        id="filtfilt-unroll_factor-no-signals",
     ),
 ]
 

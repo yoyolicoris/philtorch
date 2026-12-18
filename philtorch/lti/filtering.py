@@ -1667,10 +1667,10 @@ def _forward_backward(
         raise ValueError(
             f"Input signal length {x.size(-1)} must be greater than pad length {padlen}."
         )
-    if x.numel() == 0:  # no signals, as N > padlen
-        return x.new_empty(x.shape)
     if padlen > 0:
-        x = F.pad(x.view(-1, x.size(-1)), (padlen, padlen), mode=padmode).view(*x.shape[:-1], -1)
+        # (B, 1, N): "reflect" and "replicate" take no signals only with a channel dimension
+        padded = F.pad(x.view(-1, 1, x.size(-1)), (padlen, padlen), mode=padmode)
+        x = padded.view(*x.shape[:-1], padded.size(-1))
     y = run(x).flip(-1)
     y = run(y).flip(-1)
     return y[..., padlen:-padlen] if padlen > 0 else y
@@ -1751,8 +1751,6 @@ def sosfiltfilt(
     if x.dim() not in (1, 2):
         raise ValueError(f"x must be 1D or 2D, got {tuple(x.shape)}.")
     _check_shared(sos=sos, x=x)
-    # checked here too, as an empty x returns without filtering
-    unroll_factor = _ssm.check_unroll_factor(unroll_factor)
     zi = sosfilt_zi(sos, batch_index)  # checks sos and batch_index's layout
     if batch_index is None:
         K = sos.size(0)
