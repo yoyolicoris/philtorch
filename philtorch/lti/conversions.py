@@ -234,12 +234,11 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
             ``None``, one cascade of all the sections.
 
     Returns:
-        tuple of Tensor: the numerator :math:`b`, of shape :math:`(2K + 1)`,
-        and the denominator :math:`a` without its leading 1, of shape
-        :math:`(2K)`, both of :attr:`sos`'s dtype and in ascending powers of
-        :math:`z^{-1}`, as :func:`~philtorch.lti.lfilter` takes them. With
-        :attr:`batch_index`, of shapes :math:`(B, 2K + 1)` and
-        :math:`(B, 2K)`.
+        the numerator :math:`b`, of shape :math:`(2K + 1)`, and the
+        denominator :math:`a` without its leading 1, of shape :math:`(2K)`,
+        both of :attr:`sos`'s dtype and in ascending powers of :math:`z^{-1}`,
+        as :func:`~philtorch.lti.lfilter` takes them. With :attr:`batch_index`,
+        of shapes :math:`(B, 2K + 1)` and :math:`(B, 2K)`.
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
@@ -299,10 +298,10 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
             one cascade of all the sections.
 
     Returns:
-        tuple of Tensor: the matrices :math:`A`, :math:`B`, :math:`C` and
-        :math:`D` of :func:`~philtorch.lti.state_space`, of :attr:`sos`'s
-        dtype, for a scalar input and output: of shapes :math:`(2K, 2K)`,
-        :math:`(2K)`, :math:`(2K)` and :math:`()`, or with :attr:`batch_index`
+        the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of
+        :func:`~philtorch.lti.state_space`, of :attr:`sos`'s dtype, for a
+        scalar input and output: of shapes :math:`(2K, 2K)`, :math:`(2K)`,
+        :math:`(2K)` and :math:`()`, or with :attr:`batch_index`
         :math:`(\text{batch}, 2K, 2K)`, :math:`(\text{batch}, 2K)`,
         :math:`(\text{batch}, 2K)` and :math:`(\text{batch})`,
         :math:`\text{batch}` being the largest value of :attr:`batch_index`
@@ -484,18 +483,17 @@ def wg2ss(
             Default: ``False``.
 
     Returns:
-        tuple of Tensor or None: the matrices :math:`A`, :math:`B`,
-        :math:`C` and :math:`D`, of :attr:`k`'s dtype, of shapes
-        :math:`(\text{batch}, S, S)`, :math:`(\text{batch}, S, F)`,
-        :math:`(\text{batch}, P, S)` and :math:`(\text{batch}, P, F)`, or
-        without the batch dimension when :attr:`k` and :attr:`gain` are
-        unbatched. :math:`F` is the total number of entries of
-        :attr:`right_in_idx` and :attr:`left_in_idx`, and :math:`P` that of
-        :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`, or
-        :math:`S + 1` by default. With no input index, :math:`F = 0`:
-        :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`, and
-        :math:`D` is ``None``, as :func:`~philtorch.lti.state_space` takes
-        for no feedthrough.
+        the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
+        :attr:`k`'s dtype, of shapes :math:`(\text{batch}, S, S)`,
+        :math:`(\text{batch}, S, F)`, :math:`(\text{batch}, P, S)` and
+        :math:`(\text{batch}, P, F)`, or without the batch dimension when
+        :attr:`k` and :attr:`gain` are unbatched. :math:`F` is the total
+        number of entries of :attr:`right_in_idx` and :attr:`left_in_idx`, and
+        :math:`P` that of :attr:`out_idx`, :attr:`right_out_idx` and
+        :attr:`left_out_idx`, or :math:`S + 1` by default. :math:`D` is
+        ``None`` when there is no input index, :math:`F = 0`, as
+        :func:`~philtorch.lti.state_space` takes for no feedthrough; then
+        :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`.
 
     Raises:
         ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,
@@ -636,7 +634,9 @@ def wg2ss(
 
 
 @_in_accumulation_dtype
-def unique_roots(p: Tensor, tol: float = 1e-3, rtype: str = "min") -> tuple[Tensor, ...]:
+def unique_roots(
+    p: Tensor, tol: float = 1e-3, rtype: str = "min"
+) -> tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Tensor]:
     r"""Find the unique roots and their multiplicities.
 
     Roots within a distance :attr:`tol` of each other, directly or through a
@@ -654,14 +654,14 @@ def unique_roots(p: Tensor, tol: float = 1e-3, rtype: str = "min") -> tuple[Tens
             by their imaginary parts. Default: ``"min"``.
 
     Returns:
-        tuple of Tensor: the unique roots, of :attr:`p`'s dtype, and their
-        multiplicities, of dtype ``torch.int64``, both of shape :math:`(U)`,
-        where :math:`U` is the number of groups, and for a 2-D :attr:`p` also
-        the batch index of each, of shape :math:`(U)` and dtype
-        ``torch.int64``. The groups are in the order of their first roots, one
-        row of :attr:`p` after the other, so the output is flat, not padded:
-        use the batch indices in scatter operations such as
-        :meth:`torch.Tensor.index_add`.
+        the unique roots, of :attr:`p`'s dtype, and their multiplicities, of
+        dtype ``torch.int64``, both of shape :math:`(U)`, where :math:`U` is
+        the number of groups, and for a 2-D :attr:`p` also the batch index of
+        each, of shape :math:`(U)` and dtype ``torch.int64``. The groups are in
+        the order of their first roots, one row of :attr:`p` after the other,
+        so the output is flat, not padded: use the batch indices in scatter
+        operations such as :meth:`torch.Tensor.index_add`. All are empty,
+        :math:`U = 0`, when :attr:`p` has no roots, :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`p` is not 1-D or 2-D, or neither floating-point
@@ -745,9 +745,9 @@ def residuez(
             does. Default: ``False``.
 
     Returns:
-        tuple of Tensor: the residues :math:`r` and the poles :math:`p`, both
-        complex and of shape :math:`(M)` or :math:`(B, M)`, and the direct term
-        :math:`k`, complex when :attr:`b` or :attr:`a` is, and of shape
+        the residues :math:`r` and the poles :math:`p`, both complex and of
+        shape :math:`(M)` or :math:`(B, M)`, and the direct term :math:`k`,
+        complex when :attr:`b` or :attr:`a` is, and of shape
         :math:`(\max(L - M, 0))` or :math:`(B, \max(L - M, 0))`, empty when
         the numerator's degree is below the denominator's. The outputs are
         batched when :attr:`b` or :attr:`a` is.
@@ -874,11 +874,10 @@ def invresz(
             Default: ``False``.
 
     Returns:
-        tuple of Tensor: the numerator :math:`b`, of shape :math:`(M + D)`
-        or :math:`(B, M + D)`, and the denominator :math:`a` without its
-        leading 1, of shape :math:`(M)` or :math:`(B, M)`, both complex and in
-        ascending powers of :math:`z^{-1}`. The outputs are batched when any
-        input is.
+        the numerator :math:`b`, of shape :math:`(M + D)` or :math:`(B, M + D)`,
+        and the denominator :math:`a` without its leading 1, of shape
+        :math:`(M)` or :math:`(B, M)`, both complex and in ascending powers of
+        :math:`z^{-1}`. The outputs are batched when any input is.
 
     Raises:
         ValueError: if :attr:`r`, :attr:`p` or :attr:`k` is not 1-D or 2-D,
@@ -1000,16 +999,16 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
 
     .. math::
         H(z) = k z^{-D}
-            \frac{\prod_{i} (1 - z_i z^{-1})}{\prod_{j=1}^{M} (1 - p_j z^{-1})},
+            \frac{\prod_{i=1}^{M_b - D} (1 - z_i z^{-1})}
+                 {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
-    where the product over :math:`i` runs over the finite zeros, and :math:`D`
-    is the number of leading zero coefficients of :attr:`b`,
+    where :math:`D` is the number of leading zero coefficients of :attr:`b`,
     :math:`b_0 = \cdots = b_{D-1} = 0`, each of which gives a zero at
-    infinity, listed as ``inf`` after the finite zeros. The gain
-    :math:`k = b_D` is the first coefficient that is not zero; with all of
-    :attr:`b` zero, :math:`k = 0` and the :math:`M_b` zeros are at infinity.
-    The finite zeros
-    are the roots of :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and the poles
+    infinity, listed as ``inf`` after the finite zeros
+    :math:`z_1, \dots, z_{M_b - D}`. The gain :math:`k = b_D` is the first
+    coefficient that is not zero; with all of :attr:`b` zero, :math:`k = 0`
+    and the :math:`M_b` zeros are at infinity. The finite zeros are the roots
+    of :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and the poles
     those of :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, in no particular order.
 
     The roots of high-order polynomials are ill-conditioned, and the
@@ -1026,11 +1025,12 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
             shared by the batch.
 
     Returns:
-        tuple of Tensor: the zeros :math:`z` and the poles :math:`p`, complex
-        of :attr:`b`'s precision and of shapes :math:`(M_b)` and :math:`(M)`,
-        and the gain :math:`k`, of :attr:`b`'s dtype and shape :math:`()`.
-        With a batched :attr:`b` or :attr:`a`, of shapes :math:`(B, M_b)`,
-        :math:`(B, M)` and :math:`(B)`.
+        the zeros :math:`z` and the poles :math:`p`, complex of :attr:`b`'s
+        precision and of shapes :math:`(M_b)` and :math:`(M)`, and the gain
+        :math:`k`, of :attr:`b`'s dtype and shape :math:`()`. With a batched
+        :attr:`b` or :attr:`a`, of shapes :math:`(B, M_b)`, :math:`(B, M)` and
+        :math:`(B)`. :math:`z` is empty when :math:`M_b = 0` and :math:`p` when
+        :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
@@ -1099,11 +1099,12 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
 
     .. math::
         H(z) = k z^{-D}
-            \frac{\prod_{i} (1 - z_i z^{-1})}{\prod_{j=1}^{M} (1 - p_j z^{-1})},
+            \frac{\prod_{i=1}^{M_b - D} (1 - z_i z^{-1})}
+                 {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
-    where :math:`D` is the number of zeros that are ``inf``, and the product
-    over :math:`i` runs over the other zeros. The zeros and poles are not
-    checked for conjugate pairs.
+    where :math:`D` is the number of zeros that are ``inf``, and
+    :math:`z_1, \dots, z_{M_b - D}` are the other zeros. The zeros and poles
+    are not checked for conjugate pairs.
 
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
@@ -1116,14 +1117,14 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
             shared by the batch.
 
     Returns:
-        tuple of Tensor: the numerator :math:`b`, of shape :math:`(M_b + 1)`,
-        and the denominator :math:`a` without its leading 1, of shape
-        :math:`(M)`, in ascending powers of :math:`z^{-1}`, as
-        :func:`~philtorch.lti.lfilter` takes them, and with a leading batch
-        dimension of size :math:`B` when any input is batched. They are real
-        when :attr:`z`, :attr:`p` and :attr:`k` are all real, and complex, of
-        their precision, when any is complex, even where the imaginary parts
-        are zero.
+        the numerator :math:`b`, of shape :math:`(M_b + 1)`, and the
+        denominator :math:`a` without its leading 1, of shape :math:`(M)`, in
+        ascending powers of :math:`z^{-1}`, as :func:`~philtorch.lti.lfilter`
+        takes them, and with a leading batch dimension of size :math:`B` when
+        any input is batched. They are real when :attr:`z`, :attr:`p` and
+        :attr:`k` are all real, and complex, of their precision, when any is
+        complex, even where the imaginary parts are zero. :math:`a` is empty
+        when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
@@ -1219,12 +1220,11 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
             one cascade of all the sections.
 
     Returns:
-        tuple of Tensor: the zeros :math:`z` and the poles :math:`p`, complex
-        of :attr:`sos`'s precision and of shape :math:`(2K)`, and the gain
-        :math:`k`, of :attr:`sos`'s dtype and shape :math:`()`. With
-        :attr:`batch_index`, of shapes :math:`(B, 2K)`, :math:`(B, 2K)` and
-        :math:`(B)`, :math:`B` being the largest value of :attr:`batch_index`
-        plus 1.
+        the zeros :math:`z` and the poles :math:`p`, complex of :attr:`sos`'s
+        precision and of shape :math:`(2K)`, and the gain :math:`k`, of
+        :attr:`sos`'s dtype and shape :math:`()`. With :attr:`batch_index`, of
+        shapes :math:`(B, 2K)`, :math:`(B, 2K)` and :math:`(B)`, :math:`B`
+        being the largest value of :attr:`batch_index` plus 1.
 
     Raises:
         ValueError: if :attr:`sos` or :attr:`batch_index` is invalid, as in
@@ -1648,14 +1648,13 @@ def zpk2sos(
             ``"nearest"``.
 
     Returns:
-        Tensor or tuple of Tensor: the sections, of shape :math:`(K, 5)` and
-        the real dtype of the inputs' precision, as
-        :func:`~philtorch.lti.sosfilt` takes them: row :math:`l` is
-        :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`. If any input is
-        batched, the sections are of shape :math:`(B K, 5)`, those of one
-        filter in consecutive rows, and a second tensor gives the filter each
-        belongs to, of shape :math:`(B K)` and dtype ``torch.int64``: the two
-        go straight into :func:`~philtorch.lti.sosfilt`, :func:`sos2tf` and
+        the sections, of shape :math:`(K, 5)` and the real dtype of the inputs'
+        precision, as :func:`~philtorch.lti.sosfilt` takes them: row :math:`l`
+        is :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`. If any input is
+        batched, the sections are of shape :math:`(B K, 5)`, those of one filter
+        in consecutive rows, and a second tensor gives the filter each belongs
+        to, of shape :math:`(B K)` and dtype ``torch.int64``: the two go
+        straight into :func:`~philtorch.lti.sosfilt`, :func:`sos2tf` and
         :func:`sos2ss`.
 
     Raises:
@@ -1746,8 +1745,8 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
             Default: ``"nearest"``.
 
     Returns:
-        Tensor or tuple of Tensor: the sections, as in :func:`zpk2sos`, of
-        shape :math:`(K, 5)` and :attr:`b`'s dtype, with
+        the sections, as in :func:`zpk2sos`, of shape :math:`(K, 5)` and
+        :attr:`b`'s dtype, with
         :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`. With a batched
         :attr:`b` or :attr:`a`, a tuple of the sections, of shape
         :math:`(B K, 5)`, and the filter each belongs to, of shape
@@ -1818,13 +1817,13 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
             shared by the batch.
 
     Returns:
-        tuple of Tensor: the terms :math:`A`, :math:`B`, :math:`C` and
-        :math:`D`, of :attr:`b`'s dtype, of shapes
-        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
-        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, or without the
-        batch dimension when :attr:`b` and :attr:`a` are unbatched.
-        :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`,
-        where the filter is the gain :math:`D = b_0`.
+        the terms :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
+        :attr:`b`'s dtype, of shapes :math:`(\text{batch}, M', M')`,
+        :math:`(\text{batch}, M')`, :math:`(\text{batch}, M')` and
+        :math:`(\text{batch})`, or without the batch dimension when :attr:`b`
+        and :attr:`a` are unbatched. :math:`A`, :math:`B` and :math:`C` are
+        empty when :math:`M' = 0`, where the filter is the gain
+        :math:`D = b_0`.
 
     Raises:
         ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
@@ -1926,13 +1925,13 @@ def ss2tf(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor]:
             :attr:`C` and :attr:`D` is shared by the batch.
 
     Returns:
-        tuple of Tensor: the numerator :math:`b`, of shape :math:`(M + 1)`, and
-        the denominator :math:`a` without its leading 1, of shape :math:`(M)`,
-        in ascending powers of :math:`z^{-1}`, as
-        :func:`~philtorch.lti.lfilter` takes them, with a leading
-        :math:`\text{batch}` when any argument is batched. They are real when
-        the arguments are, and complex when they are. For :math:`M = 0`,
-        :math:`b` is the one coefficient :math:`D` and :math:`a` is empty.
+        the numerator :math:`b`, of shape :math:`(M + 1)`, and the denominator
+        :math:`a` without its leading 1, of shape :math:`(M)`, in ascending
+        powers of :math:`z^{-1}`, as :func:`~philtorch.lti.lfilter` takes them,
+        with a leading :math:`\text{batch}` when any argument is batched. They
+        are real when the arguments are, and complex when they are. For
+        :math:`M = 0`, :math:`b` is the one coefficient :math:`D` and :math:`a`
+        is empty.
 
     Raises:
         ValueError: if :attr:`A` is not 2-D or 3-D and square, :attr:`B` or
@@ -1991,15 +1990,15 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
             by the batch.
 
     Returns:
-        tuple of Tensor: the terms :math:`A`, :math:`B`, :math:`C` and
-        :math:`D` of :func:`~philtorch.lti.state_space`, as :func:`tf2ss`
-        returns them, of shapes
-        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        the terms :math:`A`, :math:`B`, :math:`C` and :math:`D` of
+        :func:`~philtorch.lti.state_space`, as :func:`tf2ss` returns them, of
+        shapes :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
         :math:`(\text{batch}, M')` and :math:`(\text{batch})`, with
         :math:`M' = \max(M, M_b)`, or without the batch dimension when
         :attr:`z`, :attr:`p` and :attr:`k` are unbatched. They are real when
         :attr:`z`, :attr:`p` and :attr:`k` are all real, and complex, of their
-        precision, when any is.
+        precision, when any is. :math:`A`, :math:`B` and :math:`C` are empty
+        when :math:`M' = 0`, where the filter is the gain :math:`D = k`.
 
     Raises:
         ValueError: if :attr:`z`, :attr:`p` or :attr:`k` is invalid, as in
@@ -2063,10 +2062,10 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
             :attr:`C` and :attr:`D` is shared by the batch.
 
     Returns:
-        tuple of Tensor: the zeros :math:`z` and the poles :math:`p`, complex
-        and of shape :math:`(M)`, and the gain :math:`k`, of shape :math:`()`,
-        which is real when the arguments are, and complex when they are. With
-        any batched argument, they have a leading :math:`\text{batch}`.
+        the zeros :math:`z` and the poles :math:`p`, complex and of shape
+        :math:`(M)`, and the gain :math:`k`, of shape :math:`()`, which is real
+        when the arguments are, and complex when they are. With any batched
+        argument, they have a leading :math:`\text{batch}`.
 
     Raises:
         ValueError: if an argument is invalid, as in :func:`ss2tf`.
@@ -2216,7 +2215,7 @@ def rc2poly(k: Tensor) -> Tensor:
             :math:`(M)` or :math:`(B, M)`.
 
     Returns:
-        Tensor: the denominator coefficients :math:`a_1, \dots, a_M` of
+        the denominator coefficients :math:`a_1, \dots, a_M` of
         :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`, without the
         leading 1, of :attr:`k`'s shape, empty when :math:`M = 0`.
 
@@ -2263,7 +2262,7 @@ def poly2rc(a: Tensor) -> Tensor:
             the leading 1, of shape :math:`(M)` or :math:`(B, M)`.
 
     Returns:
-        Tensor: the reflection coefficients, of :attr:`a`'s shape, empty when
+        the reflection coefficients, of :attr:`a`'s shape, empty when
         :math:`M = 0`.
 
     Raises:
@@ -2305,7 +2304,7 @@ def rc2lar(k: Tensor) -> Tensor:
         k (Tensor): reflection coefficients, of any shape.
 
     Returns:
-        Tensor: the log area ratios :math:`\lambda`, of :attr:`k`'s shape.
+        the log area ratios :math:`\lambda`, of :attr:`k`'s shape.
 
     Raises:
         ValueError: if :attr:`k` is not real floating-point.
@@ -2340,7 +2339,7 @@ def lar2rc(lar: Tensor) -> Tensor:
         lar (Tensor): log area ratios :math:`\lambda`, of any shape.
 
     Returns:
-        Tensor: the reflection coefficients :math:`k`, of :attr:`lar`'s shape.
+        the reflection coefficients :math:`k`, of :attr:`lar`'s shape.
 
     Raises:
         ValueError: if :attr:`lar` is not real floating-point.
@@ -2389,8 +2388,8 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
             is shared by the batch.
 
     Returns:
-        tuple of Tensor: the numerator :math:`b` and the denominator :math:`a`
-        without its leading 1, in ascending powers of :math:`z^{-1}` as
+        the numerator :math:`b` and the denominator :math:`a` without its
+        leading 1, in ascending powers of :math:`z^{-1}` as
         :func:`~philtorch.lti.lfilter` takes them, of shapes
         :math:`(M_b + 1)` and :math:`(M)`, with a leading :math:`B` when
         :attr:`k` or :attr:`v` is batched. :math:`a` is empty when
@@ -2463,10 +2462,10 @@ def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
             unbatched one of :attr:`b` and :attr:`a` is shared by the batch.
 
     Returns:
-        tuple of Tensor: the reflection coefficients :math:`k` and the ladder
-        coefficients :math:`v`, of shapes :math:`(\max(M, M_b))` and
-        :math:`(M_b + 1)`, with a leading :math:`\text{batch}` when :attr:`b` or
-        :attr:`a` is batched.
+        the reflection coefficients :math:`k` and the ladder coefficients
+        :math:`v`, of shapes :math:`(\max(M, M_b))` and :math:`(M_b + 1)`, with
+        a leading :math:`\text{batch}` when :attr:`b` or :attr:`a` is batched.
+        :math:`k` is empty when :math:`\max(M, M_b) = 0`.
 
     Raises:
         ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
@@ -2589,11 +2588,11 @@ def latc2ss(
             lattice. Default: ``False``.
 
     Returns:
-        tuple of Tensor: the matrices :math:`A`, :math:`B`, :math:`C` and
-        :math:`D`, of :attr:`k`'s dtype, for a scalar input and output: of
-        shapes :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
-        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, or without
-        the batch dimension when :attr:`k` and :attr:`v` are unbatched.
+        the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
+        :attr:`k`'s dtype, for a scalar input and output: of shapes
+        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, or without the
+        batch dimension when :attr:`k` and :attr:`v` are unbatched.
         :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`,
         where the filter is the gain :math:`D = v_0`.
 
@@ -2646,8 +2645,8 @@ def sos2pfe(
                  {1 + a_{l1} z^{-1} + a_{l2} z^{-2}},
 
     this returns the residues :math:`r_{ij}`, the poles :math:`p_i` with their
-    multiplicities :math:`m_i`, and the direct gain :math:`g = \prod_l b_{l0}`
-    of the expansion
+    multiplicities :math:`m_i`, and the direct gain
+    :math:`g = \prod_{l=1}^{K} b_{l0}` of the expansion
 
     .. math::
         H(z) = g + \sum_{i=1}^{U} \sum_{j=1}^{m_i}
@@ -2703,20 +2702,19 @@ def sos2pfe(
             plus 1. Default: ``None``, one cascade of all the sections.
 
     Returns:
-        tuple of Tensor: the residues :math:`r`, in ``sos.dtype.to_complex()``
-        (complex64 for float32) and of shape :math:`(M)`, :math:`M`
-        being the number of terms of all the filters: at most two per section, a
-        real :attr:`sos` listing one term for a conjugate pair; the poles
-        :math:`p`, of the same dtype and of shape :math:`(U)`; the direct
-        gain :math:`g`, of :attr:`sos`'s dtype and of shape :math:`()`, or
-        :math:`(B)` with :attr:`batch_index`; the batch index, the filter
-        each pole belongs to, int64 and of shape :math:`(U)`, or ``None``
-        without :attr:`batch_index`; and the multiplicities :math:`m_i`, int64
-        and of shape :math:`(U)`. The poles are in the order of the filters,
-        and in a filter, in the order of their first appearance, the
-        sections' poles one section after the other, a section's pole of
-        larger magnitude first; :math:`r` lists each pole's residues in a
-        row, by ascending power.
+        the residues :math:`r`, in ``sos.dtype.to_complex()`` (complex64 for
+        float32) and of shape :math:`(M)`, :math:`M` being the number of terms
+        of all the filters: at most two per section, a real :attr:`sos` listing
+        one term for a conjugate pair; the poles :math:`p`, of the same dtype
+        and of shape :math:`(U)`; the direct gain :math:`g`, of :attr:`sos`'s
+        dtype and of shape :math:`()`, or :math:`(B)` with :attr:`batch_index`;
+        the batch index, the filter each pole belongs to, int64 and of shape
+        :math:`(U)`, which is ``None`` when :attr:`batch_index` is not given;
+        and the multiplicities :math:`m_i`, int64 and of shape :math:`(U)`. The
+        poles are in the order of the filters, and in a filter, in the order of
+        their first appearance, the sections' poles one section after the other,
+        a section's pole of larger magnitude first; :math:`r` lists each pole's
+        residues in a row, by ascending power.
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it
@@ -2896,12 +2894,17 @@ def cascade_ss(
             :math:`\text{batch}` if batched.
 
     Returns:
-        tuple of Tensor: the matrices :math:`A`, :math:`B`, :math:`C` and
-        :math:`D` of the cascade, of the dtype and device of the arguments.
-        Its input is scalar if :math:`B_1` is a vector, and its output is
-        scalar if :math:`C_K` is a vector, so that the shapes follow the
-        arguments' conventions and :func:`~philtorch.lti.state_space` takes
-        them.
+        the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of the
+        cascade, of the dtype and device of the arguments, with
+        :math:`M = M_1 + \cdots + M_K` states. They are of shapes
+        :math:`(M, M)`, :math:`(M, F_1)`, :math:`(P_K, M)` and
+        :math:`(P_K, F_1)`, each with a leading dimension of size
+        :math:`\text{batch}` if batched. Its input is scalar if :math:`B_1` is
+        a vector, which drops :math:`F_1` from the shapes of :math:`B` and
+        :math:`D`, and its output is scalar if :math:`C_K` is a vector, which
+        drops :math:`P_K` from those of :math:`C` and :math:`D`, so that the
+        shapes follow the arguments' conventions and
+        :func:`~philtorch.lti.state_space` takes them.
 
     Raises:
         ValueError: if the arguments aren't tuples or lists of the same

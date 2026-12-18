@@ -20,7 +20,7 @@ def chain_functions(*functions: Callable) -> Callable:
         *functions (Callable): the callables, in the order they are applied.
 
     Returns:
-        Callable: a function that returns the last callable's result.
+        a function that returns the last callable's result.
 
     Example::
 

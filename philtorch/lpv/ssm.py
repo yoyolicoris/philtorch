@@ -41,14 +41,14 @@ def state_space_recursion(
         out_idx (int, optional): return only this state. Default: ``None``.
 
     Returns:
-        Tensor: the states :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`, of
-        shape :math:`(\text{batch}, N, M)`, or :math:`(\text{batch}, N)` with
+        the states :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`, of shape
+        :math:`(\text{batch}, N, M)`, or :math:`(\text{batch}, N)` with
         :attr:`out_idx`.
 
     Raises:
-        ValueError: if :attr:`A`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, if the shapes do not match, or if
-            :attr:`unroll_factor` is below 1.
+        ValueError: if :attr:`x` is not 2-D or 3-D, if :attr:`A`, :attr:`zi`
+            and :attr:`x` don't share a dtype and a device, if the shapes do
+            not match, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
@@ -124,7 +124,7 @@ def state_space(
     zi: Tensor | None = None,
     unroll_factor: int | None = None,
     out_idx: int | None = None,
-):
+) -> Tensor | tuple[Tensor, Tensor]:
     r"""Compute the outputs of a linear time-varying state-space model.
 
     This computes
@@ -173,21 +173,23 @@ def state_space(
             :attr:`C`. Default: ``None``.
 
     Returns:
-        Tensor or tuple of Tensor: the outputs, of shape
-        :math:`(\text{batch}, N)`, :math:`(\text{batch}, N, P)`, or
-        :math:`(\text{batch}, N, M)` without :attr:`C`, and with :attr:`zi`,
-        the final state :math:`\mathbf{h}[N]`, of shape
-        :math:`(\text{batch}, M)`.
+        the outputs, of shape :math:`(\text{batch}, N)`,
+        :math:`(\text{batch}, N, P)`, or :math:`(\text{batch}, N, M)` without
+        :attr:`C`, and with :attr:`zi`, the final state :math:`\mathbf{h}[N]`,
+        of shape :math:`(\text{batch}, M)`.
 
     Raises:
-        ValueError: if both :attr:`C` and :attr:`out_idx` are given, if
-            :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`, :attr:`zi` and
-            :attr:`x` don't share a dtype and a device, if
-            :attr:`B`, :attr:`C` or :attr:`D` has an unsupported shape, if
-            :attr:`D` gives a different number of outputs from :attr:`C`,
-            :attr:`out_idx` or the states, if the other shapes do not match,
-            or if :attr:`unroll_factor` is below 1.
+        ValueError: if :attr:`x` is not 2-D or 3-D, if both :attr:`C` and
+            :attr:`out_idx` are given, if :attr:`A`, :attr:`B`, :attr:`C`,
+            :attr:`D`, :attr:`zi` and :attr:`x` don't share a dtype and a
+            device, if :attr:`B`, :attr:`C` or :attr:`D` has an unsupported
+            shape, if :attr:`D` gives a different number of outputs from
+            :attr:`C`, :attr:`out_idx` or the states, if the other shapes do
+            not match, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
+        NotImplementedError: with ``unroll_factor=None``, if no native kernel
+            takes the input, such as :math:`M > 128` (64 complex) on CUDA and
+            MPS.
 
     Example::
 

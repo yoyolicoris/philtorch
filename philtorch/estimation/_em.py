@@ -11,7 +11,7 @@ def em(
     params: tuple,
     max_iter: int = 100,
     tol: float = 1e-6,
-) -> tuple[tuple, Tensor]:
+) -> tuple[tuple[Tensor, ...], Tensor]:
     r"""Fit a model by expectation-maximisation, repeating one of its steps.
 
     Each call ``step(*params)`` runs an E-step and an M-step and returns the
@@ -29,9 +29,8 @@ def em(
             Default: 1e-6.
 
     Returns:
-        (tuple of Tensor, Tensor): the last parameters, and the summed
-        log-likelihood of the parameters each step started from, of shape
-        :math:`(\text{steps})`.
+        the last parameters, as a tuple, and the summed log-likelihood of the
+        parameters each step started from, of shape :math:`(\text{steps})`.
 
     Raises:
         ValueError: if :attr:`max_iter` is less than 1.

@@ -370,9 +370,10 @@ def kalman_filter(
             :math:`(M, M)` or :math:`(B, M, M)`.
 
     Returns:
-        KalmanFilterResult: the filtered means, of shape :math:`(B, N, M)`,
-        and covariances, of shape :math:`(B, N, M, M)`, and the
-        log-likelihood, of shape :math:`(B)`.
+        A named tuple ``(means, covs, log_likelihood)`` of the filtered means,
+        of shape :math:`(B, N, M)`, the filtered covariances, of shape
+        :math:`(B, N, M, M)`, and the log-likelihood, of shape :math:`(B)`,
+        real for complex inputs (float64 for complex128).
 
     Raises:
         ValueError: if :attr:`y` is not 3-D, :attr:`A` is not square, a
@@ -434,10 +435,12 @@ def kalman_smoother(
         P0 (Tensor): as in :func:`kalman_filter`.
 
     Returns:
-        KalmanSmootherResult: the smoothed means and covariances, of shapes
-        :math:`(B, N, M)` and :math:`(B, N, M, M)`, the cross-covariances, of
-        shape :math:`(B, N - 1, M, M)`, empty when :math:`N = 1`, and the
-        log-likelihood, of shape :math:`(B)`.
+        A named tuple ``(means, covs, cross_covs, log_likelihood)`` of the
+        smoothed means and covariances, of shapes :math:`(B, N, M)` and
+        :math:`(B, N, M, M)`, the cross-covariances, of shape
+        :math:`(B, N - 1, M, M)`, empty when :math:`N = 1`, and the
+        log-likelihood, of shape :math:`(B)`, real for complex inputs (float64
+        for complex128).
 
     Raises:
         ValueError: as :func:`kalman_filter` does for these arguments.
@@ -473,7 +476,7 @@ def kalman_smoother(
 
 def kalman_em_step(
     y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, P0: Tensor
-) -> tuple[Tensor, tuple[Tensor, ...]]:
+) -> tuple[Tensor, tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]]:
     r"""Run one expectation-maximisation step of :func:`kalman_filter`'s model.
 
     The E-step is :func:`kalman_smoother`. The M-step has a closed form, from
@@ -502,9 +505,9 @@ def kalman_em_step(
             :math:`(B, M, M)`.
 
     Returns:
-        (Tensor, tuple of Tensor): the log-likelihood of the given parameters,
-        of shape :math:`(B)`, and the new ``(A, C, Q, R, m0, P0)``, each in the
-        layout it was given.
+        the log-likelihood of the given parameters, of shape :math:`(B)`, real
+        for complex inputs (float64 for complex128), and the new
+        ``(A, C, Q, R, m0, P0)``, each in the layout it was given.
 
     Raises:
         ValueError: if :attr:`y` has no signal or fewer than two steps, or a

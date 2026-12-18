@@ -31,7 +31,11 @@ exclude_patterns = ["_build"]
 
 autosummary_generate = True
 autodoc_member_order = "bysource"
-autodoc_typehints = "none"  # the docstrings give every argument's type
+# As in PyTorch's docs, the return type comes from the annotation, and the
+# docstrings give every argument's type.
+autodoc_typehints = "description"
+autodoc_typehints_description_target = "documented_params"
+autodoc_typehints_format = "short"
 
 napoleon_google_docstring = True
 napoleon_numpy_docstring = False
@@ -96,7 +100,7 @@ html_show_sourcelink = False
 
 # The docstrings name types as PyTorch's do, e.g. "Tensor" or "Sequence[int]".
 # napoleon_type_aliases only covers argument types, so resolve the rest, such
-# as return types, through intersphinx too.
+# as the parameters of a generic type, through intersphinx too.
 _TYPE_ALIASES = {"Tensor": "torch.Tensor", "Callable": "collections.abc.Callable"}
 
 

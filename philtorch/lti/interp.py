@@ -220,8 +220,8 @@ def cubic_spline(
             Default: ``None``.
 
     Returns:
-        Tensor: the upsampled signals, of shape :math:`(B, (L - 1) m + 1)`.
-        With ``m=1``, :attr:`x` itself.
+        the upsampled signals, of shape :math:`(B, (L - 1) m + 1)`. With
+        ``m=1``, :attr:`x` itself.
 
     Raises:
         ValueError: if :attr:`m` is not an integer of at least 1,
@@ -458,8 +458,8 @@ def resample(
             :math:`N_z \ge 1` per side of the sinc mainlobe. Default: ``None``.
 
     Returns:
-        Tensor: the resampled signals, of shape :math:`(B, L_{\text{out}})`,
-        where :math:`L_{\text{out}} = \lceil T \cdot \text{new\_freq} /
+        the resampled signals, of shape :math:`(B, L_{\text{out}})`, where
+        :math:`L_{\text{out}} = \lceil T \cdot \text{new\_freq} /
         \text{orig\_freq} \rceil`.
 
     Raises:
@@ -467,11 +467,12 @@ def resample(
             :attr:`orig_freq` or :attr:`new_freq` is not a positive integer,
             if :attr:`quality` is unknown or ``None`` without all of
             :attr:`rolloff`, :attr:`beta` and :attr:`num_zeros`, if
-            :attr:`rolloff` or :attr:`beta` is a tensor that is not 0-D and
-            floating-point, if :attr:`rolloff`, :attr:`beta` or
-            :attr:`num_zeros` is out of range, or if the filter would hold
-            more than :math:`2^{22}` coefficients: raise :attr:`rolloff`,
-            lower :attr:`num_zeros`, or approximate the ratio.
+            :attr:`rolloff` or :attr:`beta` is neither a finite real number
+            nor a 0-D floating-point tensor, if :attr:`rolloff` is not in
+            :math:`(0, 1]`, :attr:`beta` is a negative number, or
+            :attr:`num_zeros` is not an integer of at least 1, or if the
+            filter would hold more than :math:`2^{22}` coefficients: raise
+            :attr:`rolloff`, lower :attr:`num_zeros`, or approximate the ratio.
         NotImplementedError: on CUDA, if :attr:`x` is not float16, bfloat16,
             float32 or float64, which the kernel takes.
 

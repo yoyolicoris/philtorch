@@ -53,13 +53,12 @@ def fir(
             ``True``, or the direct form if ``False``. Default: ``True``.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of shape
-        :math:`(B, N)`, and with :attr:`zi`, the final state in the same
-        convention, of shape :math:`(B, M)`, empty when :math:`M = 0`.
-        :math:`B` is the batch size of :attr:`x`, one for an unbatched
-        :attr:`x`, so a shared :attr:`zi` still gives one final state per
-        signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`, only
-        when :attr:`b`, :attr:`x` and :attr:`zi` are.
+        the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
+        final state in the same convention, of shape :math:`(B, M)`, empty when
+        :math:`M = 0`. :math:`B` is the batch size of :attr:`x`, one for an
+        unbatched :attr:`x`, so a shared :attr:`zi` still gives one final state
+        per signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`,
+        only when :attr:`b`, :attr:`x` and :attr:`zi` are.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`zi` and :attr:`x` don't share a dtype
@@ -151,13 +150,12 @@ def allpole(
             ``True``, or the direct form if ``False``. Default: ``False``.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of shape
-        :math:`(B, N)`, and with :attr:`zi`, the final state in the same
-        convention, of shape :math:`(B, M)`, empty when :math:`M = 0`.
-        :math:`B` is the batch size of :attr:`x`, one for an unbatched
-        :attr:`x`, so a shared :attr:`zi` still gives one final state per
-        signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`, only
-        when :attr:`a`, :attr:`x` and :attr:`zi` are.
+        the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
+        final state in the same convention, of shape :math:`(B, M)`, empty when
+        :math:`M = 0`. :math:`B` is the batch size of :attr:`x`, one for an
+        unbatched :attr:`x`, so a shared :attr:`zi` still gives one final state
+        per signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`,
+        only when :attr:`a`, :attr:`x` and :attr:`zi` are.
 
     Raises:
         ValueError: if :attr:`a`, :attr:`zi` and :attr:`x` don't share a dtype
@@ -266,12 +264,12 @@ def lfilter(
             :func:`state_space`); ignored by ``"torchlpc"``.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of shape
-        :math:`(B, N)`, and with :attr:`zi`, the final state, of shape
-        :math:`(B, M)`, empty for a pure gain. :math:`B` is the batch size
-        of :attr:`x`, one for an unbatched :attr:`x`, so a shared :attr:`zi`
-        still gives one final state per signal. Both outputs are unbatched,
-        :math:`(N)` and :math:`(M)`, only when all four inputs are.
+        the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
+        final state, of shape :math:`(B, M)`, empty for a pure gain. :math:`B`
+        is the batch size of :attr:`x`, one for an unbatched :attr:`x`, so a
+        shared :attr:`zi` still gives one final state per signal. Both outputs
+        are unbatched, :math:`(N)` and :math:`(M)`, only when all four inputs
+        are.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`a`, :attr:`zi` and :attr:`x` don't
@@ -284,9 +282,12 @@ def lfilter(
             backend, if ``unroll_factor`` is below 1.
         TypeError: with the ``"ssm"`` backend, if ``unroll_factor`` is not an
             integer.
-        NotImplementedError: with ``backend="torchlpc"``, for ``form="tdf2"``
-            or an :attr:`x` that is floating point or complex but not float16,
-            bfloat16, float32, float64, complex32, complex64 or complex128.
+        NotImplementedError: with ``backend="ssm"`` and
+            ``unroll_factor=None``, if no native kernel takes the input, such
+            as :math:`M > 128` (64 complex) on CUDA and MPS; with
+            ``backend="torchlpc"``, for ``form="tdf2"`` or an :attr:`x` that is
+            floating point or complex but not float16, bfloat16, float32,
+            float64, complex32, complex64 or complex128.
         RuntimeError: with ``backend="torchlpc"``, on CUDA and MPS, if the order
             of :attr:`a` is larger than 1024.
 
@@ -392,10 +393,9 @@ def latcfilt(
             Default: ``None``.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of shape
-        :math:`(B, N)`, and with :attr:`zi`, the final state
-        :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of shape
-        :math:`(B, M')`, empty when :math:`M' = 0`, where the filter is a
+        the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
+        final state :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of
+        shape :math:`(B, M')`, empty when :math:`M' = 0`, where the filter is a
         gain. :math:`B` is the batch size of :attr:`x`, one for an unbatched
         :attr:`x`, so a shared :attr:`zi` still gives one final state per
         signal. Both outputs are unbatched, :math:`(N)` and :math:`(M')`, only
@@ -411,6 +411,9 @@ def latcfilt(
             :attr:`v` has no coefficient, :attr:`zi` has a number of states
             other than :math:`M'`, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
+        NotImplementedError: with ``unroll_factor=None``, if no native kernel
+            takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
+            MPS.
 
     Example::
 
@@ -467,14 +470,13 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
             :math:`(B, M)` or :math:`(M)`. Default: ``None``, all zero.
 
     Returns:
-        Tensor or tuple of Tensor: the filtered signals, of shape
-        :math:`(B, N)`, and with :attr:`zi`, the final state
-        :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of shape
-        :math:`(B, M)`, empty when :math:`M = 0`. :math:`B` is the batch size
-        of :attr:`x`, one for an unbatched :attr:`x`, so a shared :attr:`zi`
-        still gives one final state per signal. Both outputs are unbatched,
-        :math:`(N)` and :math:`(M)`, only when :attr:`k`, :attr:`x` and
-        :attr:`zi` are.
+        the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
+        final state :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of
+        shape :math:`(B, M)`, empty when :math:`M = 0`. :math:`B` is the batch
+        size of :attr:`x`, one for an unbatched :attr:`x`, so a shared
+        :attr:`zi` still gives one final state per signal. Both outputs are
+        unbatched, :math:`(N)` and :math:`(M)`, only when :attr:`k`, :attr:`x`
+        and :attr:`zi` are.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
@@ -585,9 +587,9 @@ def waveguide(
             Default: ``None``.
 
     Returns:
-        Tensor or tuple of Tensor: as in :func:`philtorch.lti.waveguide`, the
-        outputs :math:`\mathbf{y}`, or with :attr:`zi` the tuple of
-        :math:`\mathbf{y}` and :math:`\mathbf{h}[N]`.
+        as in :func:`philtorch.lti.waveguide`, the outputs
+        :math:`\mathbf{y}`, or with :attr:`zi` the tuple of :math:`\mathbf{y}`
+        and :math:`\mathbf{h}[N]`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
@@ -603,9 +605,8 @@ def waveguide(
             :attr:`gain` other than :math:`S` per step; or ``unroll_factor``
             is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
-        NotImplementedError: with ``unroll_factor=None``, if :math:`S` is
-            larger than 128 on CUDA and MPS; an integer ``unroll_factor`` runs
-            PyTorch ops on any device instead.
+        NotImplementedError: with ``unroll_factor=None``, if no native kernel
+            takes the input, such as :math:`S > 128` on CUDA and MPS.
 
     Example::
 
