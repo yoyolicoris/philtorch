@@ -6,7 +6,7 @@ Kelly-Lochbaum waveguide of Smith's *Physical Audio Signal Processing*:
 coefficient, and ``waveguide_junction.svg`` and
 ``waveguide_junction_normalised.svg``, an inner junction in full. Each is also
 written as ``<name>_lpv.svg`` with time-varying coefficients such as
-:math:`k_j[n]`. The chain shows the junctions ``0``, ``1``, ``S-1`` and ``S``,
+:math:`k_j[n]`. The chain shows the junctions ``0``, ``1``, ``K-1`` and ``K``,
 with the sections between them and a dashed gap for those left out. Every adder
 sums its inputs: a subtraction is a negative gain. Run it after changing a
 diagram, and commit the SVGs::
@@ -92,8 +92,8 @@ def scatter(d, x0, j, n):
 
 
 def draw_chain(n=""):
-    """The chain: the junctions 0, 1, S-1 and S, with the sections 1, 2, S-1
-    and S between them and a dashed gap for those left out.
+    """The chain: the junctions 0, 1, K-1 and K, with the sections 1, 2, K-1
+    and K between them and a dashed gap for those left out.
 
     ``n`` is appended to the coefficients: ``"[n]"`` for time-varying ones.
     """
@@ -103,9 +103,9 @@ def draw_chain(n=""):
     gap = x + GAP
     wire(d, (x, ROW), (gap, ROW), head=False, dashed=True)
     wire(d, (gap, 0), (x, 0), head=False, dashed=True)
-    x = section(d, gap, "S-1", n)
-    x = section(d, scatter(d, x, "S-1", n), "S", n)
-    scatter(d, x, "S", n)
+    x = section(d, gap, "K-1", n)
+    x = section(d, scatter(d, x, "K-1", n), "K", n)
+    scatter(d, x, "K", n)
     return d
 
 

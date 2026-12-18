@@ -31,19 +31,17 @@ def state_space_recursion(
 
     Args:
         A (Tensor): state matrices :math:`A[n]`, of shape :math:`(N, M, M)` to
-            share them or :math:`(\text{batch}, N, M, M)`.
-        zi (Tensor): the initial state :math:`\mathbf{h}[0]`, of shape
-            :math:`(\text{batch}, M)`.
-        x (Tensor): inputs, of shape :math:`(\text{batch}, N, M)` or
-            :math:`(\text{batch}, N)`.
+            share them or :math:`(B, N, M, M)`.
+        zi (Tensor): the initial state :math:`\mathbf{z}_i`, of shape
+            :math:`(B, M)`.
+        x (Tensor): inputs, of shape :math:`(B, N, M)` or :math:`(B, N)`.
         unroll_factor (int, optional): as in
             :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
         out_idx (int, optional): return only this state. Default: ``None``.
 
     Returns:
         the states :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`, of shape
-        :math:`(\text{batch}, N, M)`, or :math:`(\text{batch}, N)` with
-        :attr:`out_idx`.
+        :math:`(B, N, M)`, or :math:`(B, N)` with :attr:`out_idx`.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if :attr:`A`, :attr:`zi`
@@ -164,19 +162,19 @@ def state_space(
             :math:`()` or :math:`(1)` is only accepted constant and shared,
             as :math:`D` times the identity, so the output size must equal
             :math:`F`. Default: ``None``, no feedthrough.
-        zi (Tensor, optional): the initial state, of shape
+        zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, of shape
             :math:`(\text{batch}, M)` or :math:`(M)`. Default: ``None``, all
             zero.
-        unroll_factor (int, optional): see :func:`state_space_recursion`.
-            Default: ``None``.
+        unroll_factor (int, optional): as in
+            :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
         out_idx (int, optional): output only this state, instead of using
             :attr:`C`. Default: ``None``.
 
     Returns:
         the outputs, of shape :math:`(\text{batch}, N)`,
         :math:`(\text{batch}, N, P)`, or :math:`(\text{batch}, N, M)` without
-        :attr:`C`, and with :attr:`zi`, the final state :math:`\mathbf{h}[N]`,
-        of shape :math:`(\text{batch}, M)`.
+        :attr:`C`. With :attr:`zi`, a tuple of the outputs and the final state
+        :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, M)`.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if both :attr:`C` and
@@ -195,9 +193,9 @@ def state_space(
 
         >>> from philtorch.lpv import state_space
         >>> # An accumulator with a growing input gain, y[n] = h[n]:
-        >>> # h[n + 1] = h[n] + (n + 1) x[n]
+        >>> # h[n + 1] = h[n] + (n + 1) x[n], so B of shape (N, M) holds n + 1
         >>> A = torch.ones(4, 1, 1)
-        >>> B = torch.tensor([[1.0], [2.0], [3.0], [4.0]])  # (N, M)
+        >>> B = torch.tensor([[1.0], [2.0], [3.0], [4.0]])
         >>> state_space(A, torch.ones(1, 4), B=B, C=torch.tensor([1.0]))
         tensor([[0., 1., 3., 6.]])
     """

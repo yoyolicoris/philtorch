@@ -60,11 +60,10 @@ def comb_filter(
 
     Raises:
         ValueError: if :attr:`delay` is less than 1, :attr:`a` is not 0-D or
-            1-D, :attr:`x` or :attr:`zi` is not 1-D or 2-D, a batched
-            :attr:`a` or :attr:`zi` has a batch size other than that of
-            :attr:`x`, :attr:`zi` doesn't have :math:`D` states, :attr:`a`
-            or :attr:`zi` doesn't share a dtype and a device with :attr:`x`,
-            or ``unroll_factor`` is below 1.
+            1-D, :attr:`x` or :attr:`zi` is not 1-D or 2-D, two batched
+            arguments have different batch sizes, :attr:`zi` doesn't have
+            :math:`D` states, :attr:`a`, :attr:`x` and :attr:`zi` don't share a
+            dtype and a device, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
@@ -127,29 +126,29 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
 
     Args:
         b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
-            shape :math:`(M_b + 1)` or :math:`(B, M_b + 1)`. An unbatched
+            shape :math:`(B, M_b + 1)` or :math:`(M_b + 1)`. An unbatched
             argument, here or below, is shared by every filter of the
             batched ones.
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
-            without the leading 1, of shape :math:`(M_a)` or :math:`(B, M_a)`.
+            without the leading 1, of shape :math:`(B, M_a)` or :math:`(M_a)`.
         y (Tensor): past outputs, newest first:
-            :math:`y[-1], \dots, y[-M_a]`, of shape :math:`(M_a)` or
-            :math:`(B, M_a)`. As in SciPy, fewer values are padded with zeros,
+            :math:`y[-1], \dots, y[-M_a]`, of shape :math:`(B, M_a)` or
+            :math:`(M_a)`. As in SciPy, fewer values are padded with zeros,
             and only the first :math:`M_a` are used.
         x (Tensor, optional): past inputs, newest first:
-            :math:`x[-1], \dots, x[-M_b]`, of shape :math:`(M_b)` or
-            :math:`(B, M_b)`, padded or truncated like :attr:`y`. Default:
+            :math:`x[-1], \dots, x[-M_b]`, of shape :math:`(B, M_b)` or
+            :math:`(M_b)`, padded or truncated like :attr:`y`. Default:
             ``None``, all zero.
 
     Returns:
-        the initial state, of shape :math:`(\max(M_a, M_b))`, or
-        :math:`(B, \max(M_a, M_b))` when any argument is batched. It is empty
-        when :math:`\max(M_a, M_b) = 0`.
+        the initial state, of shape :math:`(B, \max(M_a, M_b))` when any
+        argument is batched, or :math:`(\max(M_a, M_b))` when all are
+        unbatched. It is empty when :math:`\max(M_a, M_b) = 0`.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`a`, :attr:`y` or :attr:`x` is not
-            1-D or 2-D, if they don't share a dtype and a device, or if
-            batched ones have different batch sizes.
+            1-D or 2-D, if they don't share a dtype and a device, or if two
+            batched arguments have different batch sizes.
 
     Example::
 
@@ -207,28 +206,28 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
 
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
-            without the leading 1, of shape :math:`(M_a)` or :math:`(B, M_a)`.
+            without the leading 1, of shape :math:`(B, M_a)` or :math:`(M_a)`.
             An unbatched :attr:`a` or :attr:`b` is shared by every filter of
             the other.
         b (Tensor, optional): numerator coefficients, of shape
-            :math:`(M_b + 1)` or :math:`(B, M_b + 1)`. Required with
+            :math:`(B, M_b + 1)` or :math:`(M_b + 1)`. Required with
             ``transpose=True``; with ``transpose=False`` it sets the number
             of states. Default: ``None``.
         transpose (bool, optional): return the state for ``form="tdf2"`` if
             ``True``, or for ``form="df2"`` if ``False``. Default: ``True``.
 
     Returns:
-        the initial state, of shape :math:`(M)`, or :math:`(B, M)` when
-        :attr:`a` or :attr:`b` is batched, where :math:`M = \max(M_a, M_b)`,
-        or :math:`M_a` with ``transpose=False`` and no :attr:`b`. It is empty
-        when :math:`M = 0`.
+        the initial state, of shape :math:`(B, M)` when :attr:`a` or :attr:`b`
+        is batched, or :math:`(M)` when both are unbatched, where
+        :math:`M = \max(M_a, M_b)`, or :math:`M_a` with ``transpose=False`` and
+        no :attr:`b`. It is empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`a` is not 1-D or 2-D or not floating point or
             complex, if :attr:`b` is ``None`` with ``transpose=True``, or,
             when :attr:`b` is given, if it is not 1-D or 2-D, if :attr:`a`
             and :attr:`b` are both batched with different batch sizes, or if
-            :attr:`b` doesn't share a dtype and a device with :attr:`a`.
+            :attr:`a` and :attr:`b` don't share a dtype and a device.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
@@ -285,9 +284,9 @@ def fir(
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
             :math:`(M)`. With ``transpose=True``, it is the transposed
-            direct-form state, the same as SciPy's ``zi`` and
-            :func:`lfiltic`; with ``transpose=False``, the past inputs newest
-            first, :math:`x[-1], \dots, x[-M]`. Default: ``None``, all zero.
+            direct-form state, as :func:`lfiltic` gives; with
+            ``transpose=False``, the past inputs newest first,
+            :math:`x[-1], \dots, x[-M]`. Default: ``None``, all zero.
         transpose (bool, optional): use the transposed direct form if
             ``True``, or the direct form if ``False``. Default: ``True``.
 
@@ -300,10 +299,9 @@ def fir(
 
     Raises:
         ValueError: if :attr:`b`, :attr:`x` or :attr:`zi` is not 1-D or 2-D,
-            a batched :attr:`b` or :attr:`zi` has a batch size other than that
-            of :attr:`x`, :attr:`zi` doesn't have :math:`M` states, or
-            :attr:`b` or :attr:`zi` doesn't share a dtype and a device with
-            :attr:`x`.
+            two batched arguments have different batch sizes, :attr:`zi`
+            doesn't have :math:`M` states, or :attr:`b`, :attr:`x` and
+            :attr:`zi` don't share a dtype and a device.
 
     Example::
 
@@ -375,18 +373,18 @@ def lfilter(
 
     Args:
         b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
-            shape :math:`(B, M_b + 1)` or :math:`(M_b + 1)`.
+            shape :math:`(B, M_b + 1)` or :math:`(M_b + 1)`. An unbatched
+            :attr:`b`, :attr:`a` or :attr:`zi` is shared by every signal.
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_{M_a}`,
             without the leading 1, of shape :math:`(B, M_a)` or :math:`(M_a)`.
             :math:`M_a` may be 0, for an FIR filter.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
-            :math:`(M)` and the dtype of :attr:`x`, where
-            :math:`M = \max(M_a, M_b)`. For ``form="tdf2"`` it is SciPy's ``zi``
-            (see :func:`lfiltic` and :func:`lfilter_zi`); for ``form="df2"``,
-            the direct form II state. ``"df1"`` and ``"tdf1"`` do not take
-            it, nor does ``"diag_ssm"`` when :math:`M_b > M_a`.
-            Default: ``None``, all zero.
+            :math:`(M)`, where :math:`M = \max(M_a, M_b)`. For
+            ``form="tdf2"`` it is SciPy's ``zi`` (see :func:`lfiltic` and
+            :func:`lfilter_zi`); for ``form="df2"``, the direct form II state.
+            ``"df1"`` and ``"tdf1"`` do not take it, nor does ``"diag_ssm"``
+            when :math:`M_b > M_a`. Default: ``None``, all zero.
         form (str, optional): the filter structure: ``"df2"`` or ``"tdf2"``,
             direct form II or its transpose, or ``"df1"`` or ``"tdf1"``,
             direct form I or its transpose. Default: ``"tdf2"``.
@@ -395,11 +393,11 @@ def lfilter(
             :func:`state_space`). ``"diag_ssm"`` diagonalises it and runs one
             first-order recurrence per pole (see :func:`diag_state_space`);
             it supports ``"df2"`` and ``"tdf2"`` only. Default: ``"ssm"``.
-        **kwargs: passed to the backend: ``unroll_factor`` (see
-            :func:`state_space`) and, for ``"diag_ssm"``, the poles ``L``,
-            the eigenvalues of the state matrix, with its eigenvectors ``V``
-            or ``Vinv`` (see :func:`diag_state_space`), computed from ``L``
-            when neither is given, and ``delayed_form``. When
+        **kwargs: passed to the backend: ``unroll_factor`` (as in
+            :func:`state_space_recursion`) and, for ``"diag_ssm"``, the poles
+            ``L``, the eigenvalues of the state matrix, with its eigenvectors
+            ``V`` or ``Vinv`` (see :func:`diag_state_space`), computed from
+            ``L`` when neither is given, and ``delayed_form``. When
             :math:`M_b > M_a`, ``"diag_ssm"`` splits off an FIR part;
             ``delayed_form=True`` delays the recursive part by
             :math:`M_b - M_a + 1` samples instead. Both give the same output.
@@ -418,10 +416,9 @@ def lfilter(
             :attr:`b`, :attr:`a` or :attr:`x` is not 1-D or 2-D,
             :attr:`zi` is not 1-D or 2-D or is given to a form or backend
             that does not take it, :attr:`zi` doesn't have :math:`M` states,
-            ``unroll_factor`` is below 1, a batched :attr:`b`, :attr:`a` or
-            :attr:`zi` has a batch size other than that of :attr:`x`,
-            :attr:`b`, a non-empty :attr:`a` or :attr:`zi` has a dtype or
-            device other than that of :attr:`x`, ``backend`` is
+            ``unroll_factor`` is below 1, two batched arguments have different
+            batch sizes, :attr:`b`, :attr:`x`, :attr:`zi` and a non-empty
+            :attr:`a` don't share a dtype and a device, :attr:`backend` is
             ``"diag_ssm"`` and :attr:`x` is neither floating-point nor
             complex, or, with a non-empty :attr:`a`, is bfloat16 without the
             poles ``L`` (PyTorch has no complex dtype of its precision to
@@ -430,6 +427,10 @@ def lfilter(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS with ``backend="ssm"``.
+
+    Note:
+        Unlike :func:`scipy.signal.lfilter`, :attr:`b` and :attr:`a` may be
+        batched, one filter per signal.
 
     Example::
 
@@ -575,7 +576,8 @@ def latcfilt(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(B, M)` or :math:`(M)`. :math:`M` may be 0.
+            :math:`(B, M)` or :math:`(M)`. :math:`M` may be 0. An unbatched
+            :attr:`k`, :attr:`v` or :attr:`zi` is shared by every signal.
         v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
             :math:`(B, M_b + 1)` or :math:`(M_b + 1)`, with any
             :math:`M_b \ge 0`.
@@ -586,8 +588,8 @@ def latcfilt(
             :math:`(B, M')` or :math:`(M')`. Default: ``None``, all zero.
         normalised (bool, optional): run the normalised lattice.
             Default: ``False``.
-        unroll_factor (int, optional): see :func:`state_space`.
-            Default: ``None``.
+        unroll_factor (int, optional): as in
+            :func:`state_space_recursion`. Default: ``None``.
 
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
@@ -600,12 +602,11 @@ def latcfilt(
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, or doesn't share a dtype and a device
-            with the others, is not 1-D or 2-D, a batched :attr:`k`,
-            :attr:`v` or :attr:`zi` has a batch size other than that of
-            :attr:`x`, :attr:`v` has no coefficient, :attr:`zi` has a number
-            of states other than :math:`M'`, or ``unroll_factor`` is below 1.
-        TypeError: if ``unroll_factor`` is not an integer.
+            floating-point or complex or not 1-D or 2-D, they don't share a
+            dtype and a device, two batched arguments have different batch
+            sizes, :attr:`v` has no coefficient, :attr:`zi` has a number of
+            states other than :math:`M'`, or :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
             MPS.
@@ -656,7 +657,8 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(B, M)` or :math:`(M)`. :math:`M` may be 0.
+            :math:`(B, M)` or :math:`(M)`. :math:`M` may be 0. An unbatched
+            :attr:`k` or :attr:`zi` is shared by every signal.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state: the backward signals
             :math:`\tilde{e}_0[-1], \dots, \tilde{e}_{M-1}[-1]`, of shape
@@ -672,10 +674,9 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, or doesn't share a dtype and a device
-            with the others, is not 1-D or 2-D, a batched :attr:`k` or
-            :attr:`zi` has a batch size other than that of :attr:`x`, or
-            :attr:`zi` has a number of states other than :math:`M`.
+            floating-point or complex or not 1-D or 2-D, they don't share a
+            dtype and a device, two batched arguments have different batch
+            sizes, or :attr:`zi` has a number of states other than :math:`M`.
 
     Example::
 
@@ -799,9 +800,9 @@ def waveguide(
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with a digital waveguide.
 
-    The waveguide is a chain of :math:`S` sections, joined at the junctions
-    :math:`j = 0, \dots, S`. Section :math:`i` lies between junctions
-    :math:`i - 1` and :math:`i`, so junctions 0 and :math:`S` are the chain's
+    The waveguide is a chain of :math:`K` sections, joined at the junctions
+    :math:`j = 0, \dots, K`. Section :math:`i` lies between junctions
+    :math:`i - 1` and :math:`i`, so junctions 0 and :math:`K` are the chain's
     ends.
     Junction :math:`j` scatters the waves that arrive at it, :math:`R_j` from
     the left and :math:`L_{j+1}` from the right, into the waves that leave it,
@@ -810,8 +811,8 @@ def waveguide(
     junctions as :math:`R_{j+1} = g_{j+1} R'_j` and :math:`L_j = g_j L'_j`:
 
     .. image:: /figures/waveguide.svg
-        :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
-            its reflection coefficient k_j, joined by the sections 1 to S,
+        :alt: The waveguide: the junctions 0, 1, K - 1 and K, each a box of
+            its reflection coefficient k_j, joined by the sections 1 to K,
             which carry the right-going waves on the upper path and the
             left-going waves on the lower path, each through the gain g_i
             and half a sample of delay.
@@ -830,15 +831,15 @@ def waveguide(
         R'_j &= (1 + k_j) R_j - k_j L_{j+1}, \\
         L'_j &= k_j R_j + (1 - k_j) L_{j+1}.
 
-    Nothing arrives from beyond the ends, :math:`R_0 = L_{S+1} = 0`, so the
-    ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_S = k_S R_S`.
+    Nothing arrives from beyond the ends, :math:`R_0 = L_{K+1} = 0`, so the
+    ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_K = k_K R_K`.
 
     The waves are pressure waves or volume-velocity waves, whichever
     :math:`k_j` describe, the volume velocity being positive towards larger
     :math:`j`; the wave variable, the sum of the right- and left-going waves
     at a point, is the pressure or the volume velocity. In pressure waves,
-    :math:`k_0 = -1` and :math:`k_S = 1` close the ends and :math:`k_0 = 1`
-    and :math:`k_S = -1` open them; volume-velocity waves have the opposite
+    :math:`k_0 = -1` and :math:`k_K = 1` close the ends and :math:`k_0 = 1`
+    and :math:`k_K = -1` open them; volume-velocity waves have the opposite
     signs.
 
     With ``normalised=True``, the junctions are those of `Normalized
@@ -884,74 +885,73 @@ def waveguide(
       :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`, or
       :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``; at the
       ends, in both forms, :math:`(1 - k_0) L_1` at junction 0 and
-      :math:`(1 + k_S) R_S` at junction :math:`S`;
+      :math:`(1 + k_K) R_K` at junction :math:`K`;
     - :attr:`right_out_idx`: the arriving wave :math:`R_j`;
     - :attr:`left_out_idx`: the arriving wave :math:`L_{j+1}`.
 
     Args:
-        k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
-            :math:`(\text{batch}, S + 1)`, with :math:`\text{batch}` the number
-            of signals, or :math:`(S + 1)` to share them across the signals,
-            with :math:`S \ge 1`.
+        k (Tensor): reflection coefficients :math:`k_0, \dots, k_K`, of shape
+            :math:`(B, K + 1)`, with :math:`B` the number of signals, or
+            :math:`(K + 1)` to share them across the signals, with
+            :math:`K \ge 1`.
         x (Tensor): input signals of :math:`N` steps, of shape
-            :math:`(\text{batch}, N, F)` or :math:`(N, F)`. The first
+            :math:`(B, N, F)` or :math:`(N, F)`. The first
             ``len(right_in_idx)`` columns feed :attr:`right_in_idx`, in order,
             and the rest feed :attr:`left_in_idx`, so :math:`F` is the total
             number of input indices. With no input, :math:`F = 0`: :attr:`x`
             only sets :math:`N`, and the filter runs from :attr:`zi` alone.
             An unbatched :attr:`x` counts as a batch of one.
         right_in_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`S - 1` whose :math:`R'_j` receive inputs. Default:
+            :math:`K - 1` whose :math:`R'_j` receive inputs. Default:
             ``None``, no input.
-        left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
+        left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`K`
             whose :math:`L'_j` receive inputs. Default: ``None``, no input.
-        out_idx (Tensor, optional): the junctions :math:`0` to :math:`S` whose
+        out_idx (Tensor, optional): the junctions :math:`0` to :math:`K` whose
             wave variable is output. Default: ``None``: every junction when
             :attr:`right_out_idx` and :attr:`left_out_idx` are also ``None``,
             and none otherwise.
-        right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
+        right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`K`
             whose arriving :math:`R_j` is output. Default: ``None``, no
             output.
         left_out_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`S - 1` whose arriving :math:`L_{j+1}` is output. Default:
+            :math:`K - 1` whose arriving :math:`L_{j+1}` is output. Default:
             ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i` of the sections, of
-            shape :math:`(\text{batch}, S)`, or :math:`(S)` to share them, with
-            :math:`g_1, \dots, g_S` along the last dimension. Default: ``None``,
+            shape :math:`(B, K)`, or :math:`(K)` to share them, with
+            :math:`g_1, \dots, g_K` along the last dimension. Default: ``None``,
             all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
-        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, laid
-            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, S)` or
-            :math:`(S)`. Default: ``None``, all zero.
-        unroll_factor (int, optional): see :func:`philtorch.lti.state_space`.
+        zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, laid
+            out as in :func:`wg2ss`, of shape :math:`(B, K)` or
+            :math:`(K)`. Default: ``None``, all zero.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
     Returns:
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
-        :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
-        indices, or :math:`S + 1` by default. With :attr:`zi`, the tuple of
-        :math:`\mathbf{y}` and the final state :math:`\mathbf{h}[N]`, of shape
-        :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
-        shapes :math:`(N, P)` and :math:`(S)` when the given :attr:`k`,
+        :math:`(B, N, P)`, with :math:`P` the total number of output
+        indices, or :math:`K + 1` by default. With :attr:`zi`, the tuple of
+        :math:`\mathbf{y}` and the final state, of shape
+        :math:`(B, K)`. Both have the dtype of :attr:`x`, and the
+        shapes :math:`(N, P)` and :math:`(K)` when the given :attr:`k`,
         :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
         :attr:`zi` with batched signals still gives one final state per
         signal. :math:`\mathbf{y}` is empty when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
-            float16, bfloat16, float32 or float64, doesn't share a dtype and a
-            device with the others, or has the wrong number of dimensions; a
-            batched :attr:`k`, :attr:`gain` or :attr:`zi` has a batch size
-            other than that of :attr:`x`, one for an unbatched :attr:`x`;
-            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
-            tensor on the device of :attr:`k` or is out of range; the number of
-            columns of :attr:`x` differs from the number of input indices;
-            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
-            signal; or ``unroll_factor`` is below 1.
-        TypeError: if ``unroll_factor`` is not an integer.
+            float16, bfloat16, float32 or float64, they don't share a dtype and
+            a device, or one has the wrong number of dimensions; two batched
+            arguments have different batch sizes, an unbatched :attr:`x`
+            counting as a batch of one; :attr:`k` has fewer than 2 junctions; an
+            index is not a 1-D integer tensor on the device of :attr:`k` or is
+            out of range; the number of columns of :attr:`x` differs from the
+            number of input indices; :attr:`gain` or :attr:`zi` has other than
+            :math:`K` entries per signal; or :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
-            takes the input, such as :math:`S > 128` on CUDA and MPS.
+            takes the input, such as :math:`K > 128` on CUDA and MPS.
 
     Example::
 
@@ -1025,21 +1025,19 @@ def sosfilt(
             :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`, :math:`l` being its
             place in its cascade.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
-        zi (Tensor, optional): the initial state of each section, of the
-            dtype of :attr:`x`: of shape :math:`(B, K, 2)` for a 2-D
-            :attr:`x` and :math:`(K, 2)` for a 1-D one, or :math:`(S, 2)`
-            with :attr:`batch_index`. Each section's state is that of SciPy's
-            ``zi``, of the transposed direct form II. Without
-            :attr:`batch_index` and with a 2-D :attr:`x`, expand
+        zi (Tensor, optional): the initial state of each section: of shape
+            :math:`(B, K, 2)` for a 2-D :attr:`x` and :math:`(K, 2)` for a 1-D
+            one, or :math:`(S, 2)` with :attr:`batch_index`. Each section's
+            state is that of SciPy's ``zi``, of the transposed direct form II.
+            Without :attr:`batch_index` and with a 2-D :attr:`x`, expand
             :func:`sosfilt_zi`'s :math:`(K, 2)` states to :math:`(B, K, 2)`.
             Default: ``None``, all zero.
         batch_index (Tensor, optional): the signal each section filters, of
-            shape :math:`(S)`, int32 or int64 on :attr:`sos`'s device, from 0
-            to :math:`B - 1`, where :math:`B = 1` for a 1-D :attr:`x`. Sections
-            of the same signal need not be consecutive rows; they run in the
-            order they are listed. Default: ``None``, one cascade of all the
-            sections for every signal.
-        unroll_factor (int, optional): see :func:`state_space`.
+            shape :math:`(S)`, from 0 to :math:`B - 1`, where :math:`B = 1` for
+            a 1-D :attr:`x`. Sections of the same signal need not be
+            consecutive rows; they run in the order they are listed. Default:
+            ``None``, one cascade of all the sections for every signal.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
     Returns:
@@ -1052,12 +1050,16 @@ def sosfilt(
             it has no section, :attr:`x` is not 1-D or 2-D, :attr:`zi` is not
             of the shape given for it above, :attr:`batch_index` is not of
             shape :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device,
-            or not from 0 to :math:`B - 1`, :attr:`sos` or :attr:`zi` has a
-            dtype or device other than that of :attr:`x`, or
+            or not from 0 to :math:`B - 1`, :attr:`sos`, :attr:`x` and
+            :attr:`zi` don't share a dtype and a device, or
             :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
+
+    Note:
+        Unlike :func:`scipy.signal.sosfilt`, :attr:`zi` has the batch dimension
+        first, :math:`(B, K, 2)`, where SciPy's is :math:`(K, B, 2)`.
 
     Example::
 
@@ -1181,9 +1183,8 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
             :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
             :math:`S \ge 1`, as in :func:`sosfilt`.
         batch_index (Tensor, optional): the signal each section filters, of
-            shape :math:`(S)`, int32 or int64 on :attr:`sos`'s device and not
-            negative, as in :func:`sosfilt`, which checks it against its
-            signals. Default: ``None``, one cascade of all the sections.
+            shape :math:`(S)`, as in :func:`sosfilt`. Default: ``None``, one
+            cascade of all the sections.
 
     Returns:
         the initial states, of :attr:`sos`'s dtype and of shape :math:`(K, 2)`,
@@ -1282,23 +1283,23 @@ def pfefilt(
             :math:`(M)`: each pole's :math:`m_i` residues in a row, by
             ascending :math:`j`, the poles in the order of :attr:`p`.
         p (Tensor): the poles, real or complex, of shape :math:`(U)`.
-        g (Tensor): the direct gain, of shape :math:`()` or :math:`(B)`.
+        g (Tensor): the direct gain, of shape :math:`(B)`, or :math:`()` to
+            share it across the signals.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): the initial states :math:`s_{ij}[0]`, real or
-            complex with the precision of :attr:`x`, listed as :attr:`r` is,
-            of shape :math:`(B, M)` for a 2-D :attr:`x` without
-            :attr:`batch_index`, and :math:`(M)` otherwise. Default:
-            ``None``, all zero.
+            complex, listed as :attr:`r` is, of shape :math:`(B, M)` for a 2-D
+            :attr:`x` without :attr:`batch_index`, and :math:`(M)` otherwise.
+            Default: ``None``, all zero.
         batch_index (Tensor, optional): the row of :attr:`x` each pole
             filters and adds to, of shape :math:`(U)`, from 0 to
             :math:`B - 1`, where :math:`B = 1` for a 1-D :attr:`x`. Poles may
             come in any order. Default: ``None``, one filter of all the poles
             for every row.
         multiplicity (Tensor, optional): the multiplicities :math:`m_i`, of
-            shape :math:`(U)`, int32 or int64 and at least 1. Default:
-            ``None``, every pole of multiplicity 1, so that :math:`M = U`.
-        unroll_factor (int, optional): see :func:`linear_recurrence`, which
-            runs each term's section. Default: ``None``.
+            shape :math:`(U)`. Default: ``None``, every pole of multiplicity
+            1, so that :math:`M = U`.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`.
+            Default: ``None``.
 
     Returns:
         the filtered signals, of the shape of :attr:`x`, real when :attr:`g`
@@ -1313,9 +1314,10 @@ def pfefilt(
             of shape :math:`(M)`, :attr:`zi` or a batched :attr:`g` has
             the wrong shape, :attr:`batch_index` or :attr:`multiplicity` isn't
             int32 or int64 on :attr:`x`'s device, :attr:`batch_index` is out of
-            range, :attr:`multiplicity` is below 1, the inputs differ in
-            precision or device, are neither floating-point nor complex, or
-            are bfloat16, which has no complex dtype, :attr:`g` is real and
+            range, :attr:`multiplicity` is below 1, :attr:`r`, :attr:`p`,
+            :attr:`g`, :attr:`zi` and :attr:`x` differ in precision or device,
+            are neither floating-point nor complex, or are bfloat16, which has
+            no complex dtype, :attr:`g` is real and
             :attr:`x` complex, a real pole has a complex residue or initial
             state, or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
@@ -1570,7 +1572,8 @@ def filtfilt(
 
     Args:
         b (Tensor): numerator coefficients, of shape :math:`(B, M_b + 1)` or
-            :math:`(M_b + 1)`.
+            :math:`(M_b + 1)`. An unbatched :attr:`b` or :attr:`a` is shared by
+            every signal.
         a (Tensor): denominator coefficients without the leading 1, of shape
             :math:`(B, M_a)` or :math:`(M_a)`.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
@@ -1579,12 +1582,12 @@ def filtfilt(
             ``padtype="even"``, ``"replicate"`` is SciPy's ``"constant"``, and
             ``"constant"`` pads zeros. ``None`` disables the extension.
             Default: ``"replicate"``.
-        padlen (int or None, optional): the number of samples to add at each
+        padlen (int, optional): the number of samples to add at each
             end, less than :math:`N`. Default: ``None``, which uses
             :math:`3 \max(M_a + 1, M_b + 1)`, as SciPy does.
         method (str, optional): only ``"pad"`` is implemented; ``"gust"``
             raises :class:`NotImplementedError`. Default: ``"pad"``.
-        irlen (int or None, optional): unused, for compatibility with SciPy.
+        irlen (int, optional): unused, for compatibility with SciPy.
             Default: ``None``.
         form (str, optional): ``"df2"`` or ``"tdf2"``; see :func:`lfilter`.
             Default: ``"tdf2"``.
@@ -1600,13 +1603,12 @@ def filtfilt(
             not longer than the padding, :attr:`padmode` is not ``None``,
             ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
             :attr:`padlen` is negative, :attr:`form` is not ``"df2"`` or
-            ``"tdf2"``, a batched :attr:`b` or :attr:`a` has a batch size
-            other than that of :attr:`x`, :attr:`b` or :attr:`a` doesn't share
-            a dtype and a device with :attr:`x`, :attr:`x` is not floating
-            point or complex, ``backend`` is unknown, ``backend`` is
-            ``"diag_ssm"`` and :math:`M_b > M_a` (that backend takes no initial
-            state then, and every pass starts from one), or ``unroll_factor``
-            is below 1.
+            ``"tdf2"``, two batched arguments have different batch sizes,
+            :attr:`b`, :attr:`a` and :attr:`x` don't share a dtype and a
+            device, :attr:`x` is not floating point or complex, ``backend`` is
+            unknown, ``backend`` is ``"diag_ssm"`` and :math:`M_b > M_a` (that
+            backend takes no initial state then, and every pass starts from
+            one), or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: if :attr:`method` is ``"gust"``, or, with
             ``unroll_factor=None``, if no native kernel takes the input, such
@@ -1714,7 +1716,7 @@ def sosfiltfilt(
         padmode (str or None, optional): how to extend the signal, as in
             :func:`filtfilt`; ``None`` disables the extension, as a
             :attr:`padlen` of 0 does. Default: ``"replicate"``.
-        padlen (int or None, optional): the number of samples to add at each
+        padlen (int, optional): the number of samples to add at each
             end, less than :math:`N`. Default: ``None``, which uses
             :math:`3 (2K + 1)`, :math:`K` being the number of sections in the
             cascade or, with :attr:`batch_index`, the most sections any signal
@@ -1722,7 +1724,7 @@ def sosfiltfilt(
         batch_index (Tensor, optional): the signal each section filters, as in
             :func:`sosfilt`. Default: ``None``, one cascade of all the sections
             for every signal.
-        unroll_factor (int, optional): see :func:`state_space`.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
     Returns:
@@ -1735,9 +1737,9 @@ def sosfiltfilt(
             :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device, or
             not from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
             ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
-            :attr:`padlen` is negative, :attr:`sos` has a dtype or device
-            other than that of :attr:`x`, :attr:`x` is not floating point
-            or complex, or :attr:`unroll_factor` is below 1.
+            :attr:`padlen` is negative, :attr:`sos` and :attr:`x` don't share
+            a dtype and a device, :attr:`x` is not floating point or complex,
+            or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.

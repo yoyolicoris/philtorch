@@ -55,27 +55,26 @@ def fir(
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state in the same convention, of shape :math:`(B, M)`, empty when
-        :math:`M = 0`. :math:`B` is the batch size of :attr:`x`, one for an
-        unbatched :attr:`x`, so a shared :attr:`zi` still gives one final state
-        per signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`,
-        only when :attr:`b`, :attr:`x` and :attr:`zi` are.
+        :math:`M = 0`, or :math:`(N)` and :math:`(M)` when :attr:`b`,
+        :attr:`x` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
+        batched signals still gives one final state per signal.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, have the wrong number of dimensions, a batched
-            :attr:`b` or :attr:`zi` has a batch size other than that of
-            :attr:`x`, one for an unbatched :attr:`x`, or the other shapes do
-            not match.
+            and a device, if they have the wrong number of dimensions, if two
+            batched arguments have different batch sizes, or if the other
+            shapes do not match.
 
     Example::
 
         >>> from philtorch.lpv import fir
-        >>> # y[n] = b_0[n] x[n] + b_1[n] x[n - 1]
         >>> b = torch.tensor([[[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]])
         >>> x = torch.ones(1, 3)
+        >>> # direct form: y[n] = b_0[n] x[n] + b_1[n] x[n - 1]
         >>> fir(b, x, transpose=False)
         tensor([[1., 4., 6.]])
-        >>> fir(b, x)  # y[n] = b_0[n] x[n] + b_1[n - 1] x[n - 1]
+        >>> # transposed form: y[n] = b_0[n] x[n] + b_1[n - 1] x[n - 1]
+        >>> fir(b, x)
         tensor([[1., 3., 5.]])
     """
     _check_shared(b=b, zi=zi, x=x)
@@ -152,17 +151,15 @@ def allpole(
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state in the same convention, of shape :math:`(B, M)`, empty when
-        :math:`M = 0`. :math:`B` is the batch size of :attr:`x`, one for an
-        unbatched :attr:`x`, so a shared :attr:`zi` still gives one final state
-        per signal. Both outputs are unbatched, :math:`(N)` and :math:`(M)`,
-        only when :attr:`a`, :attr:`x` and :attr:`zi` are.
+        :math:`M = 0`, or :math:`(N)` and :math:`(M)` when :attr:`a`,
+        :attr:`x` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
+        batched signals still gives one final state per signal.
 
     Raises:
         ValueError: if :attr:`a`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, have the wrong number of dimensions, a batched
-            :attr:`a` or :attr:`zi` has a batch size other than that of
-            :attr:`x`, one for an unbatched :attr:`x`, or the other shapes do
-            not match.
+            and a device, if they have the wrong number of dimensions, if two
+            batched arguments have different batch sizes, or if the other
+            shapes do not match.
         NotImplementedError: if :attr:`x` is floating point or complex but not
             float16, bfloat16, float32, float64, complex32, complex64 or
             complex128.
@@ -171,7 +168,8 @@ def allpole(
     Example::
 
         >>> from philtorch.lpv import allpole
-        >>> a = torch.full((1, 4, 1), -0.5)  # y[n] = x[n] + 0.5 y[n - 1]
+        >>> # y[n] = x[n] + 0.5 y[n - 1]
+        >>> a = torch.full((1, 4, 1), -0.5)
         >>> allpole(a, torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
         tensor([[1.0000, 0.5000, 0.2500, 0.1250]])
     """
@@ -253,33 +251,32 @@ def lfilter(
             states :math:`s_i[0]`; for ``"df2"``, the past values of :math:`w`
             newest first, :math:`w[-1], \dots, w[-M]`. ``"df1"`` and
             ``"tdf1"`` do not take it. Default: ``None``, all zero.
-        form (str or None, optional): ``"df2"``, ``"tdf2"``, ``"df1"`` or
+        form (str, optional): ``"df2"``, ``"tdf2"``, ``"df1"`` or
             ``"tdf1"``. Default: ``None``, which uses ``"tdf2"`` with the
             ``"ssm"`` backend and ``"df2"`` with ``"torchlpc"``.
         backend (str, optional): ``"ssm"`` runs the filter as a state-space
             model of the :func:`~philtorch.mat.companion` matrices (see
             :func:`state_space`); ``"torchlpc"`` runs :func:`allpole` and
             :func:`fir`, and has no ``"tdf2"``. Default: ``"ssm"``.
-        **kwargs: ``unroll_factor`` for the ``"ssm"`` backend (see
-            :func:`state_space`); ignored by ``"torchlpc"``.
+        **kwargs: ``unroll_factor`` for the ``"ssm"`` backend, as in
+            :func:`philtorch.lti.state_space_recursion`; ignored by
+            ``"torchlpc"``.
 
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
-        final state, of shape :math:`(B, M)`, empty for a pure gain. :math:`B`
-        is the batch size of :attr:`x`, one for an unbatched :attr:`x`, so a
-        shared :attr:`zi` still gives one final state per signal. Both outputs
-        are unbatched, :math:`(N)` and :math:`(M)`, only when all four inputs
-        are.
+        final state, of shape :math:`(B, M)`, or :math:`(N)` and :math:`(M)`
+        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched;
+        a shared :attr:`zi` with batched signals still gives one final state
+        per signal, empty for a pure gain.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`a`, :attr:`zi` and :attr:`x` don't
-            share a dtype and a device, have the wrong number of dimensions,
-            :attr:`form` or :attr:`backend` is unknown, :attr:`zi` is given
-            with ``"df1"`` or ``"tdf1"``, a batched :attr:`b`, :attr:`a` or
-            :attr:`zi` has a batch size other than that of :attr:`x`, one for
-            an unbatched :attr:`x`, :attr:`zi` has other than :math:`M`
-            states, the numbers of steps differ, or, with the ``"ssm"``
-            backend, if ``unroll_factor`` is below 1.
+            share a dtype and a device, if they have the wrong number of
+            dimensions, if :attr:`form` or :attr:`backend` is unknown, if
+            :attr:`zi` is given with ``"df1"`` or ``"tdf1"``, if two batched
+            arguments have different batch sizes, if :attr:`zi` has other than
+            :math:`M` states, if the numbers of steps differ, or, with the
+            ``"ssm"`` backend, if ``unroll_factor`` is below 1.
         TypeError: with the ``"ssm"`` backend, if ``unroll_factor`` is not an
             integer.
         NotImplementedError: with ``backend="ssm"`` and
@@ -389,28 +386,27 @@ def latcfilt(
             :math:`(B, M')` or :math:`(M')`. Default: ``None``, all zero.
         normalised (bool, optional): run the normalised lattice.
             Default: ``False``.
-        unroll_factor (int, optional): see :func:`state_space`.
-            Default: ``None``.
+        unroll_factor (int, optional): as in
+            :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M'-1}[N-1]`, of
-        shape :math:`(B, M')`, empty when :math:`M' = 0`, where the filter is a
-        gain. :math:`B` is the batch size of :attr:`x`, one for an unbatched
-        :attr:`x`, so a shared :attr:`zi` still gives one final state per
-        signal. Both outputs are unbatched, :math:`(N)` and :math:`(M')`, only
-        when :attr:`k`, :attr:`v`, :attr:`x` and :attr:`zi` are.
+        shape :math:`(B, M')`, or :math:`(N)` and :math:`(M')` when :attr:`k`,
+        :attr:`v`, :attr:`x` and :attr:`zi` are all unbatched; a shared
+        :attr:`zi` with batched signals still gives one final state per
+        signal. The final state is empty when :math:`M' = 0`, where the filter
+        is a gain.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, or doesn't share a dtype and a device
-            with the others, has the wrong number of dimensions, a batched
-            :attr:`k`, :attr:`v` or :attr:`zi` has a batch size other than
-            that of :attr:`x`, one for an unbatched :attr:`x`, the numbers of
-            steps of :attr:`k`, :attr:`v` and :attr:`x` differ,
-            :attr:`v` has no coefficient, :attr:`zi` has a number of states
-            other than :math:`M'`, or ``unroll_factor`` is below 1.
-        TypeError: if ``unroll_factor`` is not an integer.
+            floating-point or complex, if they don't share a dtype and a
+            device, if they have the wrong number of dimensions, if two
+            batched arguments have different batch sizes, if the numbers of
+            steps of :attr:`k`, :attr:`v` and :attr:`x` differ, if :attr:`v`
+            has no coefficient, if :attr:`zi` has a number of states other
+            than :math:`M'`, or if :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
             MPS.
@@ -472,20 +468,18 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state :math:`\tilde{e}_0[N-1], \dots, \tilde{e}_{M-1}[N-1]`, of
-        shape :math:`(B, M)`, empty when :math:`M = 0`. :math:`B` is the batch
-        size of :attr:`x`, one for an unbatched :attr:`x`, so a shared
-        :attr:`zi` still gives one final state per signal. Both outputs are
-        unbatched, :math:`(N)` and :math:`(M)`, only when :attr:`k`, :attr:`x`
-        and :attr:`zi` are.
+        shape :math:`(B, M)`, or :math:`(N)` and :math:`(M)` when :attr:`k`,
+        :attr:`x` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
+        batched signals still gives one final state per signal. The final
+        state is empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not
-            floating-point or complex, or doesn't share a dtype and a device
-            with the others, has the wrong number of dimensions, a batched
-            :attr:`k` or :attr:`zi` has a batch size other than that of
-            :attr:`x`, one for an unbatched :attr:`x`, the numbers of steps
-            of :attr:`k` and :attr:`x` differ, or :attr:`zi` has a number of
-            states other than :math:`M`.
+            floating-point or complex, if they don't share a dtype and a
+            device, if they have the wrong number of dimensions, if two
+            batched arguments have different batch sizes, if the numbers of
+            steps of :attr:`k` and :attr:`x` differ, or if :attr:`zi` has a
+            number of states other than :math:`M`.
 
     Example::
 
@@ -523,8 +517,8 @@ def waveguide(
     :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`:
 
     .. image:: /figures/waveguide_lpv.svg
-        :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
-            its reflection coefficient k_j[n], joined by the sections 1 to S,
+        :alt: The waveguide: the junctions 0, 1, K - 1 and K, each a box of
+            its reflection coefficient k_j[n], joined by the sections 1 to K,
             which carry the right-going waves on the upper path and the
             left-going waves on the lower path, each through the gain g_i[n]
             and half a sample of delay.
@@ -553,12 +547,12 @@ def waveguide(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
-            :math:`(\text{batch}, N, S + 1)`, with :math:`\text{batch}` the
-            number of signals and :math:`S \ge 1`, or :math:`(N, S + 1)` to
-            share them across the signals. Step :math:`n` is along the
-            second-to-last dimension and junction :math:`j` along the last.
+            :math:`(B, N, K + 1)`, with :math:`B` the number of signals and
+            :math:`K \ge 1`, or :math:`(N, K + 1)` to share them across the
+            signals. Step :math:`n` is along the second-to-last dimension and
+            junction :math:`j` along the last.
         x (Tensor): input signals of :math:`N` steps, of shape
-            :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with a column per
+            :math:`(B, N, F)` or :math:`(N, F)`, with a column per
             input index and :math:`F = 0` with none, as in
             :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
             batch of one.
@@ -574,39 +568,42 @@ def waveguide(
         left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
-            shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share
-            them, with step :math:`n` along the second-to-last dimension and
-            :math:`g_1, \dots, g_S` along the last. Default: ``None``, all 1.
+            shape :math:`(B, N, K)` or :math:`(N, K)` to share them, with step
+            :math:`n` along the second-to-last dimension and
+            :math:`g_1, \dots, g_K` along the last. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
-        zi (Tensor, optional): the initial state :math:`\mathbf{h}[0]`, as in
-            :func:`philtorch.lti.waveguide`, of shape
-            :math:`(\text{batch}, S)` or :math:`(S)`. Default: ``None``,
-            all zero.
-        unroll_factor (int, optional): see :func:`philtorch.lpv.state_space`.
-            Default: ``None``.
+        zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, as in
+            :func:`philtorch.lti.waveguide`, of shape :math:`(B, K)` or
+            :math:`(K)`. Default: ``None``, all zero.
+        unroll_factor (int, optional): as in
+            :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
-        as in :func:`philtorch.lti.waveguide`, the outputs
-        :math:`\mathbf{y}`, or with :attr:`zi` the tuple of :math:`\mathbf{y}`
-        and :math:`\mathbf{h}[N]`.
+        without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
+        :math:`(B, N, P)`, with :math:`P` the total number of output indices,
+        or :math:`K + 1` by default. With :attr:`zi`, the tuple of
+        :math:`\mathbf{y}` and the final state, of shape :math:`(B, K)`. Both
+        have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
+        :math:`(K)` when :attr:`k` (of shape :math:`(N, K + 1)`), :attr:`x`,
+        :attr:`gain` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
+        batched signals still gives one final state per signal.
+        :math:`\mathbf{y}` is empty when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
             float16, bfloat16, float32 or float64, doesn't share a dtype and a
-            device with the others, or has the wrong number of dimensions; a
-            batched :attr:`k`, :attr:`gain` or :attr:`zi` has a batch size
-            other than that of :attr:`x`, one for an unbatched :attr:`x`; the
-            numbers of steps of :attr:`k`, :attr:`x` and :attr:`gain` differ;
-            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
-            tensor on the device of :attr:`k` or is out of range; the number of
-            columns of :attr:`x` differs from the number of input indices;
-            :attr:`zi` has other than :math:`S` entries per signal, or
-            :attr:`gain` other than :math:`S` per step; or ``unroll_factor``
-            is below 1.
-        TypeError: if ``unroll_factor`` is not an integer.
+            device with the others, or has the wrong number of dimensions; two
+            batched arguments have different batch sizes; the numbers of steps
+            of :attr:`k`, :attr:`x` and :attr:`gain` differ; :attr:`k` has
+            fewer than 2 junctions; an index is not a 1-D integer tensor on the
+            device of :attr:`k` or is out of range; the number of columns of
+            :attr:`x` differs from the number of input indices; :attr:`zi` has
+            other than :math:`K` entries per signal, or :attr:`gain` other than
+            :math:`K` per step; or :attr:`unroll_factor` is below 1.
+        TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
-            takes the input, such as :math:`S > 128` on CUDA and MPS.
+            takes the input, such as :math:`K > 128` on CUDA and MPS.
 
     Example::
 

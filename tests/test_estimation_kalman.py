@@ -193,13 +193,13 @@ def test_kalman_reads_n_equal_b_as_time_varying():
         ("Q", (3, 4, 2, 2)),
         ("R", (1, 2)),
         ("m0", (3,)),
-        ("P0", (3, 2, 2)),
+        ("Sigma0", (3, 2, 2)),
     ],
 )
 def test_kalman_rejects_unsupported_shapes(name, shape):
     # N = 5 measurements, 4 transitions, 2 signals.
     y, A, C, Q, R, m0, P0 = _model(2, 5, 2, 1)
-    args = dict(y=y, A=A, C=C, Q=Q, R=R, m0=m0, P0=P0)
+    args = dict(y=y, A=A, C=C, Q=Q, R=R, m0=m0, Sigma0=P0)
     args[name] = torch.ones(shape, dtype=torch.float64)
     with pytest.raises(ValueError, match=name):
         kalman_filter(**args)

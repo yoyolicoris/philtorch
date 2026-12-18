@@ -676,7 +676,7 @@ def test_resample_invalid_arguments(kwargs, match):
 
 
 def test_resample_invalid_signals():
-    with pytest.raises(ValueError, match=r"x must be 2D \(B, T\), got 1D"):
+    with pytest.raises(ValueError, match=r"x must be 2D \(B, N\), got 1D"):
         resample(torch.randn(16), 2, 3)
     with pytest.raises(ValueError, match="x must be a floating-point tensor, got torch.int64"):
         resample(torch.ones(2, 16, dtype=torch.int64), 2, 3)

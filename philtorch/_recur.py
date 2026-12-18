@@ -421,7 +421,7 @@ def recurrence(A: Tensor, zi: Tensor, x: Tensor) -> Tensor:
             docstring.
     """
     if x.dim() != 3:
-        raise ValueError(f"x must be (B, T, M), got {tuple(x.shape)}")
+        raise ValueError(f"x must be (B, N, M), got {tuple(x.shape)}")
     B, T, M = x.shape
     if (
         A.dim() != 4

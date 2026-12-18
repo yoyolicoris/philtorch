@@ -19,14 +19,14 @@ def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
     that has unit 2-norm and a real, positive first component.
 
     Args:
-        A (Tensor): square matrices of shape :math:`(*, N, N)`, where :math:`*`
+        A (Tensor): square matrices of shape :math:`(*, M, M)`, where :math:`*`
             is zero or more batch dimensions.
         eigenvalues (Tensor): eigenvalues of :attr:`A`, of shape
-            :math:`(*, N)`. Their batch dimensions must broadcast to those of
+            :math:`(*, M)`. Their batch dimensions must broadcast to those of
             :attr:`A`.
 
     Returns:
-        the eigenvectors, of shape :math:`(*, N, N)`. Column :math:`k` is the
+        the eigenvectors, of shape :math:`(*, M, M)`. Column :math:`k` is the
         eigenvector for ``eigenvalues[..., k]``. The dtype is the promotion of
         the inputs' dtypes, so a real :attr:`A` with complex eigenvalues gives
         complex eigenvectors.
@@ -284,14 +284,14 @@ def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
     new dimension.
 
     Args:
-        A (Tensor): square matrices of shape :math:`(*, N, N)`, where :math:`*`
+        A (Tensor): square matrices of shape :math:`(*, M, M)`, where :math:`*`
             is zero or more batch dimensions.
         n (int): the highest power. A negative :attr:`n` returns the powers of
             the inverse, :math:`A^{-1}, \dots, A^{n}`, and :math:`n = 0` returns
             the identity.
 
     Returns:
-        the powers, of shape :math:`(*, |n|, N, N)`, or :math:`(*, 1, N, N)`
+        the powers, of shape :math:`(*, |n|, M, M)`, or :math:`(*, 1, M, M)`
         when :math:`n = 0`. Entry ``[..., k, :, :]`` is :math:`A^{k+1}`, or
         :math:`A^{-(k+1)}` for a negative :attr:`n`. The dtype and device are
         those of :attr:`A`.
@@ -348,18 +348,18 @@ def _mat_pwr_accum_runner(A: Tensor, factors: list[int]) -> Tensor:
 def matrices_cumdot(A: Tensor) -> Tensor:
     r"""Return the running products of a sequence of matrices.
 
-    For matrices :math:`A_1, \dots, A_M` along dimension ``-3``, this computes
+    For matrices :math:`A_1, \dots, A_N` along dimension ``-3``, this computes
 
     .. math::
-        P_k = A_1 A_2 \cdots A_k, \quad k = 1, \dots, M.
+        P_k = A_1 A_2 \cdots A_k, \quad k = 1, \dots, N.
 
     Args:
-        A (Tensor): sequences of square matrices of shape :math:`(*, M, N, N)`,
+        A (Tensor): sequences of square matrices of shape :math:`(*, N, M, M)`,
             where :math:`*` is zero or more batch dimensions.
 
     Returns:
-        the running products :math:`P_1, \dots, P_M`, of shape
-        :math:`(*, M, N, N)`, with the dtype and device of :attr:`A`.
+        the running products :math:`P_1, \dots, P_N`, of shape
+        :math:`(*, N, M, M)`, with the dtype and device of :attr:`A`.
 
     Raises:
         ValueError: if :attr:`A` is not a batch of square-matrix sequences.
@@ -378,10 +378,10 @@ def matrices_cumdot(A: Tensor) -> Tensor:
     if A.size(-2) != A.size(-1):
         raise ValueError("Input tensor A must have square matrices.")
 
-    M = A.size(-3)
-    if M == 1:
+    N = A.size(-3)
+    if N == 1:
         return A
-    return _mat_cumdot_runner(A, factorint(M, multiple=True))
+    return _mat_cumdot_runner(A, factorint(N, multiple=True))
 
 
 def _mat_cumdot_runner(A: Tensor, factors: list[int]) -> Tensor:
@@ -389,7 +389,7 @@ def _mat_cumdot_runner(A: Tensor, factors: list[int]) -> Tensor:
     if not factors:
         return torch.stack(list(accumulate(A.unbind(-3), torch.matmul)), dim=-3)
 
-    # Split the M matrices into consecutive groups of `group`, take products
+    # Split the N matrices into consecutive groups of `group`, take products
     # within each group, then prefix the products of all earlier groups. The
     # earlier groups multiply from the left, as the matrices don't commute.
     A = A.unflatten(-3, (-1, group))

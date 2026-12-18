@@ -252,42 +252,38 @@ def newton_solve(
     This computes
 
     .. math::
-        y[t] = f(y[t - 1], x[t]; \theta), \quad t = 0, \dots, T - 1,
+        y[n] = f(y[n - 1], x[n]; \theta), \quad n = 0, \dots, N - 1,
 
-    starting from :math:`y[-1] = \text{init}`, for all :math:`t` at once, as
+    starting from :math:`y[-1] = \text{init}`, for all :math:`n` at once, as
     in `ParaRNN: Unlocking Parallel Training of Nonlinear RNNs for Large
     Language Models`_ (Danieli et al., 2026): each Newton step linearises
     :math:`f` about the current trajectory and solves the linear recurrence
     that results with :func:`philtorch.lpv.linear_recurrence` or
     :func:`philtorch.lpv.state_space_recursion`. A step makes one more
-    sample exact, so :math:`T` steps always suffice; a contractive :math:`f`
+    sample exact, so :math:`N` steps always suffice; a contractive :math:`f`
     needs far fewer. A step is halved until it decreases the norm of the
-    residual :math:`f(y[t - 1], x[t]; \theta) - y[t]`. The gradients are
+    residual :math:`f(y[n - 1], x[n]; \theta) - y[n]`. The gradients are
     those of the exact solution, taken at the returned trajectory, so they
     hold for the elements that converged, and are themselves differentiable.
 
-    :attr:`init` is a real floating-point tensor, and :attr:`y0` has its
-    dtype and device.
-
     Batch elements are solved independently. One is done when it converges,
-    once :math:`|f(y[t - 1], x[t]; \theta) - y[t]| \le \text{atol} +
-    \text{rtol}\, |y[t]|` for every :math:`t`, or diverges, when its
+    once :math:`|f(y[n - 1], x[n]; \theta) - y[n]| \le \text{atol} +
+    \text{rtol}\, |y[n]|` for every :math:`n`, or diverges, when its
     residual is not finite. A ``RuntimeWarning`` reports the
     elements that diverged or did not converge within :attr:`max_iter`
     steps; they return their last iterate.
 
     Args:
         func (Callable): the step :math:`f`, called as
-            ``func(y_prev, x_t, *params)`` on whole sequences or their
-            ends, with ``y_prev`` holding :math:`y[t - 1]` and ``x_t`` the
-            matching :math:`x[t]`: :attr:`x` cut to :math:`(B, T', *)`, the
-            leading dimensions of ``y_prev`` (a tuple stays a tuple). For a
-            1-D :attr:`init`, it acts elementwise on ``y_prev`` of any shape.
-            Otherwise ``y_prev`` has shape :math:`(*, M)`, with any leading
-            dimensions (:math:`(B, T', M)` here), and it acts on each sample
-            separately and returns the shape of ``y_prev``.
-        x (Tensor or tuple of Tensor): the inputs, of shape :math:`(B, T, *)`,
-            :math:`*` being any number of dimensions.
+            ``func(y_prev, x_n, *params)`` on whole sequences or parts of
+            them, with ``y_prev`` holding :math:`y[n - 1]` and ``x_n`` the
+            matching :math:`x[n]`: :attr:`x` cut to the leading dimensions of
+            ``y_prev`` (a tuple stays a tuple). For a 1-D :attr:`init`, it
+            acts elementwise on ``y_prev`` of any shape. Otherwise ``y_prev``
+            has shape :math:`(*, M)`, with any leading dimensions, and it acts
+            on each sample separately and returns the shape of ``y_prev``.
+        x (Tensor or tuple of Tensor): the inputs, of shape
+            :math:`(B, N, \dots)`, with any number of trailing dimensions.
         init (Tensor): the initial state :math:`y[-1]`, of shape
             :math:`(B, M)`, or :math:`(B)` for a scalar recurrence.
         params (tuple of Tensor, optional): the parameters :math:`\theta`,
@@ -319,10 +315,10 @@ def newton_solve(
             as ``unroll_factor``.
 
     Returns:
-        the trajectory :math:`y[0], \dots, y[T - 1]`, of shape
-        :math:`(B, T, M)` or :math:`(B, T)`, and the number of Newton steps
-        each batch element took, an int64 tensor of shape :math:`(B)` (0 if
-        :attr:`y0` already solves the recurrence). The counts are not
+        A tuple of two tensors, the trajectory :math:`y[0], \dots, y[N - 1]`,
+        of shape :math:`(B, N, M)` or :math:`(B, N)`, and the number of Newton
+        steps each batch element took, an int64 tensor of shape :math:`(B)` (0
+        if :attr:`y0` already solves the recurrence). The counts are not
         differentiable.
 
     Raises:
@@ -330,7 +326,7 @@ def newton_solve(
             :attr:`max_halvings` is negative, :attr:`params` is not a tuple of
             tensors, :attr:`init` is not 1-D or 2-D or not a real
             floating-point tensor, a tensor of :attr:`x` has fewer than 2
-            dimensions or a length :math:`T` of 0, the tensors of :attr:`x`
+            dimensions or a length :math:`N` of 0, the tensors of :attr:`x`
             differ in batch size or length, :attr:`init`'s batch size
             differs from :attr:`x`'s, :attr:`y0` is not of the shape of the
             output, or :attr:`y0` and :attr:`init` don't share a dtype and a
@@ -342,7 +338,7 @@ def newton_solve(
     Example::
 
         >>> from philtorch.nl import newton_solve
-        >>> # y[t] = tanh(0.5 y[t - 1] + x[t]), with x[t] = 0.5 and y[-1] = 0
+        >>> # y[n] = tanh(0.5 y[n - 1] + x[n]), with x[n] = 0.5 and y[-1] = 0
         >>> step = lambda y, x: torch.tanh(0.5 * y + x)
         >>> x = torch.full((1, 6), 0.5)
         >>> y, steps = newton_solve(step, x, torch.zeros(1))
@@ -351,7 +347,8 @@ def newton_solve(
         >>> steps
         tensor([3])
 
-    .. _ParaRNN\: Unlocking Parallel Training of Nonlinear RNNs for Large Language Models:
+    .. _ParaRNN\: Unlocking Parallel Training of Nonlinear RNNs for Large
+        Language Models:
         https://proceedings.iclr.cc/paper_files/paper/2026/file/57d8ebf4c2f050a6485f370d47656a9e-Paper-Conference.pdf
     """
     if max_iter <= 0:
@@ -370,7 +367,7 @@ def newton_solve(
                 f"Input tensor x must have at least 2 dimensions (batch, time), got {xi.shape}"
             )
         if xi.size(1) == 0:
-            raise ValueError("Sequence length T must be greater than 0")
+            raise ValueError("Sequence length N must be greater than 0")
         if xi.size(0) != x_tensors[0].size(0) or xi.size(1) != x_tensors[0].size(1):
             raise ValueError(
                 "All input tensors in x must have matching (batch, time) dimensions, "

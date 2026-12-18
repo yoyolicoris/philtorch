@@ -24,7 +24,7 @@ def _as_int(value: Any, message: str) -> int:
 def _initial_queues(
     zi: Sequence[Tensor] | None, delays: tuple[int, ...], batch_size: int, x: Tensor
 ) -> tuple[Tensor, ...]:
-    """Check :attr:`zi` and return one ``(B, m_i)`` initial queue per line."""
+    """Check :attr:`zi` and return one ``(B, d_i)`` initial queue per line."""
     if zi is None:
         return tuple(x.new_zeros(batch_size, delay) for delay in delays)
     if isinstance(zi, Tensor) or len(zi) != len(delays):
@@ -136,16 +136,16 @@ def delay_state_space(
 ) -> Tensor | tuple[Tensor, tuple[Tensor, ...]] | tuple[Tensor, tuple[Tensor, ...], Tensor]:
     r"""Compute the outputs of a state-space model with delay lines.
 
-    For delay lengths :math:`m_1, \dots, m_M`, with :math:`s_i[n]` the output
+    For delay lengths :math:`d_1, \dots, d_M`, with :math:`s_i[n]` the output
     of delay line :math:`i`, this computes the recursion of a feedback delay
     network,
 
     .. math::
-        \mathbf{s}[n + \mathbf{m}] &= A \mathbf{s}[n] + B \mathbf{x}[n], \\
+        \mathbf{s}[n + \mathbf{d}] &= A \mathbf{s}[n] + B \mathbf{x}[n], \\
         \mathbf{y}[n] &= C \mathbf{s}[n] + D \mathbf{x}[n],
 
-    where :math:`\mathbf{s}[n + \mathbf{m}]` stacks the :math:`s_i[n + m_i]`:
-    each line emits what was written into it :math:`m_i` steps earlier. With
+    where :math:`\mathbf{s}[n + \mathbf{d}]` stacks the :math:`s_i[n + d_i]`:
+    each line emits what was written into it :math:`d_i` steps earlier. With
     every delay equal to 1, this is :func:`state_space`, with the delay-line
     outputs as its states; :attr:`B`, :attr:`C`, :attr:`D` and
     :attr:`out_idx` follow the same conventions.
@@ -162,7 +162,7 @@ def delay_state_space(
     both equations, so :math:`A`, :math:`C` and :attr:`out_idx` all see it:
 
     .. math::
-        \mathbf{s}[n + \mathbf{m}] &= A \hat{\mathbf s}[n] + B \mathbf{x}[n], \\
+        \mathbf{s}[n + \mathbf{d}] &= A \hat{\mathbf s}[n] + B \mathbf{x}[n], \\
         \mathbf{y}[n] &= C \hat{\mathbf s}[n] + D \mathbf{x}[n].
 
     .. image:: /figures/delay_state_space_delay.svg
@@ -172,7 +172,7 @@ def delay_state_space(
     :math:`\mathbf{y}` is as without filters:
 
     .. math::
-        \mathbf{s}[n + \mathbf{m}] = \Gamma(A \mathbf{s})[n] + B \mathbf{x}[n].
+        \mathbf{s}[n + \mathbf{d}] = \Gamma(A \mathbf{s})[n] + B \mathbf{x}[n].
 
     .. image:: /figures/delay_state_space_matrix.svg
         :alt: The filters after A, on the feedback path only.
@@ -182,7 +182,7 @@ def delay_state_space(
     but :math:`\mathbf{y}` is as without filters:
 
     .. math::
-        \mathbf{s}[n + \mathbf{m}] &= A \hat{\mathbf s}[n] + B \mathbf{x}[n], \\
+        \mathbf{s}[n + \mathbf{d}] &= A \hat{\mathbf s}[n] + B \mathbf{x}[n], \\
         \mathbf{y}[n] &= C \mathbf{s}[n] + D \mathbf{x}[n].
 
     .. image:: /figures/delay_state_space_feedback.svg
@@ -196,9 +196,9 @@ def delay_state_space(
         x (Tensor): inputs, of shape :math:`(\text{batch}, N)` or
             :math:`(\text{batch}, N, F)`: :math:`\text{batch}` signals of
             :math:`N` samples, each sample a scalar or :math:`F` features.
-        delays (int, Sequence[int], or Tensor): the positive integer delay
-            lengths of the :math:`M` lines, as Python, NumPy or integer tensor
-            values; a scalar gives a single delay line.
+        delays (int, tuple of int or Tensor): the positive integer delay
+            lengths :math:`d_i` of the :math:`M` lines, as Python, NumPy or
+            integer tensor values; a scalar gives a single delay line.
         B (Tensor, optional): see :func:`state_space`. Default: ``None``: a
             2-D :attr:`x` enters the first delay line, and a 3-D one needs
             :math:`F = M`.
@@ -206,51 +206,43 @@ def delay_state_space(
             which outputs every delay line.
         D (Tensor, optional): see :func:`state_space`. Default: ``None``, no
             feedthrough.
-        zi (Sequence[Tensor], optional): the first outputs of each delay line,
-            :math:`s_i[0], \dots, s_i[m_i - 1]`, as one queue per line, of
-            shape :math:`(m_i)` or :math:`(\text{batch}, m_i)`. Default:
+        zi (tuple of Tensor, optional): the first outputs of each delay line,
+            :math:`s_i[0], \dots, s_i[d_i - 1]`, as one queue per line, of
+            shape :math:`(d_i)` or :math:`(\text{batch}, d_i)`. Default:
             ``None``, all zero.
         block_size (int, optional): the number of samples computed at once,
-            from 1 to :math:`\min_i m_i`. It doesn't change the outputs, and
+            from 1 to :math:`\min_i d_i`. It doesn't change the outputs, and
             the largest block is the fastest. Default: ``None``, which uses
-            :math:`\min_i m_i`.
+            :math:`\min_i d_i`.
         out_idx (int, optional): output only this delay line, instead of using
             :attr:`C`. Default: ``None``.
         absorption (Tensor, optional): the per-line filters :math:`\gamma_i`,
             as sections of shape :math:`(M, K, 5)` or
-            :math:`(\text{batch}, M, K, 5)`, :math:`K \ge 1`, one cascade of
-            :math:`K` sections per line, each section a row
-            :math:`b_0, b_1, b_2, a_1, a_2`, without :math:`a_0 = 1`, as in
-            :func:`sosfilt`, or as gains of shape :math:`(M)` or
-            :math:`(\text{batch}, M)`, one per line. The number of dimensions
-            tells them apart. It must have the dtype and device of :attr:`x`.
-            Default: ``None``, no filters.
+            :math:`(\text{batch}, M, K, 5)`, one cascade of :math:`K` sections
+            per line, each section a row :math:`b_0, b_1, b_2, a_1, a_2`,
+            without :math:`a_0 = 1`, as in :func:`sosfilt`, or as gains of
+            shape :math:`(M)` or :math:`(\text{batch}, M)`, one per line. The
+            number of dimensions tells them apart. Default: ``None``, no
+            filters.
         absorption_zi (Tensor, optional): the initial states of the cascades,
             as the ``zi`` of :func:`sosfilt` for each line, of shape
-            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`. It must have
-            the dtype and device of :attr:`x`, and be ``None`` for gains, which
-            have no state. Needs :attr:`absorption`. Default: ``None``, all
-            zero.
+            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`. Gains have
+            no state. Default: ``None``, all zero.
         absorption_position (str, optional): where the filters are:
-            ``"delay"``, ``"matrix"`` or ``"feedback"``, as above. A value
-            other than ``"delay"`` needs :attr:`absorption`. Default:
+            ``"delay"``, ``"matrix"`` or ``"feedback"``, as above. Default:
             ``"delay"``.
-        unroll_factor (int, optional): the ``unroll_factor`` of the filters'
-            recursion, which runs on blocks of at most :attr:`block_size`
-            samples (see :func:`state_space`). With ``None``, it runs native
-            kernels. With an integer :math:`\ge 1`, it runs PyTorch ops on any
-            device, as a sequential loop when the integer is 1 or at least
-            :attr:`block_size`. Gains ignore it. Needs :attr:`absorption`.
-            Default: ``None``.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`,
+            for the filters' recursion, which runs on blocks of at most
+            :attr:`block_size` samples. Gains ignore it. Default: ``None``.
 
     Returns:
         the outputs, of shape :math:`(\text{batch}, N)` with :attr:`out_idx` or
-        a :math:`(M)` or :math:`(\text{batch}, M)` :attr:`C`,
-        :math:`(\text{batch}, N, P)` with :math:`P` outputs, or
+        a :attr:`C` of shape :math:`(M)` or :math:`(\text{batch}, M)`,
+        :math:`(\text{batch}, N, P)` with a :attr:`C` of :math:`P` rows, or
         :math:`(\text{batch}, N, M)` without :attr:`C`. With :attr:`zi`, the
         pair ``(y, zf)``, where ``zf`` is a tuple of the next outputs of each
-        delay line, :math:`s_i[N], \dots, s_i[N + m_i - 1]`, one queue per
-        line, of shape :math:`(\text{batch}, m_i)`: pass it as :attr:`zi` to
+        delay line, :math:`s_i[N], \dots, s_i[N + d_i - 1]`, one queue per
+        line, of shape :math:`(\text{batch}, d_i)`: pass it as :attr:`zi` to
         continue.
         With :attr:`absorption` as sections, and :attr:`zi` or
         :attr:`absorption_zi`, the triple ``(y, zf, absorption_zf)``, where
@@ -262,26 +254,26 @@ def delay_state_space(
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D; if a delay or
             :attr:`block_size` is invalid, or :attr:`zi` does not hold one
-            queue per delay line, each of shape :math:`(m_i)` or
-            :math:`(\text{batch}, m_i)`; if :attr:`A` is not of shape
+            queue per delay line, each of shape :math:`(d_i)` or
+            :math:`(\text{batch}, d_i)`; if :attr:`A` is not of shape
             :math:`(M, M)` or :math:`(\text{batch}, M, M)`; if
             :attr:`B` is ``None`` and a 3-D :attr:`x` does not have
             :math:`F = M`, if :attr:`B`, :attr:`C` or :attr:`D` has a shape
             that :func:`state_space` rejects, or if :attr:`D` gives a
             different number of outputs from :attr:`C`, :attr:`out_idx` or
             the states; if both :attr:`C` and :attr:`out_idx` are given; if
-            :attr:`absorption` does not have 1 to 4 dimensions, its lines or
-            batch size do not match :math:`M` or that of :attr:`x`, its
-            sections do not have 5 coefficients, or it has no section; if
-            :attr:`absorption_zi` is not of shape :math:`(M, K, 2)` or
-            :math:`(\text{batch}, M, K, 2)`, or is given with gains; if
-            :attr:`absorption_zi`, :attr:`unroll_factor` or an
+            :attr:`absorption` does not have 1 to 4 dimensions, its lines do
+            not match :math:`M`, its sections do not have 5 coefficients, or
+            it has no section; if :attr:`absorption_zi` is not of shape
+            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`, or is given
+            with gains; if :attr:`absorption_zi`, :attr:`unroll_factor` or an
             :attr:`absorption_position` other than ``"delay"`` is given
             without :attr:`absorption`; if :attr:`unroll_factor` is below 1;
             if :attr:`absorption_position` is not ``"delay"``, ``"matrix"``
-            or ``"feedback"``; or if :attr:`A`, :attr:`B`, :attr:`C`,
-            :attr:`D`, a queue in :attr:`zi`, :attr:`absorption` or
-            :attr:`absorption_zi` differ from :attr:`x` in dtype or device.
+            or ``"feedback"``; if two batched arguments have different batch
+            sizes; or if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`,
+            :attr:`x`, a queue in :attr:`zi`, :attr:`absorption` and
+            :attr:`absorption_zi` don't share a dtype and a device.
         TypeError: if a queue in :attr:`zi`, :attr:`absorption` or
             :attr:`absorption_zi` is not a tensor, or :attr:`unroll_factor`
             is not an integer.
@@ -292,7 +284,7 @@ def delay_state_space(
     Example::
 
         >>> from philtorch.lti import delay_state_space
-        >>> # m_1 = 3, s[n + 3] = 0.5 s[n] + x[n], y[n] = s[n]
+        >>> # d_1 = 3, s[n + 3] = 0.5 s[n] + x[n], y[n] = s[n]
         >>> x = torch.tensor([[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]])
         >>> delay_state_space(torch.tensor([[0.5]]), x, [3]).squeeze(-1)
         tensor([[0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.5000]])
@@ -383,7 +375,7 @@ def delay_state_space(
         flat = (read @ filter_C.unsqueeze(-1)).squeeze(-1) + filter_D.unsqueeze(1) * flat
         return flat.reshape(batch_size, M, length).permute(0, 2, 1), h[:, -1]
 
-    # Line i reads the stream initial ++ s at position t - m_i for time t. The
+    # Line i reads the stream initial ++ s at position t - d_i for time t. The
     # stream is kept in chunks of block_size samples of all lines, behind a
     # prefix that holds the initial queues right-aligned. The prefix is the
     # shortest multiple of block_size covering the longest delay, so the
@@ -396,8 +388,8 @@ def delay_state_space(
             [F.pad(queue, (prefix - delay, 0)) for queue, delay in zip(initial, delays)], -1
         ).split(block_size, dim=1)
     )
-    # Line i reads chunks (prefix - m_i) // block_size through
-    # (prefix - m_i + block_size - 1) // block_size.
+    # Line i reads chunks (prefix - d_i) // block_size through
+    # (prefix - d_i + block_size - 1) // block_size.
     needed = sorted(
         {(prefix - delay + k) // block_size for delay in delays for k in (0, block_size - 1)}
     )

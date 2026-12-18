@@ -150,7 +150,7 @@ def cspline(
     1993).
 
     Args:
-        x (Tensor): signals, of shape :math:`(B, L)`.
+        x (Tensor): signals, of shape :math:`(B, N)`.
         parallel_form (bool, optional): sum a causal and an anticausal filter
             if ``True``, or cascade them if ``False``; both give the same
             coefficients. Default: ``True``.
@@ -158,12 +158,11 @@ def cspline(
             Default: ``False``.
         lamb (float, optional): the smoothing coefficient; only ``0.0`` is
             implemented. Default: ``0.0``.
-        unroll_factor (int, optional): see
-            :func:`~philtorch.lti.linear_recurrence`, which runs the filters.
-            Default: ``None``.
+        unroll_factor (int, optional): as in
+            :func:`~philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
-        Tensor: the coefficients, of shape :math:`(B, L)`.
+        the coefficients, of shape :math:`(B, N)`.
 
     Raises:
         ValueError: if :attr:`unroll_factor` is below 1.
@@ -197,12 +196,10 @@ def cubic_spline(
     Processing: Part II—Efficient Design and Applications`_ (Unser et al.,
     1993), and evaluates the spline at :attr:`m` points per sample interval.
     The spline passes through the original samples; with
-    :attr:`scipy_padding`, only approximately for short signals, as SciPy's
-    does.
+    :attr:`scipy_padding`, it does so only approximately for short signals.
 
     Args:
-        x (Tensor): signals, of shape :math:`(B, L)`. Unlike SciPy, the batch
-            dimension is required.
+        x (Tensor): signals, of shape :math:`(B, N)`.
         m (int): the upsampling factor, at least 1.
         scipy_padding (bool, optional): the boundary condition. If ``True``,
             the signal is extended by mirror symmetry as in
@@ -216,13 +213,12 @@ def cubic_spline(
             the same result. Default: ``True``.
         lamb (float, optional): the smoothing coefficient; only ``0.0`` is
             implemented. Default: ``0.0``.
-        unroll_factor (int, optional): see
-            :func:`~philtorch.lti.linear_recurrence`, which runs the filters.
-            Default: ``None``.
+        unroll_factor (int, optional): as in
+            :func:`~philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
-        the upsampled signals, of shape :math:`(B, (L - 1) m + 1)`. With
-        ``m=1``, :attr:`x` itself.
+        the upsampled signals, of shape :math:`(B, (N - 1) m + 1)`. With
+        ``m=1``, it is :attr:`x` itself.
 
     Raises:
         ValueError: if :attr:`m` is not an integer of at least 1,
@@ -235,7 +231,7 @@ def cubic_spline(
     Example::
 
         >>> from philtorch.lti import cubic_spline
-        >>> # m = 4: 4 points per sample interval, (16 - 1) * 4 + 1 = 61 in all
+        >>> # N = 16, m = 4: (N - 1) m + 1 = 61 points
         >>> t = torch.arange(16, dtype=torch.float64)
         >>> x = torch.cos(t / 3).unsqueeze(0)
         >>> y = cubic_spline(x, 4)
@@ -413,23 +409,18 @@ def resample(
     :math:`\rho` times the lower Nyquist frequency, under a Kaiser window of
     shape :math:`\beta` over :math:`N_z` zero crossings per side, as in `A
     flexible sampling-rate conversion method`_ (Smith and Gossett, 1984).
-    Samples outside :attr:`x` count as zero. The filter also acts at equal
-    rates, where it low-passes at :math:`\rho` times the Nyquist frequency,
-    unlike :func:`scipy.signal.resample_poly`, which then copies the input.
-    ``float32`` accumulation may miss the precision targets of ``"HQ"`` and
-    ``"VHQ"``: use ``float64`` for them.
+    Unlike :func:`scipy.signal.resample`, which takes the number of output
+    samples and treats the signal as periodic, this function takes the two
+    sampling rates, and samples outside :attr:`x` count as zero. The filter
+    also acts at equal rates, where it low-passes at :math:`\rho` times the
+    Nyquist frequency. ``float32`` accumulation may miss the precision targets
+    of ``"HQ"`` and ``"VHQ"``: use ``float64`` for them.
 
     Derivatives of any order exist in :attr:`x`, and in :attr:`rolloff` and
     :attr:`beta` when they are 0-D tensors.
 
-    Note:
-        A tensor :attr:`rolloff` costs a host sync and a graph break under
-        :func:`torch.compile`, as its value sets the number of taps, which its
-        gradient holds fixed.
-
     Args:
-        x (Tensor): signals, of shape :math:`(B, T)`, in a floating-point
-            dtype (``float16``, ``bfloat16``, ``float32`` or ``float64``).
+        x (Tensor): signals, of shape :math:`(B, N)`.
         orig_freq (int): the sampling rate of :attr:`x`, a positive integer.
         new_freq (int): the sampling rate of the output, a positive integer.
         quality (str or None, optional): filter design preset, from
@@ -452,17 +443,18 @@ def resample(
             override the preset's values. Default: ``"HQ"``.
         rolloff (float or Tensor, optional): the filter cutoff
             :math:`\rho \in (0, 1]` as a fraction of the lower Nyquist
-            frequency. Default: ``None``.
+            frequency. Default: ``None``, the preset's.
         beta (float or Tensor, optional): the Kaiser window shape parameter
             :math:`\beta \ge 0`; a tensor's sign is ignored. Default:
-            ``None``.
+            ``None``, the preset's.
         num_zeros (int, optional): the number of zero-crossings
-            :math:`N_z \ge 1` per side of the sinc mainlobe. Default: ``None``.
+            :math:`N_z \ge 1` per side of the sinc mainlobe. Default:
+            ``None``, the preset's.
 
     Returns:
-        the resampled signals, of shape :math:`(B, L_{\text{out}})`, where
-        :math:`L_{\text{out}} = \lceil T \cdot \text{new\_freq} /
-        \text{orig\_freq} \rceil`.
+        the resampled signals, of shape
+        :math:`(B, \lceil N \cdot \text{new\_freq} / \text{orig\_freq}
+        \rceil)`.
 
     Raises:
         ValueError: if :attr:`x` is not a 2-D floating-point tensor, if
@@ -477,6 +469,11 @@ def resample(
             :attr:`rolloff`, lower :attr:`num_zeros`, or approximate the ratio.
         NotImplementedError: on CUDA, if :attr:`x` is not float16, bfloat16,
             float32 or float64, which the kernel takes.
+
+    Note:
+        A tensor :attr:`rolloff` costs a host sync and a graph break under
+        :func:`torch.compile`, as its value sets the number of taps, which its
+        gradient holds fixed.
 
     Example::
 
@@ -498,7 +495,7 @@ def resample(
         https://doi.org/10.1109/ICASSP.1984.1172555
     """
     if x.dim() != 2:
-        raise ValueError(f"x must be 2D (B, T), got {x.dim()}D")
+        raise ValueError(f"x must be 2D (B, N), got {x.dim()}D")
     if not x.is_floating_point():
         raise ValueError(f"x must be a floating-point tensor, got {x.dtype}")
 

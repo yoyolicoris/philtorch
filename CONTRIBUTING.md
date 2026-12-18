@@ -76,7 +76,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Returns and Raises:** give the shapes, and the dtype and device when they aren't the input's.
   List the exceptions bad input triggers, `NotImplementedError` included, but not `TypeError` for an unknown keyword.
   - The docs show the return annotation as the type: make it exact, such as `Tensor | tuple[Tensor, Tensor]` when an optional argument adds outputs.
-    `Returns:` names no type.
+    `Returns:` names no type, but gives a tuple's length and which outputs can be `None`.
   - With an initial state `zi`, the final state is returned only when `zi` is given.
     Give its shape, and say whether a shared `zi` gives one final state per signal.
   - Say when an output can be empty, such as a direct term of a filter with fewer zeros than poles.
@@ -98,12 +98,12 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   Use a symbol only for what the function takes, returns or computes, and words for what the caller handles alone.
 - **Numbers by example, not in the text.** Measured errors, timings and speed-ups go in pull requests and issue artifacts.
   State accuracy qualitatively, as SciPy's `sosfilt` does ("designed to minimize numerical precision errors for high-order filters").
-  - An example may show the stabler of two ways to compute something, as NumPy's `expm1` does: comment the right value, then print both ways on a case where they plainly differ.
+  - An example may show the stabler of two ways, as NumPy's `expm1` does, printing both on a case where they plainly differ.
   - Don't show tolerances or thresholds, such as `atol`.
 - **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy or NumPy function that changes a call or its output.
   It doesn't state a limitation that no argument avoids.
   It doesn't repeat Args, Returns, Raises, the main text or a package convention.
-  A docstring has at most one `Note:`.
+  A docstring has at most one `Note:`, after Raises.
 - **Say it once.** State a point that functions share, such as an argument's layout or a precision caveat, on one of them, and refer to it from the others: "as in :func:`sosfilt`".
   Likewise, Args don't restate what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
   They give what Raises can't: shapes, meaning and sharing.
@@ -119,10 +119,12 @@ Write signals with brackets.
 | Symbol | Meaning |
 |---|---|
 | `x[n]`, `y[n]` | input and output at sample `n` |
+| `N`, `N'` | the number of steps, `N'` of `dtw`'s second sequence |
+| `P`, `F` | outputs and inputs (or features) per step |
 | `H(z) = B(z) / A(z)` | transfer function, in powers of `z^{-1}` only |
 | `b_i`, `a_j`; `i`, `j` | numerator and denominator coefficients; the indices of their sums, and of an FIR sum: `y[n] = sum_{i=0}^{M} b_i x[n - i]` |
-| `M`, `M_b`, `M_a` | the order (of a recursion, a numerator, a denominator) |
-| `K`, `l` | the number of second-order sections, and their index, `l = 1, ..., K` |
+| `M`, `M_b`, `M_a` | the order (of a recursion, a numerator, a denominator), or a matrix size |
+| `K`, `l` | the number of second-order or waveguide sections, and the index of a second-order one, `l = 1, ..., K` |
 | `g` | a direct gain |
 | `F(z)`, `f_i` | the FIR part of an expansion, and its coefficients |
 | `r_i`, `p_i`, `j_i` | residues, poles and powers of a partial fraction expansion, one per term |
@@ -132,10 +134,13 @@ Write signals with brackets.
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of lattice stage `m` |
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of normalised lattice stage `m`; `c_j` for junction `j` of a normalised waveguide |
-| `S`, `j` | the number of waveguide sections and its junction index, `j = 0, ..., S`; in `sos2tf`, `sos2ss` and `sosfilt`, the flat number of sections of all the filters |
+| `j` | a waveguide's junction index, `j = 0, ..., K` |
+| `S` | the number of HMM states; in `sos2tf`, `sos2ss` and `sosfilt`, that of all the filters' sections; in `ctc_loss`, the target length |
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |
 | `g_i` | the gain of section `i` of a waveguide |
-| `D` | a delay in samples |
+| `D` | a delay in samples, or a feedthrough matrix |
+| `\mathbf{z}_i` | the initial state `zi` |
+| `\Sigma_0`, `\hat{\Sigma}_n` | Kalman covariances |
 | `\text{batch}` | the batch size in a docstring that takes, returns or shows a matrix `B`, and in `tf2latc`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |
 
@@ -176,13 +181,8 @@ The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs ever
 - **The issue.** When a new minor's release notes are published, `scripts/pytorch_release_impact.py` opens an issue "PyTorch X.Y release impact".
   It links the notes and adds a brief summary of what changed, how it affects PhilTorch and what to do.
   GitHub Copilot CLI writes the summary, which can be wrong: check it against the notes.
-  Without the token below, the issue has the link only.
+  Without the `COPILOT_GITHUB_TOKEN` secret (see `update-pytorch.yml`), the issue has the link only.
   If Copilot fails, no issue is opened and the next run tries again.
-- **The Copilot token.** Copilot CLI can't use `GITHUB_TOKEN`, as the repository belongs to a user.
-  Create a fine-grained personal access token at github.com/settings/personal-access-tokens/new, owned by your personal account and with the "Copilot Requests" account permission.
-  Store it as the repository secret `COPILOT_GITHUB_TOKEN`.
-  Each run counts against that account's Copilot plan, about one request per PyTorch minor release.
-  The repository variable `COPILOT_MODEL` picks the model (default `auto`).
 
 To update by hand, run `python scripts/update_torch_matrix.py`, which edits the files in place.
 For the issue, run the steps of the workflow's `impact` job by hand, adding `--dry-run` to `--post` to print the issue instead of opening it.

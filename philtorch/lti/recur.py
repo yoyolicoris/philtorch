@@ -25,11 +25,8 @@ def linear_recurrence(
         init (Tensor): the initial value :math:`h[0]`, of shape :math:`()`,
             :math:`(1)` or :math:`(B)`.
         x (Tensor): input sequences, of shape :math:`(B, N)`.
-        unroll_factor (int, optional): ``None`` (the default) runs a kernel
-            chosen by device and dtype, and raises where none takes the
-            input. ``1`` runs the sequential PyTorch loop, as does :math:`N`
-            or more; a value from 2 to :math:`N - 1` runs a block-unrolled
-            PyTorch recursion with blocks of that length. Default: ``None``.
+        unroll_factor (int, optional): as in
+            :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
         :math:`h[1], \dots, h[N]`, of shape :math:`(B, N)`.
