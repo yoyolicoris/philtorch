@@ -1304,7 +1304,7 @@ _LTI_INTERP_CASES = [
     pytest.param(  # m = 1 returns x
         lambda: lti.cubic_spline(_ones(1, 4), 1, unroll_factor=0),
         "unroll_factor must be None or at least 1",
-        id="unroll_factor-m-1",
+        id="cubic_spline-unroll_factor-m-1",
     ),
     pytest.param(  # one sample runs no recursion
         lambda: lti.interp.cspline(_ones(1, 1), unroll_factor=0),

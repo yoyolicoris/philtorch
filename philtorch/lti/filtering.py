@@ -1668,9 +1668,8 @@ def _forward_backward(
             f"Input signal length {x.size(-1)} must be greater than pad length {padlen}."
         )
     if padlen > 0:
-        # (B, 1, N): "reflect" and "replicate" take no signals only with a channel dimension
-        padded = F.pad(x.view(-1, 1, x.size(-1)), (padlen, padlen), mode=padmode)
-        x = padded.view(*x.shape[:-1], padded.size(-1))
+        # a channel dimension: "reflect" and "replicate" take no signals only with one
+        x = F.pad(x.unsqueeze(-2), (padlen, padlen), mode=padmode).squeeze(-2)
     y = run(x).flip(-1)
     y = run(y).flip(-1)
     return y[..., padlen:-padlen] if padlen > 0 else y
