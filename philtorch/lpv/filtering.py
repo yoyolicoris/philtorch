@@ -160,10 +160,9 @@ def allpole(
             and a device, if they have the wrong number of dimensions, if a
             batched argument has a batch size other than that of :attr:`x` (one
             for an unbatched :attr:`x`), or if the other shapes do not match.
-        NotImplementedError: if :attr:`x` is floating point or complex but not
-            ``torch.float16``, ``torch.bfloat16``, ``torch.float32``,
-            ``torch.float64``, ``torch.complex32``, ``torch.complex64`` or
-            ``torch.complex128``.
+        NotImplementedError: if :attr:`x` is of a float8 dtype such as
+            float8_e4m3fn: this function takes float16, bfloat16, float32,
+            float64, complex32, complex64 and complex128 only.
         RuntimeError: on CUDA and MPS, if :math:`M` is larger than 1024.
 
     Example::
@@ -266,9 +265,10 @@ def lfilter(
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state, of shape :math:`(B, M)`, or :math:`(N)` and :math:`(M)`
-        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched; a
-        shared :attr:`zi` with batched signals still gives one final state per
-        signal. The final state is empty for a pure gain.
+        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched;
+        a shared :attr:`zi` with batched signals still gives one final state
+        per signal. A pure gain has :math:`M = 0`: no :attr:`a` coefficients
+        and one :attr:`b`, so the final state has no entries.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`a`, :attr:`zi` and :attr:`x` don't
@@ -281,14 +281,14 @@ def lfilter(
             ``unroll_factor`` is below 1.
         TypeError: with the ``'ssm'`` backend, if ``unroll_factor`` is not an
             integer.
-        NotImplementedError: with ``backend='ssm'`` and ``unroll_factor=None``,
-            if no native kernel takes the input, such as :math:`M > 128` (64
-            complex) on CUDA and MPS; with ``backend='torchlpc'``, for
-            ``form='tdf2'`` or an :attr:`x` that is floating point or complex
-            but not ``torch.float16``, ``torch.bfloat16``, ``torch.float32``,
-            ``torch.float64``, ``torch.complex32``, ``torch.complex64`` or
-            ``torch.complex128``.
-        RuntimeError: with ``backend='torchlpc'``, on CUDA and MPS, if the order
+        NotImplementedError: with ``backend="ssm"`` and
+            ``unroll_factor=None``, if no native kernel takes the input, such
+            as :math:`M > 128` (64 complex) on CUDA and MPS; with
+            ``backend="torchlpc"``, for ``form="tdf2"``, or for an :attr:`x` of
+            a float8 dtype such as float8_e4m3fn: the backend takes
+            float16, bfloat16, float32, float64, complex32, complex64 and
+            complex128 only.
+        RuntimeError: with ``backend="torchlpc"``, on CUDA and MPS, if the order
             of :attr:`a` is larger than 1024.
 
     Example::
@@ -518,13 +518,18 @@ def waveguide(
 
     This is :func:`philtorch.lti.waveguide`, which explains the waves, the
     junctions and the arguments, with the reflection coefficients
-    :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`:
+    :math:`k_j[n]` and the gains :math:`g_l[n]` of the sections
+    :math:`l = 1, \dots, S` of step :math:`n`, section :math:`l` lying between
+    junctions :math:`l - 1` and :math:`l`.
+    As there, the waves :math:`R_j` (right-going) and :math:`L_{j+1}`
+    (left-going) arrive at junction :math:`j`, and :math:`R'_j` and
+    :math:`L'_j` leave it:
 
     .. image:: /figures/waveguide_lpv.svg
         :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
             its reflection coefficient k_j[n], joined by the sections 1 to S,
             which carry the right-going waves on the upper path and the
-            left-going waves on the lower path, each through the gain g_i[n]
+            left-going waves on the lower path, each through the gain g_l[n]
             and half a sample of delay.
 
     .. image:: /figures/waveguide_junction_lpv.svg
@@ -535,7 +540,7 @@ def waveguide(
 
     Junction :math:`j` scatters with :math:`k_j[n]`, at step :math:`n` for an
     even :math:`j` and half a sample later for an odd one, and the waves that
-    leave it take the gain :math:`g_i[n]` of the section they enter. With
+    leave it take the gain :math:`g_l[n]` of the section they enter. With
     ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
     junctions:
 
@@ -544,7 +549,7 @@ def waveguide(
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
-    Then, if :math:`|k_j[n]| \le 1` and :math:`|g_i[n]| \le 1` at every step
+    Then, if :math:`|k_j[n]| \le 1` and :math:`|g_l[n]| \le 1` at every step
     and there is no input, the energy of the state, the sum of squares of its
     entries, never increases from one step to the next, however the
     coefficients vary; with Kelly-Lochbaum junctions it can.
@@ -571,7 +576,7 @@ def waveguide(
             :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
         left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``, no output.
-        gain (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
+        gain (Tensor, optional): the gains :math:`g_l[n]` of the sections, of
             shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share them,
             with step :math:`n` along the second-to-last dimension and
             :math:`g_1, \dots, g_S` along the last. Default: ``None``, all 1.

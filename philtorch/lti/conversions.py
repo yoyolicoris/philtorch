@@ -364,11 +364,14 @@ def wg2ss(
     r"""Convert a waveguide to a state-space model.
 
     The matrices are those of the model of :func:`~philtorch.lti.state_space`
-    that runs :func:`~philtorch.lti.waveguide`, which defines the waves, the
-    junctions and the arguments. The state :math:`\mathbf{h}[n]` holds the
-    :math:`S` waves that arrive at the even junctions at step :math:`n`, one
-    per section, :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`i - 1` is
-    the wave in section :math:`i`. The input :math:`\mathbf{x}[n]` has
+    that runs :func:`~philtorch.lti.waveguide`, which defines the junctions
+    and the arguments. Junction :math:`j` receives the wave :math:`R_j` from
+    the left and :math:`L_{j+1}` from the right, and sends out :math:`R'_j`
+    to the right and :math:`L'_j` to the left. The state
+    :math:`\mathbf{h}[n]` holds the :math:`S` waves that arrive at the even
+    junctions at step :math:`n`, one per section,
+    :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`l - 1` is the wave in
+    section :math:`l`. The input :math:`\mathbf{x}[n]` has
     :math:`F` entries, one per index of :attr:`right_in_idx` and
     :attr:`left_in_idx`, and the output :math:`\mathbf{y}[n]` has :math:`P`,
     one per index of :attr:`out_idx`, :attr:`right_out_idx` and
@@ -378,11 +381,11 @@ def wg2ss(
     :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
     the section gains, half a sample is the scattering of the junctions of one
     parity, followed by :math:`G`. The subscripts e and o mark the even and
-    the odd junctions: :math:`K_\text{e}` scatters at the even ones and
-    :math:`K_\text{o}` at the odd ones. For an even :math:`S`,
+    the odd junctions: :math:`S_\text{e}` scatters at the even ones and
+    :math:`S_\text{o}` at the odd ones. For an even :math:`S`,
 
     .. math::
-        K_\text{e} = \begin{bmatrix}
+        S_\text{e} = \begin{bmatrix}
             -k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
             0 & k_2 & 1 - k_2 & \cdots & 0 & 0 & 0 \\
             0 & 1 + k_2 & -k_2 & \cdots & 0 & 0 & 0 \\
@@ -393,7 +396,7 @@ def wg2ss(
         \end{bmatrix},
 
     .. math::
-        K_\text{o} = \begin{bmatrix}
+        S_\text{o} = \begin{bmatrix}
             k_1 & 1 - k_1 & 0 & \cdots & 0 & 0 \\
             1 + k_1 & -k_1 & 0 & \cdots & 0 & 0 \\
             0 & 0 & k_3 & \cdots & 0 & 0 \\
@@ -402,16 +405,16 @@ def wg2ss(
             0 & 0 & 0 & \cdots & 1 + k_{S-1} & -k_{S-1}
         \end{bmatrix};
 
-    for an odd :math:`S`, :math:`K_\text{o}` ends with :math:`k_S` and
-    :math:`K_\text{e}` with the block of junction :math:`S - 1`. These shapes
+    for an odd :math:`S`, :math:`S_\text{o}` ends with :math:`k_S` and
+    :math:`S_\text{e}` with the block of junction :math:`S - 1`. These shapes
     hold from :math:`S = 3`; with fewer sections only the blocks of the
-    junctions that exist remain: :math:`K_\text{e} = [-k_0]` and
-    :math:`K_\text{o} = [k_1]` for :math:`S = 1`, and
-    :math:`K_\text{e} = \operatorname{diag}(-k_0, k_2)` with
-    :math:`K_\text{o}` the block of junction 1 for :math:`S = 2`. With
+    junctions that exist remain: :math:`S_\text{e} = [-k_0]` and
+    :math:`S_\text{o} = [k_1]` for :math:`S = 1`, and
+    :math:`S_\text{e} = \operatorname{diag}(-k_0, k_2)` with
+    :math:`S_\text{o}` the block of junction 1 for :math:`S = 2`. With
     ``normalised=True``, :math:`c_j = \sqrt{1 - k_j^2}` replaces
-    :math:`1 + k_j` and :math:`1 - k_j` in :math:`K_\text{e}` and
-    :math:`K_\text{o}`.
+    :math:`1 + k_j` and :math:`1 - k_j` in :math:`S_\text{e}` and
+    :math:`S_\text{o}`.
 
     The odd junctions scatter half a sample after the even ones, so the inputs
     and outputs come in two parts. :math:`U_\text{e}` and :math:`U_\text{o}`
@@ -422,9 +425,9 @@ def wg2ss(
     entries are 0. Then
 
     .. math::
-        A = G K_\text{o} G K_\text{e}, \qquad
-        B = G K_\text{o} G U_\text{e} + G U_\text{o}, \qquad
-        C = Y_\text{e} + Y_\text{o} G K_\text{e}, \qquad
+        A = G S_\text{o} G S_\text{e}, \qquad
+        B = G S_\text{o} G U_\text{e} + G U_\text{o}, \qquad
+        C = Y_\text{e} + Y_\text{o} G S_\text{e}, \qquad
         D = Y_\text{o} G U_\text{e}.
 
     :math:`U_\text{e}` and :math:`U_\text{o}` have a column per input, in the
@@ -501,7 +504,7 @@ def wg2ss(
 
     Example::
 
-        >>> from philtorch.lti import wg2ss
+        >>> from philtorch.lti import state_space, wg2ss
         >>> # S = 2 sections, k_0 = k_1 = k_2 = 0
         >>> k = torch.zeros(3)
         >>> A, B, C, D = wg2ss(
@@ -511,9 +514,13 @@ def wg2ss(
         >>> A.shape
         torch.Size([2, 2])
         >>> # the input enters entry 1 of h, the wave R_2, and the output reads
-        >>> # it: y[n] = x[n - 1]
+        >>> # it
         >>> B.flatten(), C.flatten()
         (tensor([0., 1.]), tensor([0., 1.]))
+        >>> # the input crosses the two sections in one sample: y[n] = x[n - 1]
+        >>> x = torch.tensor([[1.0, 2.0, 3.0]])
+        >>> state_space(A, x[..., None], B, C, D).flatten()
+        tensor([0., 1., 2.])
     """
     if k.dtype not in _REAL_DTYPES:
         raise ValueError(f"k must be float16, bfloat16, float32 or float64, got {k.dtype}.")
@@ -645,21 +652,20 @@ def unique_roots(
         tol (float, optional): the distance within which two roots are
             considered equal. Default: 1e-3.
         rtype (str, optional): the unique root of a group: its largest root
-            (``'max'`` or ``'maximum'``) or its smallest (``'min'`` or
-            ``'minimum'``), complex roots being compared by their real parts,
-            then by their imaginary parts, or the mean of its roots
-            (``'avg'`` or ``'mean'``). Default: ``'min'``.
+            (``"max"`` or ``"maximum"``), its smallest (``"min"`` or
+            ``"minimum"``), or the mean of its roots (``"avg"`` or
+            ``"mean"``). Complex roots are compared by their real parts, then
+            by their imaginary parts. Default: ``"min"``.
 
     Returns:
-        the unique roots, of :attr:`p`'s dtype, and their multiplicities, of
-        dtype ``torch.int64``, both of shape :math:`(U)`, where :math:`U` is
-        the number of groups, and for a 2-D :attr:`p` also the batch index of
-        each, of shape :math:`(U)` and dtype ``torch.int64``, so two tensors
-        or three. The groups are in
-        the order of their first roots, one row of :attr:`p` after the other,
-        so the output is flat, not padded: use the batch indices in scatter
-        operations such as :meth:`torch.Tensor.index_add`. All are empty,
-        :math:`U = 0`, when :attr:`p` has no roots.
+        the unique roots, of :attr:`p`'s dtype, their multiplicities, of dtype
+        ``torch.int64``, and, for a 2-D :attr:`p` only, the batch index of each
+        group, the row of :attr:`p` it comes from, of dtype ``torch.int64``.
+        Each is of shape :math:`(U)`, with :math:`U` the number of groups, and
+        empty, :math:`U = 0`, when :attr:`p` has no roots. The groups are in the
+        order of their first roots, one row of :attr:`p` after the other, so
+        the output is flat, not padded: use the batch indices in scatter
+        operations such as :meth:`torch.Tensor.index_add`.
 
     Raises:
         ValueError: if :attr:`p` is not 1-D or 2-D, or neither floating-point
@@ -711,7 +717,7 @@ def residuez(
     .. math::
         H(z) = F(z) + \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
 
-    as SciPy does, or, with ``delayed_form=True``, of
+    or, with ``delayed_form=True``, of the delayed form
 
     .. math::
         H(z) = F(z)
@@ -738,10 +744,10 @@ def residuez(
         tol (float, optional): the distance within which two poles are
             considered equal, as in :func:`unique_roots`. Default: 1e-3.
         rtype (str, optional): how to choose the pole of a group of equal poles,
-            as in :func:`unique_roots`. Default: ``'avg'``.
-        delayed_form (bool, optional): if ``True``, delay the fractions until
-            the direct term has ended, as :func:`lfilter`'s ``delayed_form``
-            does. Default: ``False``.
+            as in :func:`unique_roots`. Default: ``"avg"``.
+        delayed_form (bool, optional): if ``True``, expand into the delayed
+            form, as :func:`lfilter`'s ``delayed_form`` does. Default:
+            ``False``, the form SciPy returns.
 
     Returns:
         the residues :math:`r` and the poles :math:`p`, both complex and of
@@ -842,20 +848,10 @@ def invresz(
 ) -> tuple[Tensor, Tensor]:
     r"""Convert a partial fraction expansion to transfer function coefficients.
 
-    This is the inverse of :func:`residuez`: it multiplies out
-
-    .. math::
-        H(z) = F(z) + \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
-
-    or, with ``delayed_form=True``,
-
-    .. math::
-        H(z) = F(z)
-             + z^{-M_k} \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
-
-    where :math:`F(z) = k_0 + k_1 z^{-1} + \cdots + k_{M_k-1} z^{-(M_k-1)}` is
-    the FIR part, of :math:`M_k` coefficients, and equal poles are adjacent,
-    with the powers :math:`j_i = 1, 2, \dots` in a row.
+    This is the inverse of :func:`residuez`: it multiplies out the expansion
+    :math:`H(z)` of the residues :math:`r_i`, the poles :math:`p_i` and the
+    direct term :math:`k`, with :math:`F(z)`, :math:`M_k` and the powers
+    :math:`j_i` as defined there.
 
     Args:
         r (Tensor): the residues, of shape :math:`(M)` or :math:`(B, M)`. A
@@ -868,10 +864,9 @@ def invresz(
         tol (float, optional): the distance within which two adjacent poles
             are considered equal. Default: 1e-3.
         rtype (str, optional): how to choose the pole of a group of equal poles,
-            as in :func:`unique_roots`. Default: ``'avg'``.
-        delayed_form (bool, optional): if ``True``, the fractions are delayed
-            until the direct term has ended, as in :func:`residuez`.
-            Default: ``False``.
+            as in :func:`unique_roots`. Default: ``"avg"``.
+        delayed_form (bool, optional): if ``True``, multiply out the delayed
+            form, as in :func:`residuez`. Default: ``False``.
 
     Returns:
         the numerator :math:`b`, of shape :math:`(M + M_k)` or
@@ -1110,7 +1105,9 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
 
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
-            real or complex, with any :math:`M_b \ge 0`.
+            real or complex, with any :math:`M_b \ge 0`. A zero may be
+            ``inf``: the factor :math:`z^{-1}`, in place of
+            :math:`1 - z_i z^{-1}`.
         p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`, real or
             complex, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`, real or
@@ -1134,7 +1131,8 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
             or if two batched arguments have different batch sizes.
 
     Note:
-        Unlike :func:`scipy.signal.zpk2tf`, a zero may be ``inf``: it is the
+        Unlike :func:`scipy.signal.zpk2tf`, which returns infinite
+        coefficients for a zero at ``inf``, this function reads it as the
         factor :math:`z^{-1}`.
 
     Example::
@@ -1592,8 +1590,9 @@ def zpk2sos(
             \frac{\prod_{i=1}^{M_b - D} (1 - z_i z^{-1})}
                  {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
-    where a zero at infinity, ``inf``, is a factor :math:`z^{-1}` and
-    :math:`D` is their number. The result is :math:`K` sections, with
+    where :math:`D` is the number of zeros that are ``inf``, and
+    :math:`z_1, \dots, z_{M_b - D}` are the other zeros. The result is
+    :math:`K` sections, with
 
     .. math::
         H(z) = \prod_{l=1}^{K}
@@ -1632,7 +1631,8 @@ def zpk2sos(
     Args:
         z (Tensor): the zeros, real or complex, of shape :math:`(M_b)` or
             :math:`(B, M_b)` for :math:`B` filters. The complex ones come in
-            conjugate pairs.
+            conjugate pairs. A zero may be ``inf``: the factor
+            :math:`z^{-1}`, in place of :math:`1 - z_i z^{-1}`.
         p (Tensor): the poles, as :attr:`z`, of shape :math:`(M)` or
             :math:`(B, M)`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`. An
@@ -1668,13 +1668,14 @@ def zpk2sos(
             root has no conjugate, up to rounding.
 
     Note:
-        Unlike :func:`scipy.signal.zpk2sos`, this function takes batches,
-        which it returns as flat sections and a batch index; with
-        ``pairing='keep_odd'`` it also pairs the roots that SciPy fails to pair,
-        and offers ``pairing='optimal'``, which solves every choice of
-        sections for the :math:`Q` complex zero pairs at once,
-        :math:`\binom{K}{Q}` of them: its time and memory grow quickly with
-        the order when the zeros mix real ones and complex pairs.
+        Unlike :func:`scipy.signal.zpk2sos`, this function takes batches, which
+        it returns as flat sections and a batch index; it reads a zero at
+        ``inf`` as the factor :math:`z^{-1}`, where SciPy returns infinite or
+        NaN coefficients; with ``pairing="keep_odd"`` it also pairs the roots
+        that SciPy fails to pair, and offers ``pairing="optimal"``, which solves
+        every choice of sections for the :math:`Q` complex zero pairs at once,
+        :math:`\binom{K}{Q}` of them: its time and memory grow quickly with the
+        order when the zeros mix real ones and complex pairs.
 
     Example::
 
@@ -1976,15 +1977,15 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
         H(z) = k \frac{\prod_{i=1}^{M_b} (1 - z_i z^{-1})}
                       {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
-    where a zero at ``inf`` is the factor :math:`z^{-1}` in place of
-    :math:`1 - z_i z^{-1}`. To get a real model of a real filter, better
-    conditioned at high orders, pass the sections of :func:`zpk2sos` to
-    :func:`sos2ss`.
+    with a zero at ``inf`` as :func:`zpk2tf` takes it. To get a real model of
+    a real filter, better conditioned at high orders, pass the sections of
+    :func:`zpk2sos` to :func:`sos2ss`.
 
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or
             :math:`(\text{batch}, M_b)`, with any :math:`M_b \ge 0`. A zero
-            may be ``inf``.
+            may be ``inf``: the factor :math:`z^{-1}`, in place of
+            :math:`1 - z_i z^{-1}`.
         p (Tensor): the poles, of shape :math:`(M)` or
             :math:`(\text{batch}, M)`, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(\text{batch})`.
@@ -2011,7 +2012,8 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
         Unlike :func:`scipy.signal.zpk2ss`, which delays the filter by
         :math:`M - M_b` samples when there are fewer zeros than poles, this
         reads the factors in powers of :math:`z^{-1}`, so nothing delays the
-        filter but a zero at ``inf``.
+        filter but a zero at ``inf``, for which SciPy's function returns
+        infinite entries.
 
     Example::
 
@@ -2649,7 +2651,7 @@ def sos2pfe(
     `Introduction to Digital Filters with Audio Applications`_
     (Smith, 2007), with the FIR part :math:`F(z) = g`. A real :attr:`sos`
     lists one pole of each conjugate pair, that of positive imaginary part,
-    which stands for both in :func:`~philtorch.lti.pfefilt`, and its real
+    standing for both in :func:`~philtorch.lti.pfefilt`, and its real
     poles have real residues. A complex :attr:`sos` lists every pole. For
     simple poles, up to their order and the conjugates a real :attr:`sos`
     leaves out, the expansion is that of :func:`residuez` with
@@ -2693,19 +2695,19 @@ def sos2pfe(
             plus 1. Default: ``None``, one cascade of all the sections.
 
     Returns:
-        five items, the residues :math:`r`, complex of :attr:`sos`'s precision
-        and of shape :math:`(m_1 + \dots + m_U)`, the number of terms of all the
-        filters: at most two per section, a real :attr:`sos` listing one term
-        for a conjugate pair; the poles :math:`p`, of the same dtype and of
-        shape :math:`(U)`; the direct gain :math:`g`, of :attr:`sos`'s dtype and
-        of shape :math:`()`, or :math:`(B)` with :attr:`batch_index`; the batch
-        index, the filter each pole belongs to, ``torch.int64`` and of shape
-        :math:`(U)`, which is ``None`` when :attr:`batch_index` is not given;
-        and the multiplicities :math:`m_i`, ``torch.int64`` and of shape
-        :math:`(U)`. The poles are in the order of the filters, and in a filter,
-        in the order of their first appearance, the sections' poles one section
-        after the other, a section's pole of larger magnitude first; :math:`r`
-        lists each pole's residues in a row, by ascending power.
+        five items, the residues :math:`r`, complex of
+        :attr:`sos`'s precision and of shape :math:`(m_1 + \dots + m_U)`, the
+        number of terms of all the filters, at most two per section; the poles
+        :math:`p`, of the same dtype and of shape :math:`(U)`; the direct gain
+        :math:`g`, of :attr:`sos`'s dtype and of shape :math:`()`, or
+        :math:`(B)` with :attr:`batch_index`; the batch index, the filter each
+        pole belongs to, int64 and of shape :math:`(U)`, which is ``None``
+        when :attr:`batch_index` is not given; and the multiplicities
+        :math:`m_i`, int64 and of shape :math:`(U)`. The
+        poles are in the order of the filters, and in a filter, in the order of
+        their first appearance, the sections' poles one section after the other,
+        a section's pole of larger magnitude first; :math:`r` lists each pole's
+        residues in a row, by ascending power.
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it

@@ -290,7 +290,7 @@ def _cutoff(p: int, q: int, rolloff: float | Tensor) -> float | Tensor:
 
 def _num_taps(p: int, q: int, rolloff: float, num_zeros: int) -> float:
     """The taps of one output of the resampler; inf when the cutoff underflows."""
-    # The window is open, |t - n| < S = N_z / c: with K = ceil(S), the taps
+    # The window is open, |t - n| < S = Z / c: with K = ceil(S), the taps
     # n = floor(t) - K .. floor(t) + K + 1 hold it, 2 K + 2 in all.
     c = _cutoff(p, q, rolloff)
     S = num_zeros / c if c > 0 else math.inf
@@ -407,14 +407,14 @@ def resample(
 
     This low-passes and interpolates each signal with a sinc of cutoff
     :math:`\rho` times the lower Nyquist frequency, under a Kaiser window of
-    shape :math:`\beta` over :math:`N_z` zero crossings per side, as in `A
-    flexible sampling-rate conversion method`_ (Smith and Gossett, 1984). Unlike
-    :func:`scipy.signal.resample`, which takes the number of output samples and
-    treats the signal as periodic, this function takes the two sampling rates,
-    and samples outside :attr:`x` count as zero. The filter also acts at equal
-    rates, where it low-passes at :math:`\rho` times the Nyquist frequency.
-    ``torch.float32`` accumulation may miss the precision targets of ``'HQ'``
-    and ``'VHQ'``: use ``torch.float64`` for them.
+    shape :math:`\beta` over :math:`Z` zero crossings per side, as in `A
+    flexible sampling-rate conversion method`_ (Smith and Gossett, 1984).
+    Unlike :func:`scipy.signal.resample`, which takes the number of output
+    samples and treats the signal as periodic, this function takes the two
+    sampling rates, and samples outside :attr:`x` count as zero. The filter
+    also acts at equal rates, where it low-passes at :math:`\rho` times the
+    Nyquist frequency. ``float32`` accumulation may miss the precision targets
+    of ``"HQ"`` and ``"VHQ"``: use ``float64`` for them.
 
     Derivatives of any order exist in :attr:`x`, and in :attr:`rolloff` and
     :attr:`beta` when they are 0-D tensors.
@@ -426,16 +426,16 @@ def resample(
         quality (str or None, optional): filter design preset, from
             ``libsoxr``'s targets (the outputs are not bit-identical to
             soxr's), with the parameters :math:`\rho`, :math:`\beta` and
-            :math:`N_z`:
+            :math:`Z`:
 
-            - ``'LQ'``: 16-bit precision (:math:`\rho = 0.8381`,
-              :math:`\beta \approx 10.32`, :math:`N_z = 18`);
-            - ``'MQ'``: 16-bit precision (:math:`\rho = 0.9579`,
-              :math:`\beta \approx 10.32`, :math:`N_z = 76`);
-            - ``'HQ'``: 20-bit precision (:math:`\rho = 0.9569`,
-              :math:`\beta \approx 12.97`, :math:`N_z = 92`);
-            - ``'VHQ'``: 28-bit precision (:math:`\rho = 0.9557`,
-              :math:`\beta \approx 18.28`, :math:`N_z = 126`);
+            - ``"LQ"``: 16-bit precision (:math:`\rho = 0.8381`,
+              :math:`\beta \approx 10.32`, :math:`Z = 18`);
+            - ``"MQ"``: 16-bit precision (:math:`\rho = 0.9579`,
+              :math:`\beta \approx 10.32`, :math:`Z = 76`);
+            - ``"HQ"``: 20-bit precision (:math:`\rho = 0.9569`,
+              :math:`\beta \approx 12.97`, :math:`Z = 92`);
+            - ``"VHQ"``: 28-bit precision (:math:`\rho = 0.9557`,
+              :math:`\beta \approx 18.28`, :math:`Z = 126`);
             - ``None``: require explicit :attr:`rolloff`, :attr:`beta` and
               :attr:`num_zeros`.
 
@@ -448,7 +448,7 @@ def resample(
             :math:`\beta \ge 0`; a tensor's sign is ignored. Default:
             ``None``, the preset's.
         num_zeros (int, optional): the number of zero-crossings
-            :math:`N_z \ge 1` per side of the sinc mainlobe. Default:
+            :math:`Z \ge 1` per side of the sinc mainlobe. Default:
             ``None``, the preset's.
 
     Returns:

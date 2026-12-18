@@ -407,10 +407,11 @@ def lfilter(
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state, of shape :math:`(B, M)`, or :math:`(N)` and :math:`(M)`
-        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched; a
-        shared :attr:`zi` with batched signals still gives one final state per
-        signal. The final state is empty for a pure gain. A real filter gives
-        real outputs with either backend.
+        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched;
+        a shared :attr:`zi` with batched signals still gives one final state
+        per signal. A pure gain has :math:`M = 0`: no :attr:`a` coefficients
+        and one :attr:`b`, so the final state has no entries. A real filter
+        gives real outputs with either backend.
 
     Raises:
         ValueError: if :attr:`form` is unknown or is ``'df1'`` or ``'tdf1'``
@@ -805,20 +806,20 @@ def waveguide(
     r"""Filter signals with a digital waveguide.
 
     The waveguide is a chain of :math:`S` sections, joined at the junctions
-    :math:`j = 0, \dots, S`. Section :math:`i` lies between junctions
-    :math:`i - 1` and :math:`i`, so junctions 0 and :math:`S` are the chain's
+    :math:`j = 0, \dots, S`. Section :math:`l` lies between junctions
+    :math:`l - 1` and :math:`l`, so junctions 0 and :math:`S` are the chain's
     ends.
     Junction :math:`j` scatters the waves that arrive at it, :math:`R_j` from
     the left and :math:`L_{j+1}` from the right, into the waves that leave it,
     :math:`R'_j` and :math:`L'_j`. These cross the next sections in half a
-    sample, scaled by their gains :math:`g_i`, and arrive at the next
+    sample, scaled by their gains :math:`g_l`, and arrive at the next
     junctions as :math:`R_{j+1} = g_{j+1} R'_j` and :math:`L_j = g_j L'_j`:
 
     .. image:: /figures/waveguide.svg
         :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
             its reflection coefficient k_j, joined by the sections 1 to S,
             which carry the right-going waves on the upper path and the
-            left-going waves on the lower path, each through the gain g_i
+            left-going waves on the lower path, each through the gain g_l
             and half a sample of delay.
 
     With the reflection coefficient :math:`k_j` that a right-going wave sees
@@ -920,7 +921,7 @@ def waveguide(
         left_out_idx (Tensor, optional): the junctions :math:`0` to
             :math:`S - 1` whose arriving :math:`L_{j+1}` is output. Default:
             ``None``, no output.
-        gain (Tensor, optional): the gains :math:`g_i` of the sections, of
+        gain (Tensor, optional): the gains :math:`g_l` of the sections, of
             shape :math:`(\text{batch}, S)`, or :math:`(S)` to share them, with
             :math:`g_1, \dots, g_S` along the last dimension. Default: ``None``,
             all 1.
@@ -976,11 +977,14 @@ def waveguide(
                 [0.]])
 
     .. _Kelly-Lochbaum Scattering Junctions:
-        https://ccrma.stanford.edu/~jos/pasp/Kelly_Lochbaum_Scattering_Junctions.html
+        https://ccrma.stanford.edu/~jos/pasp/
+        Kelly_Lochbaum_Scattering_Junctions.html
     .. _Normalized Scattering Junctions:
-        https://ccrma.stanford.edu/~jos/pasp/Normalized_Scattering_Junctions.html
+        https://ccrma.stanford.edu/~jos/pasp/
+        Normalized_Scattering_Junctions.html
     .. _Half-Rate Ladder Waveguide Filters:
-        https://ccrma.stanford.edu/~jos/pasp/Half_Rate_Ladder_Waveguide_Filters.html
+        https://ccrma.stanford.edu/~jos/pasp/
+        Half_Rate_Ladder_Waveguide_Filters.html
     """
     A, B, C, D, x, unbatched = _waveguide_model(
         False,
@@ -1267,17 +1271,18 @@ def pfefilt(
     first-order section
 
     .. math::
-        s_{ij}[n + 1] = p_i s_{ij}[n] + u_{ij}[n], \quad
-        s_{ij}[0] = \text{zi}_{ij},
+        s_{ij}[n + 1] = p_i s_{ij}[n] + u_{ij}[n],
 
     whose input :math:`u_{ij}[n]` is :math:`x[n]` for :math:`j = 1` and
     :math:`s_{i,j-1}[n]` for :math:`j > 1`: the powers of a repeated pole are
     a chain of sections, each delaying its input by one sample.
+    The section's initial state :math:`s_{ij}[0]` is the entry of :attr:`zi`
+    for the term, or 0 without :attr:`zi`.
 
     A real :attr:`g` makes a real filter, which takes a real :attr:`x`. Each
     of its non-real poles stands for itself and its conjugate, whose terms
     have the conjugates of :math:`r_{ij}`, :math:`p_i` and
-    :math:`\text{zi}_{ij}`, so that each pair of terms sums to a real one:
+    :math:`s_{ij}[0]`, so that each pair of terms sums to a real one:
     list one pole of each conjugate pair, as :func:`sos2pfe` does, while
     :func:`residuez` lists both. Its real poles need real residues and
     initial states. For a complex :attr:`x`, filter its real and imaginary

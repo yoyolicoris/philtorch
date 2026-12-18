@@ -29,9 +29,10 @@ def em(
             Default: 1e-6.
 
     Returns:
-        A tuple of two items, the last parameters, as a tuple, and the summed
-        log-likelihood of the parameters each step started from, of shape
-        :math:`(\text{steps})`.
+        A tuple of two items. The first is the parameters after the last step,
+        a tuple like :attr:`params`. The second is a tensor of shape
+        :math:`(\text{steps})`, with the log-likelihood summed over the batch
+        of the parameters each step started from.
 
     Raises:
         ValueError: if :attr:`max_iter` is less than 1.
