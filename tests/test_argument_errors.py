@@ -46,7 +46,7 @@ def _kalman_args(**overrides):
         Q=_eye(2),
         R=_eye(1),
         m0=_zeros(2),
-        Sigma0=_eye(2),
+        P0=_eye(2),
     )
     args.update(overrides)
     return args
@@ -80,7 +80,7 @@ _KALMAN_CASES = [
     ),
     pytest.param(
         lambda: kalman_filter(**_kalman_args(A=_eye(2).float())),
-        "A, C, Q, R, m0, Sigma0 and y must share a dtype and a device",
+        "A, C, Q, R, m0, P0 and y must share a dtype and a device",
         id="dtype",
     ),
 ]

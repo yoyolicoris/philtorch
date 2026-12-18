@@ -98,15 +98,15 @@ def dtw(
 ) -> Tensor:
     r"""Compute the DTW or soft-DTW distance between pairs of sequences.
 
-    For a cost matrix :math:`c[n, n']` of matching frame :math:`n` of one
-    sequence, of :math:`N` frames, with frame :math:`n'` of another, of
-    :math:`N'` frames, the accumulated costs
+    For a cost matrix :math:`c[n, m]` of matching frame :math:`n` of one
+    sequence, of :math:`N` frames, with frame :math:`m` of another, of
+    :math:`M` frames, the accumulated costs
 
     .. math::
-        D[n, n'] = \min_\gamma\big(D[n - 1, n'] + c[n, n'],\
-        D[n, n' - 1] + c[n, n'],\ D[n - 1, n' - 1] + w\, c[n, n']\big),
+        D[n, m] = \min_\gamma\big(D[n - 1, m] + c[n, m],\
+        D[n, m - 1] + c[n, m],\ D[n - 1, m - 1] + w\, c[n, m]\big),
 
-    with :math:`D[0, 0] = c[0, 0]`, give the distance :math:`D[N - 1, N' - 1]`:
+    with :math:`D[0, 0] = c[0, 0]`, give the distance :math:`D[N - 1, M - 1]`:
     the cost of the cheapest monotonic path from the first pair of frames to
     the last. With :math:`\gamma = 0`, :math:`\min_\gamma` is the minimum (DTW);
     with :math:`\gamma > 0` it is the soft minimum
@@ -128,14 +128,14 @@ def dtw(
     2013).
 
     From a cost, the memory is that of the cost and the accumulated costs;
-    from frames, :math:`O(B (N + N'))`, but for soft-DTW's gradient that of the
+    from frames, :math:`O(B (N + M))`, but for soft-DTW's gradient that of the
     accumulated costs (fewer of them with :attr:`checkpoint`). The cost can be
     any tensor, from any differentiable function of the sequences, such as the
     squared Euclidean distances between their frames.
 
     Args:
-        cost (Tensor, optional): the costs :math:`c[n, n']`, of shape
-            :math:`(B, N, N')`. Give either it or both :attr:`x` and :attr:`y`.
+        cost (Tensor, optional): the costs :math:`c[n, m]`, of shape
+            :math:`(B, N, M)`. Give either it or both :attr:`x` and :attr:`y`.
             Default: ``None``.
         gamma (float, optional): the soft-min temperature :math:`\gamma`: 0 for
             DTW, positive for soft-DTW. Default: 0.
@@ -145,33 +145,33 @@ def dtw(
             that of its path's cost, the path :func:`dtw_path` finds.
             Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
-            :math:`(B, N', F)`, with the dtype of :attr:`x`. Default: ``None``.
+            :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
         step_pattern (str, optional): the steps a path may take, as (row,
             column) increments: ``"symmetric"`` for (1, 0), (0, 1) and (1, 1);
             ``"asymmetric"`` for (1, 0) and (1, 1) only, so that every frame of
             the first sequence matches exactly one frame of the second (a
-            pair with :math:`N_b < N'_b` has no path); ``"orthogonal"`` for
-            (1, 0) and (0, 1) only, so that every path has :math:`N + N' - 1`
+            pair with :math:`N_b < M_b` has no path); ``"orthogonal"`` for
+            (1, 0) and (0, 1) only, so that every path has :math:`N + M - 1`
             cells. Default: ``"symmetric"``.
         diagonal_weight (float, optional): :math:`w > 0`, the weight of a
             diagonal step's cost in the symmetric steps. 1 favours diagonal
             paths, which sum fewer costs; 2 weighs each step's cost by how far
-            it advances, :math:`\Delta n + \Delta n'`, so that every path has
+            it advances, :math:`\Delta n + \Delta m`, so that every path has
             the same total weight: the symmetric form of `Dynamic
             Programming Algorithm Optimization for Spoken Word Recognition`_
             (Sakoe and Chiba, 1978), "symmetric2" in `Computing and
             Visualizing Dynamic Time Warping Alignments in R: The dtw
             Package`_ (Giorgino, 2009). Default: 1.
         lengths (tuple of Tensor, optional): each pair's lengths
-            :math:`(N_b, N'_b)`, two integer tensors of shape :math:`(B)`, for
-            batches of sequences padded to :math:`N` and :math:`N'`; the
-            distance is then :math:`D[N_b - 1, N'_b - 1]`. Padding costs don't
+            :math:`(N_b, M_b)`, two integer tensors of shape :math:`(B)`, for
+            batches of sequences padded to :math:`N` and :math:`M`; the
+            distance is then :math:`D[N_b - 1, M_b - 1]`. Padding costs don't
             affect it. With the asymmetric steps, their values size the
             computation, which breaks a :func:`torch.compile` graph. Default:
             ``None``, the full lengths.
         band (float, optional): a Sakoe-Chiba band, :math:`\ge 0`: only cells
             at most this many cells off the straight line from :math:`(0, 0)`
-            to :math:`(N_b - 1, N'_b - 1)`, measured along the longer
+            to :math:`(N_b - 1, M_b - 1)`, measured along the longer
             sequence, may be on a path. Where the line is steeper than the
             band allows a step to follow, the band widens to keep a path.
             Only with :attr:`x` and :attr:`y`, whose cells outside it are
@@ -180,9 +180,9 @@ def dtw(
         checkpoint (int, optional): only with :attr:`x` and :attr:`y`,
             about the number of rows between stored rows of the accumulated
             costs, which soft-DTW's gradient needs; the rest are recomputed
-            in the backward pass. There are :math:`R = \min(N, N')` rows for
+            in the backward pass. There are :math:`R = \min(N, M)` rows for
             the symmetric and orthogonal steps, and
-            :math:`R = \min(N', N - N' + 1)` for the asymmetric ones. The memory
+            :math:`R = \min(M, N - M + 1)` for the asymmetric ones. The memory
             holds about :math:`R` / :attr:`checkpoint` stored rows and
             :attr:`checkpoint` recomputed ones, so it is least near
             :math:`\sqrt{R}`, and a smaller value takes more time. For long
@@ -197,9 +197,9 @@ def dtw(
     Raises:
         ValueError: if not exactly one of :attr:`cost` and (:attr:`x`,
             :attr:`y`) is given, if :attr:`x` and :attr:`y` are not of
-            shapes :math:`(B, N, F)` and :math:`(B, N', F)` and one floating
-            dtype, if :attr:`cost` is not of shape :math:`(B, N, N')`, if the
-            inputs are not on one CUDA device, if :math:`N` or :math:`N'` is
+            shapes :math:`(B, N, F)` and :math:`(B, M, F)` and one floating
+            dtype, if :attr:`cost` is not of shape :math:`(B, N, M)`, if the
+            inputs are not on one CUDA device, if :math:`N` or :math:`M` is
             0, if the accumulated costs stored for a pair (from a cost, or
             for soft-DTW's gradient from frames) exceed :math:`2^{31} - 1`
             cells, if :attr:`step_pattern` is unknown, if
@@ -207,7 +207,7 @@ def dtw(
             have no weighted diagonal, if :attr:`gamma` or :attr:`band` is
             negative, if :attr:`lengths` are not of shape
             :math:`(B)` of an integer dtype within :math:`1 \le N_b \le N`
-            and :math:`1 \le N'_b \le N'`, if :attr:`band` comes with
+            and :math:`1 \le M_b \le M`, if :attr:`band` comes with
             :attr:`cost`, or if :attr:`checkpoint` is not an integer of at
             least 1 or comes with :attr:`cost`. The lengths' values are
             checked only in eager mode, as they would break a
@@ -222,14 +222,14 @@ def dtw(
     Example::
 
         >>> from philtorch.align import dtw
-        >>> # soft-DTW, gamma = 0.1, of c[n, n'] = |x[n] - y[n']|^2
+        >>> # soft-DTW, gamma = 0.1, of c[n, m] = |x[n] - y[m]|^2
         >>> x = torch.randn(4, 100, 3, device="cuda")  # (B, N, F), 3-D frames
         >>> y = torch.randn(4, 80, 3, device="cuda", requires_grad=True)
         >>> cost = torch.cdist(x, y) ** 2
         >>> distance = dtw(cost, gamma=0.1)
         >>> alignment, = torch.autograd.grad(
         ...     distance.sum(), cost, retain_graph=True
-        ... )  # the expected alignment, (B, N, N')
+        ... )  # the expected alignment, (B, N, M)
         >>> distance.sum().backward()  # gradients with respect to y
         >>> same = dtw(x=x, y=y, gamma=0.1)  # the same cost, from the frames
 
@@ -727,12 +727,12 @@ def dtw_path(
     r"""Find the DTW distance and optimal warping path of pairs of sequences.
 
     The path is DTW's (:func:`dtw` with :math:`\gamma = 0`) as index pairs
-    :math:`(n, n')` from :math:`(0, 0)` to :math:`(N_b - 1, N'_b - 1)`, the
+    :math:`(n, m)` from :math:`(0, 0)` to :math:`(N_b - 1, M_b - 1)`, the
     same path as the distance's gradient marks; under ties, one of the
     optimal paths. The distance is :func:`dtw`'s, differentiable to any
     order, its gradient the path.
 
-    From :attr:`x` and :attr:`y`, the path is found in :math:`O(B (N + N'))`
+    From :attr:`x` and :attr:`y`, the path is found in :math:`O(B (N + M))`
     memory, after `Exact, Parallelizable Dynamic Time Warping Alignment with
     Linear Memory`_ (Tralie and Dempsey, 2020) and `A Study of Parallelizable
     Alternatives to Dynamic Time Warping for Aligning Long Sequences`_ (Yang
@@ -752,7 +752,7 @@ def dtw_path(
     Returns:
         A tuple of two tensors, the distances, of shape :math:`(B)`, of the
         dtype that :func:`dtw` gives, ``inf`` for a pair with no path, and the
-        paths, an int64 tensor of shape :math:`(B, N + N' - 1, 2)` of the cells
+        paths, an int64 tensor of shape :math:`(B, N + M - 1, 2)` of the cells
         in order, padded with -1 past each pair's path, all -1 for a pair with
         none.
 
@@ -770,7 +770,7 @@ def dtw_path(
         >>> from philtorch.align import dtw_path
         >>> x = torch.tensor([[0.0, 1.0, 2.0]], device="cuda")
         >>> y = torch.tensor([[0.0, 0.0, 1.0, 2.0]], device="cuda")
-        >>> # c[n, n'] = (x[n] - y[n'])^2, of 3 and 4 frames
+        >>> # c[n, m] = (x[n] - y[m])^2, of 3 and 4 frames
         >>> distance, path = dtw_path((x[..., None] - y[:, None]) ** 2)
         >>> distance
         tensor([0.], device='cuda:0')
@@ -826,7 +826,7 @@ def soft_dtw_divergence(
     r"""Compute the soft-DTW divergence between pairs of sequences.
 
     For a first sequence :math:`\mathbf{x}` of :math:`N` frames and a second
-    :math:`\mathbf{y}` of :math:`N'` frames, given as :attr:`x` and :attr:`y`
+    :math:`\mathbf{y}` of :math:`M` frames, given as :attr:`x` and :attr:`y`
     or by their costs, the divergence is
 
     .. math::
@@ -842,11 +842,11 @@ def soft_dtw_divergence(
 
     Args:
         cost_xy (Tensor, optional): costs between the sequences, of shape
-            :math:`(B, N, N')`. Default: ``None``.
+            :math:`(B, N, M)`. Default: ``None``.
         cost_xx (Tensor, optional): costs of the first sequences with
             themselves, of shape :math:`(B, N, N)`. Default: ``None``.
         cost_yy (Tensor, optional): costs of the second sequences with
-            themselves, of shape :math:`(B, N', N')`. Default: ``None``.
+            themselves, of shape :math:`(B, M, M)`. Default: ``None``.
         gamma (float): the soft-min temperature :math:`\gamma`. Required,
             though the signature gives it the default ``None``.
         x (Tensor, optional): the first sequences' frames, of shape
@@ -854,9 +854,9 @@ def soft_dtw_divergence(
             and :attr:`y`, from which they are the squared Euclidean
             distances, as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
-            :math:`(B, N', F)`, with the dtype of :attr:`x`. Default: ``None``.
+            :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
         lengths (tuple of Tensor, optional): each pair's lengths
-            :math:`(N_b, N'_b)`, as in :func:`dtw`. Default: ``None``, the
+            :math:`(N_b, M_b)`, as in :func:`dtw`. Default: ``None``, the
             full lengths.
         **kwargs: the other keyword arguments of :func:`dtw`.
 
@@ -867,7 +867,7 @@ def soft_dtw_divergence(
         ValueError: if :attr:`gamma` is ``None`` or not positive, if not either
             all three costs or both :attr:`x` and :attr:`y` are given, if
             :attr:`cost_xx` and :attr:`cost_yy` are not of shapes
-            :math:`(B, N, N)` and :math:`(B, N', N')`, if the three costs
+            :math:`(B, N, N)` and :math:`(B, M, M)`, if the three costs
             don't share a dtype and a device, or as :func:`dtw` does for the
             other arguments.
         RuntimeError: if Triton is not installed.

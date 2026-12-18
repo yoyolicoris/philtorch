@@ -119,12 +119,12 @@ Write signals with brackets.
 | Symbol | Meaning |
 |---|---|
 | `x[n]`, `y[n]` | input and output at sample `n` |
-| `N`, `N'` | the number of steps, `N'` of `dtw`'s second sequence |
+| `N` | the number of steps (`T` in `ctc_loss`, `forced_align`; `M` for `dtw`'s second sequence) |
 | `P`, `F` | outputs and inputs (or features) per step |
 | `H(z) = B(z) / A(z)` | transfer function, in powers of `z^{-1}` only |
 | `b_i`, `a_j`; `i`, `j` | numerator and denominator coefficients; the indices of their sums, and of an FIR sum: `y[n] = sum_{i=0}^{M} b_i x[n - i]` |
 | `M`, `M_b`, `M_a` | the order (of a recursion, a numerator, a denominator), or a matrix size |
-| `K`, `l` | the number of second-order or waveguide sections, and the index of a second-order one, `l = 1, ..., K` |
+| `K`, `l` | the number of second-order or waveguide sections, or HMM states, and a second-order section's index, `l = 1, ..., K` |
 | `g` | a direct gain |
 | `F(z)`, `f_i` | the FIR part of an expansion, and its coefficients |
 | `r_i`, `p_i`, `j_i` | residues, poles and powers of a partial fraction expansion, one per term |
@@ -135,12 +135,12 @@ Write signals with brackets.
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of normalised lattice stage `m`; `c_j` for junction `j` of a normalised waveguide |
 | `j` | a waveguide's junction index, `j = 0, ..., K` |
-| `S` | the number of HMM states; in `sos2tf`, `sos2ss` and `sosfilt`, that of all the filters' sections; in `ctc_loss`, the target length |
+| `S` | in `sos2tf`, `sos2ss` and `sosfilt`, the number of all the filters' sections; in `ctc_loss`, the target length |
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |
 | `g_i` | the gain of section `i` of a waveguide |
 | `D` | a delay in samples, or a feedthrough matrix |
 | `\mathbf{z}_i` | initial state `zi` |
-| `\Sigma_0`, `\hat{\Sigma}_n` | Kalman covariances |
+| `P_0`, `\hat{P}_n` | Kalman covariances |
 | `\text{batch}` | the batch size where a matrix `B` appears or beside one (`state_space_recursion`, `waveguide`), and in `tf2latc`; `B` elsewhere |
 | `\gamma_i`, `\Gamma(z)` | per-line filters of a delay network, and their diagonal transfer function |
 

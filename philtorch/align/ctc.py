@@ -25,14 +25,14 @@ def ctc_loss(
     r"""Compute the connectionist temporal classification (CTC) loss.
 
     It takes the arguments of :func:`torch.nn.functional.ctc_loss`, but batch
-    first. For per-frame log-probabilities :math:`\log p(k \mid n)` over
+    first. For per-frame log-probabilities :math:`\log p(k \mid t)` over
     :math:`C` classes and a target of :math:`S` labels, `Connectionist
     Temporal Classification`_ (Graves et al., 2006) sums the probabilities of
-    every path of :math:`N` frames that reads as the target once repeats are
+    every path of :math:`T` frames that reads as the target once repeats are
     merged and blanks dropped. The target's :math:`2S + 1` states are its
     labels with a blank before, between and after them; each frame stays in its
     state, advances to the next or skips a blank between two different labels.
-    The loss takes :math:`O(BNS)` memory.
+    The loss takes :math:`O(BTS)` memory.
 
     The loss is differentiable to any order in reverse mode. Its gradient
     with respect to :attr:`log_probs` is minus each frame's expected
@@ -41,8 +41,8 @@ def ctc_loss(
     ``log_softmax``.
 
     Args:
-        log_probs (Tensor): :math:`\log p(k \mid n)`, of shape
-            :math:`(B, N, C)`, or :math:`(N, C)` for one sequence, such as a
+        log_probs (Tensor): :math:`\log p(k \mid t)`, of shape
+            :math:`(B, T, C)`, or :math:`(T, C)` for one sequence, such as a
             ``log_softmax`` over the classes.
         targets (Tensor): the labels, of shape :math:`(B, S)`, padded past
             each target's length, or of shape :math:`(\sum_b S_b)`, the
@@ -68,13 +68,13 @@ def ctc_loss(
 
     Raises:
         ValueError: if :attr:`log_probs` is not a CUDA tensor of shape
-            :math:`(B, N, C)` or :math:`(N, C)`, if the other arguments'
+            :math:`(B, T, C)` or :math:`(T, C)`, if the other arguments'
             shapes do not match it, if a length is negative or past its
             sequence (or the concatenated targets' lengths do not sum to
             theirs), if :attr:`targets` or a tensor of lengths is not of an
             integer dtype, if a length given as a tuple is not an integer, if
             a sequence's grid of states by frames,
-            :math:`(2S + 2)(N + 1)` cells with :math:`S` the padded targets'
+            :math:`(2S + 2)(T + 1)` cells with :math:`S` the padded targets'
             width, exceeds :math:`2^{31} - 1` cells, or if :attr:`reduction`
             is unknown. Lengths given as tensors are checked only in eager
             mode: their values would break a :func:`torch.compile` graph.
@@ -88,7 +88,7 @@ def ctc_loss(
     Example::
 
         >>> from philtorch.align import ctc_loss
-        >>> # B = 4 sequences of N = 100 frames over C = 20 classes, with
+        >>> # B = 4 sequences of T = 100 frames over C = 20 classes, with
         >>> # targets of S = 30 labels, none of them the blank 0
         >>> logits = torch.randn(4, 100, 20, device="cuda", requires_grad=True)
         >>> targets = torch.randint(1, 20, (4, 30), device="cuda")
@@ -140,8 +140,8 @@ def forced_align(
 
     Returns:
         A tuple of two tensors, each frame's label, :attr:`blank` included, an
-        int64 tensor of shape :math:`(B, N)`, and its log-probability, of shape
-        :math:`(B, N)`; :math:`(N)` each for one sequence. Past each sequence's
+        int64 tensor of shape :math:`(B, T)`, and its log-probability, of shape
+        :math:`(B, T)`; :math:`(T)` each for one sequence. Past each sequence's
         frames, and for a target that no path of its frames can read, the
         labels are -1 and the log-probabilities 0. Neither carries a
         gradient.
@@ -158,7 +158,7 @@ def forced_align(
     Example::
 
         >>> from philtorch.align import forced_align
-        >>> # B = 2 sequences of N = 50 frames over C = 20 classes, of 50 and
+        >>> # B = 2 sequences of T = 50 frames over C = 20 classes, of 50 and
         >>> # 40 frames, with targets of 10 and 8 labels
         >>> log_probs = torch.randn(2, 50, 20, device="cuda").log_softmax(-1)
         >>> targets = torch.randint(1, 20, (2, 10), device="cuda")
@@ -208,7 +208,7 @@ def _prepare(name, log_probs, targets, input_lengths, target_lengths, blank):
     """The arguments as (B, T, C) log-probabilities, the (B, 2S + 1) states and
     the kernels' skip mask, (B) lengths, and whether there was a batch."""
     if log_probs.dim() not in (2, 3):
-        raise ValueError(f"log_probs must be (B, N, C) or (N, C), got {tuple(log_probs.shape)}")
+        raise ValueError(f"log_probs must be (B, T, C) or (T, C), got {tuple(log_probs.shape)}")
     unbatched = log_probs.dim() == 2
     device = log_probs.device
     _check_integer("targets", targets)

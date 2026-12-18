@@ -1,7 +1,7 @@
 """Hidden Markov model inference parallelised over time.
 
 The forward algorithm, forward-backward smoothing and Viterbi decoding as
-parallel scans over time of per-step S x S matrices in the log or max-plus
+parallel scans over time of per-step K x K matrices in the log or max-plus
 semiring, following Hassan, Särkkä and García-Fernández, "Temporal
 parallelization of inference in hidden Markov models" (IEEE TSP, 2021).
 Viterbi decoding's traceback composes its backpointer maps in parallel, as in
@@ -44,7 +44,7 @@ def _parse(
     """Validate the model; return log_emit, log_trans as (1 or B, 1 or N - 1, K, K), and
     log_init as (B, K). With per_signal, a 3-D log_trans is never read per step."""
     if log_emit.dim() != 3:
-        raise ValueError(f"log_emit must be (B, N, S), got {tuple(log_emit.shape)}")
+        raise ValueError(f"log_emit must be (B, N, K), got {tuple(log_emit.shape)}")
     batch_size, N, K = log_emit.shape
     transitions = max(N - 1, 0)
     match log_trans.dim() if log_trans.shape[-2:] == (K, K) else None:
@@ -375,7 +375,7 @@ def _predicted_and_backward(
 def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[Tensor, Tensor]:
     r"""Filter a hidden Markov model: log-likelihood and filtered posteriors.
 
-    For a hidden Markov model with :math:`S` states, a state sequence
+    For a hidden Markov model with :math:`K` states, a state sequence
     :math:`z[0], \dots, z[N - 1]` and measurements :math:`y[0], \dots,
     y[N - 1]`, where :math:`y[n]` is emitted from :math:`z[n]` and
     :math:`N - 1` transitions move :math:`z[n]` to :math:`z[n + 1]`, this
@@ -394,18 +394,18 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
 
     Args:
         log_emit (Tensor): :math:`\log p(y[n] \mid z[n] = k)`, of shape
-            :math:`(B, N, S)`.
+            :math:`(B, N, K)`.
         log_trans (Tensor): :math:`\log p(z[n + 1] = j \mid z[n] = i)` at
-            index :math:`[i, j]`: shared, of shape :math:`(S, S)`; per step,
-            :math:`(N - 1, S, S)`; per signal, :math:`(B, S, S)`; or both,
-            :math:`(B, N - 1, S, S)`. When :math:`B = N - 1`, a 3-D tensor is
+            index :math:`[i, j]`: shared, of shape :math:`(K, K)`; per step,
+            :math:`(N - 1, K, K)`; per signal, :math:`(B, K, K)`; or both,
+            :math:`(B, N - 1, K, K)`. When :math:`B = N - 1`, a 3-D tensor is
             taken per step.
-        log_init (Tensor): :math:`\log p(z[0] = k)`, of shape :math:`(S)` or
-            :math:`(B, S)`.
+        log_init (Tensor): :math:`\log p(z[0] = k)`, of shape :math:`(K)` or
+            :math:`(B, K)`.
 
     Returns:
         A tuple of two tensors, the log-likelihood, of shape :math:`(B)`, and
-        the filtered log-probabilities, of shape :math:`(B, N, S)`. If no state
+        the filtered log-probabilities, of shape :math:`(B, N, K)`. If no state
         can emit some :math:`y[n]`, the log-likelihood is ``-inf``, and so are
         the log-probabilities from step :math:`n` on. With :math:`N = 0`, the
         log-likelihood is 0 and the log-probabilities are empty.
@@ -423,12 +423,12 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
     Example::
 
         >>> from philtorch.estimation import hmm_filter
-        >>> # S = 2 states that stay with probability 0.9, each emitting its
+        >>> # K = 2 states that stay with probability 0.9, each emitting its
         >>> # own symbol with probability 0.8; y = 0, 0, 1, 1 (N = 4).
         >>> trans = torch.tensor([[0.9, 0.1], [0.1, 0.9]], device="cuda")
         >>> init = torch.tensor([0.5, 0.5], device="cuda")
         >>> emit = torch.tensor([[0.8, 0.2], [0.2, 0.8]], device="cuda")
-        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, S) = (1, 4, 2)
+        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, K) = (1, 4, 2)
         >>> log_likelihood, log_posteriors = hmm_filter(
         ...     log_emit, trans.log(), init.log()
         ... )
@@ -457,14 +457,14 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
 def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[Tensor, Tensor]:
     r"""Smooth a hidden Markov model: forward-backward state posteriors.
 
-    For the model of :func:`hmm_filter`, with :math:`S` states, this returns
+    For the model of :func:`hmm_filter`, with :math:`K` states, this returns
     the log-likelihood and :math:`\log p(z[n] \mid y[0], \dots, y[N - 1])`,
     computed in parallel over time as in `Temporal Parallelization of
     Inference in Hidden Markov Models`_ (Hassan et al., 2021). It is
     differentiable as :func:`hmm_filter` is. The pairwise posteriors
     :math:`p(z[n] = i, z[n + 1] = j \mid y[0], \dots, y[N - 1])` are the
     gradient of the summed log-likelihood with respect to a :attr:`log_trans`
-    of shape :math:`(B, N - 1, S, S)`, from which :func:`hmm_em_step` takes
+    of shape :math:`(B, N - 1, K, K)`, from which :func:`hmm_em_step` takes
     its counts.
 
     Args:
@@ -474,7 +474,7 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
 
     Returns:
         A tuple of two tensors, the log-likelihood, of shape :math:`(B)`, and
-        the posterior log-probabilities, of shape :math:`(B, N, S)`. If no state
+        the posterior log-probabilities, of shape :math:`(B, N, K)`. If no state
         can emit some :math:`y[n]`, all of them are ``-inf``. With
         :math:`N = 0`, the log-likelihood is 0 and the log-probabilities are
         empty.
@@ -491,11 +491,11 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
     Example::
 
         >>> from philtorch.estimation import hmm_smoother
-        >>> # The model and measurements of hmm_filter's example: S = 2, N = 4.
+        >>> # The model and measurements of hmm_filter's example: K = 2, N = 4.
         >>> trans = torch.tensor([[0.9, 0.1], [0.1, 0.9]], device="cuda")
         >>> init = torch.tensor([0.5, 0.5], device="cuda")
         >>> emit = torch.tensor([[0.8, 0.2], [0.2, 0.8]], device="cuda")
-        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, S) = (1, 4, 2)
+        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, K) = (1, 4, 2)
         >>> log_likelihood, log_posteriors = hmm_smoother(
         ...     log_emit, trans.log(), init.log()
         ... )
@@ -555,11 +555,11 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
     Example::
 
         >>> from philtorch.estimation import hmm_viterbi
-        >>> # The model and measurements of hmm_filter's example: S = 2, N = 4.
+        >>> # The model and measurements of hmm_filter's example: K = 2, N = 4.
         >>> trans = torch.tensor([[0.9, 0.1], [0.1, 0.9]], device="cuda")
         >>> init = torch.tensor([0.5, 0.5], device="cuda")
         >>> emit = torch.tensor([[0.8, 0.2], [0.2, 0.8]], device="cuda")
-        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, S) = (1, 4, 2)
+        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, K) = (1, 4, 2)
         >>> score, path = hmm_viterbi(log_emit, trans.log(), init.log())
         >>> path
         tensor([[0, 0, 1, 1]], device='cuda:0')
@@ -579,7 +579,7 @@ def hmm_em_step(
 ) -> tuple[Tensor, tuple[Tensor, Tensor], Tensor]:
     r"""Re-estimate a hidden Markov model's transitions by one Baum-Welch step.
 
-    For the model of :func:`hmm_filter`, with :math:`S` states, this is one
+    For the model of :func:`hmm_filter`, with :math:`K` states, this is one
     step of expectation-maximisation (the Baum-Welch algorithm) of the
     transitions and the initial distribution. Shared parameters are fitted to
     all signals together, per-signal ones to each signal alone. The expected
@@ -598,19 +598,19 @@ def hmm_em_step(
 
     Args:
         log_emit (Tensor): :math:`\log p(y[n] \mid z[n] = k)`, of shape
-            :math:`(B, N, S)`, with :math:`B, N \ge 1`.
+            :math:`(B, N, K)`, with :math:`B, N \ge 1`.
         log_trans (Tensor): :math:`\log p(z[n + 1] = j \mid z[n] = i)` at
             index :math:`[i, j]`, shared by all steps and signals, of shape
-            :math:`(S, S)`, or per signal, :math:`(B, S, S)`.
+            :math:`(K, K)`, or per signal, :math:`(B, K, K)`.
         log_init (Tensor): :math:`\log p(z[0] = k)`, shared, of shape
-            :math:`(S)`, or per signal, :math:`(B, S)`.
+            :math:`(K)`, or per signal, :math:`(B, K)`.
 
     Returns:
         A tuple of three items, the log-likelihood of the given parameters, of
         shape :math:`(B)`; the new :attr:`log_trans` and :attr:`log_init`, of
         the shapes given, as a tuple; and the posterior probabilities
         :math:`p(z[n] = k \mid y[0], \dots, y[N - 1])`, of shape
-        :math:`(B, N, S)`.
+        :math:`(B, N, K)`.
 
     Raises:
         ValueError: if the inputs aren't CUDA tensors, have unsupported
@@ -625,11 +625,11 @@ def hmm_em_step(
     Example::
 
         >>> from philtorch.estimation import hmm_em_step
-        >>> # The model and measurements of hmm_filter's example: S = 2, N = 4.
+        >>> # The model and measurements of hmm_filter's example: K = 2, N = 4.
         >>> trans = torch.tensor([[0.9, 0.1], [0.1, 0.9]], device="cuda")
         >>> init = torch.tensor([0.5, 0.5], device="cuda")
         >>> emit = torch.tensor([[0.8, 0.2], [0.2, 0.8]], device="cuda")
-        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, S) = (1, 4, 2)
+        >>> log_emit = emit[[0, 0, 1, 1]].log()[None]  # (B, N, K) = (1, 4, 2)
         >>> log_likelihood, (log_trans, log_init), posteriors = hmm_em_step(
         ...     log_emit, trans.log(), init.log()
         ... )
@@ -638,10 +638,10 @@ def hmm_em_step(
                 [0.0328, 0.9672]], device='cuda:0')
     """
     if log_emit.dim() != 3 or log_emit.size(0) < 1 or log_emit.size(1) < 1:
-        raise ValueError(f"log_emit must be (B, N, S) with B, N >= 1, got {tuple(log_emit.shape)}")
+        raise ValueError(f"log_emit must be (B, N, K) with B, N >= 1, got {tuple(log_emit.shape)}")
     if log_trans.dim() not in (2, 3) or log_init.dim() not in (1, 2):
         raise ValueError(
-            f"log_trans must be (S, S) or (B, S, S) and log_init (S) or (B, S), "
+            f"log_trans must be (K, K) or (B, K, K) and log_init (K) or (B, K), "
             f"got {tuple(log_trans.shape)} and {tuple(log_init.shape)}"
         )
     inputs = (log_emit, log_trans, log_init)

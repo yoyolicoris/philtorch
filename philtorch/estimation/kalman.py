@@ -52,10 +52,10 @@ def _coefficient(name: str, t: Tensor, base: tuple[int, ...], batch_size: int, N
 
 
 def _parse(
-    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, Sigma0: Tensor
+    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, P0: Tensor
 ) -> tuple[Tensor, ...]:
     """Validate the model: A and Q of its N - 1 transitions, C and R of its N measurements."""
-    _check_shared(A=A, C=C, Q=Q, R=R, m0=m0, Sigma0=Sigma0, y=y)
+    _check_shared(A=A, C=C, Q=Q, R=R, m0=m0, P0=P0, y=y)
     if y.dim() != 3:
         raise ValueError(f"Measurements y must be 3D (batch, time, features), got {y.shape}")
     batch_size, N, P = y.shape
@@ -75,21 +75,21 @@ def _parse(
             m0 = m0.unsqueeze(1)
         case _:
             raise ValueError(f"m0 must be of shape {(M,)} or {(batch_size, M)}, got {m0.shape}")
-    match tuple(Sigma0.shape):
+    match tuple(P0.shape):
         case (m, k) if m == k == M:
             pass
         case (b, m, k) if b == batch_size and m == k == M:
-            Sigma0 = Sigma0.unsqueeze(1)
+            P0 = P0.unsqueeze(1)
         case _:
             raise ValueError(
-                f"Sigma0 must be of shape {(M, M)} or {(batch_size, M, M)}, got {Sigma0.shape}"
+                f"P0 must be of shape {(M, M)} or {(batch_size, M, M)}, got {P0.shape}"
             )
 
     def full(t: Tensor, steps: int, *base: int) -> Tensor:
         return t.expand(batch_size, steps, *base)
 
     A, Q = full(A, transitions, M, M), full(Q, transitions, M, M)
-    return A, full(C, N, P, M), Q, full(R, N, P, P), m0, Sigma0
+    return A, full(C, N, P, M), Q, full(R, N, P, P), m0, P0
 
 
 def _mv(A: Tensor, x: Tensor) -> Tensor:
@@ -97,7 +97,7 @@ def _mv(A: Tensor, x: Tensor) -> Tensor:
 
 
 def _filtering_elements(
-    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, Sigma0: Tensor
+    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, P0: Tensor
 ) -> tuple[Tensor, ...]:
     """Build the elements (F, b, G, eta, J) of the parallel Kalman filter.
 
@@ -112,12 +112,12 @@ def _filtering_elements(
     """
     batch_size, M = y.size(0), A.size(-1)
     m0 = m0.expand(batch_size, 1, M)
-    Sigma0 = Sigma0.expand(batch_size, 1, M, M)
+    P0 = P0.expand(batch_size, 1, M, M)
     C0, R0, y0 = C[:, :1], R[:, :1], y[:, :1]
-    S0 = C0 @ Sigma0 @ C0.mH + R0
-    K0 = torch.linalg.solve(S0, C0 @ Sigma0).mH
+    S0 = C0 @ P0 @ C0.mH + R0
+    K0 = torch.linalg.solve(S0, C0 @ P0).mH
     b0 = m0 + _mv(K0, y0 - _mv(C0, m0))
-    G0 = Sigma0 - K0 @ S0 @ K0.mH
+    G0 = P0 - K0 @ S0 @ K0.mH
 
     C, R, y = C[:, 1:], R[:, 1:], y[:, 1:]
     CA = C @ A
@@ -164,22 +164,22 @@ def _filtering_operator(
 
 
 def _filter(
-    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, Sigma0: Tensor
+    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, P0: Tensor
 ) -> tuple[Tensor, Tensor]:
     """The filtered moments of x[0], ..., x[N - 1], each given y up to it."""
-    elements = _filtering_elements(y, A, C, Q, R, m0, Sigma0)
+    elements = _filtering_elements(y, A, C, Q, R, m0, P0)
     _, means, covs, _, _ = _scan(_filtering_operator, elements)
     return means, covs
 
 
 def _predicted(
-    A: Tensor, Q: Tensor, m0: Tensor, Sigma0: Tensor, means: Tensor, covs: Tensor
+    A: Tensor, Q: Tensor, m0: Tensor, P0: Tensor, means: Tensor, covs: Tensor
 ) -> tuple[Tensor, Tensor]:
     """The moments of each x[n] given y[0], ..., y[n - 1]: the prior, then predictions."""
     batch_size, N, M = means.shape
     predicted_means = torch.cat([m0.expand(batch_size, 1, M), _mv(A, means[:, :-1])], dim=1)
     predicted_covs = A @ covs[:, :-1] @ A.mH + Q
-    predicted_covs = torch.cat([Sigma0.expand(batch_size, 1, M, M), predicted_covs], dim=1)
+    predicted_covs = torch.cat([P0.expand(batch_size, 1, M, M), predicted_covs], dim=1)
     # With no measurements, there is no x[0] to predict either.
     return predicted_means[:, :N], predicted_covs[:, :N]
 
@@ -280,7 +280,7 @@ class KalmanSmootherResult(NamedTuple):
 
 
 def kalman_filter(
-    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, Sigma0: Tensor
+    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, P0: Tensor
 ) -> KalmanFilterResult:
     r"""Filter a linear Gaussian state-space model in parallel over time.
 
@@ -292,7 +292,7 @@ def kalman_filter(
         \mathbf{y}[n] &= C[n] \mathbf{x}[n] + \mathbf{v}[n],
         & \mathbf{v}[n] &\sim \mathcal{N}(\mathbf{0}, R[n]),
 
-    with prior :math:`\mathbf{x}[0] \sim \mathcal{N}(\mathbf{m}_0, \Sigma_0)` on
+    with prior :math:`\mathbf{x}[0] \sim \mathcal{N}(\mathbf{m}_0, P_0)` on
     the first state, which :math:`\mathbf{y}[0]` measures, the states are
     :math:`\mathbf{x}[0], \dots, \mathbf{x}[N - 1]`, and :attr:`A` and
     :attr:`Q` have the :math:`N - 1` transitions between them.
@@ -303,9 +303,9 @@ def kalman_filter(
     .. math::
         \log p(\mathbf{y}[0], \dots, \mathbf{y}[N - 1]) = \sum_n \log
         \mathcal{N}\big(\mathbf{y}[n];\ C[n] \hat{\mathbf{x}}_n,\
-        C[n] \hat{\Sigma}_n C[n]^H + R[n]\big),
+        C[n] \hat{P}_n C[n]^H + R[n]\big),
 
-    where :math:`\hat{\mathbf{x}}_n` and :math:`\hat{\Sigma}_n` are the moments
+    where :math:`\hat{\mathbf{x}}_n` and :math:`\hat{P}_n` are the moments
     of :math:`\mathbf{x}[n]` predicted from the earlier measurements. The
     log-likelihood is differentiable, for fitting the model's matrices by
     gradient ascent, including matrices predicted by a network. These are the
@@ -338,14 +338,14 @@ def kalman_filter(
         x_u = state_space_recursion(A, y.new_zeros(B, M), u)
         x_u = torch.cat([y.new_zeros(B, 1, M), x_u], dim=1)  # x_u[0] = 0
         y_s = y - d - (C @ x_u.unsqueeze(-1)).squeeze(-1)
-        result = kalman_filter(y_s, A, C, Q, R, m0, Sigma0)
+        result = kalman_filter(y_s, A, C, Q, R, m0, P0)
         means = result.means + x_u
 
     A prior on a state before the first measured one is a prior on
     :math:`\mathbf{x}[0]` after one prediction step. Given the :math:`N`
     transitions :math:`A'[n]`, :math:`Q'[n]` into the measured states, the
     first from the prior's state, pass :math:`A'[0] \mathbf{m}_0` as
-    :attr:`m0`, :math:`A'[0] \Sigma_0 A'[0]^H + Q'[0]` as :attr:`Sigma0`, and
+    :attr:`m0`, :math:`A'[0] P_0 A'[0]^H + Q'[0]` as :attr:`P0`, and
     the other :math:`N - 1` as :attr:`A` and :attr:`Q`.
 
     Args:
@@ -366,7 +366,7 @@ def kalman_filter(
             :math:`(B, P, P)`; or both, :math:`(B, N, P, P)`.
         m0 (Tensor): the prior mean of :math:`\mathbf{x}[0]`, of shape
             :math:`(M)` or :math:`(B, M)`.
-        Sigma0 (Tensor): the prior covariance of :math:`\mathbf{x}[0]`, of shape
+        P0 (Tensor): the prior covariance of :math:`\mathbf{x}[0]`, of shape
             :math:`(M, M)` or :math:`(B, M, M)`.
 
     Returns:
@@ -378,7 +378,7 @@ def kalman_filter(
     Raises:
         ValueError: if :attr:`y` is not 3-D, :attr:`A` is not square, a
             coefficient has an unsupported shape, or :attr:`A`, :attr:`C`,
-            :attr:`Q`, :attr:`R`, :attr:`m0`, :attr:`Sigma0` and :attr:`y` don't
+            :attr:`Q`, :attr:`R`, :attr:`m0`, :attr:`P0` and :attr:`y` don't
             share a dtype and a device.
 
     Example::
@@ -398,14 +398,14 @@ def kalman_filter(
     .. _On The Performance of Prefix-Sum Parallel Kalman Filters and
         Smoothers on GPUs: https://arxiv.org/abs/2511.10363
     """
-    A, C, Q, R, m0, Sigma0 = _parse(y, A, C, Q, R, m0, Sigma0)
-    means, covs = _filter(y, A, C, Q, R, m0, Sigma0)
-    log_likelihood = _log_likelihood(y, C, R, *_predicted(A, Q, m0, Sigma0, means, covs))
+    A, C, Q, R, m0, P0 = _parse(y, A, C, Q, R, m0, P0)
+    means, covs = _filter(y, A, C, Q, R, m0, P0)
+    log_likelihood = _log_likelihood(y, C, R, *_predicted(A, Q, m0, P0, means, covs))
     return KalmanFilterResult(means, covs, log_likelihood)
 
 
 def kalman_smoother(
-    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, Sigma0: Tensor
+    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, P0: Tensor
 ) -> KalmanSmootherResult:
     r"""Smooth a linear Gaussian state-space model in parallel over time.
 
@@ -432,7 +432,7 @@ def kalman_smoother(
         Q (Tensor): as in :func:`kalman_filter`.
         R (Tensor): as in :func:`kalman_filter`.
         m0 (Tensor): as in :func:`kalman_filter`.
-        Sigma0 (Tensor): as in :func:`kalman_filter`.
+        P0 (Tensor): as in :func:`kalman_filter`.
 
     Returns:
         A named tuple ``(means, covs, cross_covs, log_likelihood)`` of the
@@ -461,9 +461,9 @@ def kalman_smoother(
     .. _On The Performance of Prefix-Sum Parallel Kalman Filters and
         Smoothers on GPUs: https://arxiv.org/abs/2511.10363
     """
-    A, C, Q, R, m0, Sigma0 = _parse(y, A, C, Q, R, m0, Sigma0)
-    filtered_means, filtered_covs = _filter(y, A, C, Q, R, m0, Sigma0)
-    predicted_means, predicted_covs = _predicted(A, Q, m0, Sigma0, filtered_means, filtered_covs)
+    A, C, Q, R, m0, P0 = _parse(y, A, C, Q, R, m0, P0)
+    filtered_means, filtered_covs = _filter(y, A, C, Q, R, m0, P0)
+    predicted_means, predicted_covs = _predicted(A, Q, m0, P0, filtered_means, filtered_covs)
     log_likelihood = _log_likelihood(y, C, R, predicted_means, predicted_covs)
     # The predictions of x[1], ..., x[N - 1] serve the smoother too.
     means, covs, E = _smooth(
@@ -475,7 +475,7 @@ def kalman_smoother(
 
 
 def kalman_em_step(
-    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, Sigma0: Tensor
+    y: Tensor, A: Tensor, C: Tensor, Q: Tensor, R: Tensor, m0: Tensor, P0: Tensor
 ) -> tuple[Tensor, tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]]:
     r"""Run one expectation-maximisation step of :func:`kalman_filter`'s model.
 
@@ -485,7 +485,7 @@ def kalman_em_step(
     all the signals together, per-signal ones to each signal alone. Each step
     increases the log-likelihood until it converges. Repeat it with
     :func:`em`, e.g. ``em(functools.partial(kalman_em_step, y), (A, C, Q, R,
-    m0, Sigma0))``.
+    m0, P0))``.
 
     Args:
         y (Tensor): measurements :math:`\mathbf{y}[n]`, of shape
@@ -500,22 +500,22 @@ def kalman_em_step(
             :attr:`C`), of shape :math:`(P, P)` or :math:`(B, P, P)`.
         m0 (Tensor): the prior mean of :math:`\mathbf{x}[0]`, of shape
             :math:`(M)` or :math:`(B, M)`.
-        Sigma0 (Tensor): the prior covariance of :math:`\mathbf{x}[0]` (the same
+        P0 (Tensor): the prior covariance of :math:`\mathbf{x}[0]` (the same
             layout as :attr:`m0`), of shape :math:`(M, M)` or
             :math:`(B, M, M)`.
 
     Returns:
         A tuple of two items, the log-likelihood of the given parameters, of
         shape :math:`(B)`, real for complex inputs (float64 for complex128),
-        and the new ``(A, C, Q, R, m0, Sigma0)``, each in the layout it was
+        and the new ``(A, C, Q, R, m0, P0)``, each in the layout it was
         given.
 
     Raises:
         ValueError: if :attr:`y` has no signal or fewer than two steps, or a
             parameter is not of a shape listed above, or :attr:`A` and
-            :attr:`Q`, :attr:`C` and :attr:`R`, or :attr:`m0` and :attr:`Sigma0`
+            :attr:`Q`, :attr:`C` and :attr:`R`, or :attr:`m0` and :attr:`P0`
             differ in layout, or if :attr:`A`, :attr:`C`, :attr:`Q`,
-            :attr:`R`, :attr:`m0`, :attr:`Sigma0` and :attr:`y` don't share a
+            :attr:`R`, :attr:`m0`, :attr:`P0` and :attr:`y` don't share a
             dtype and a device.
 
     Example::
@@ -527,7 +527,7 @@ def kalman_em_step(
         >>> y = y.view(1, 5, 1)  # (B, N, P)
         >>> one = torch.ones(1, 1, dtype=torch.float64)
         >>> m0 = torch.zeros(1, dtype=torch.float64)
-        >>> params = (one, one, one, one, m0, one)  # A, C, Q, R, m0, Sigma0
+        >>> params = (one, one, one, one, m0, one)  # A, C, Q, R, m0, P0
         >>> log_likelihood, params = kalman_em_step(y, *params)
         >>> log_likelihood
         tensor([-8.1241], dtype=torch.float64)
@@ -543,12 +543,12 @@ def kalman_em_step(
         and C.dim() in (2, 3)
         and R.dim() == C.dim()
         and m0.dim() in (1, 2)
-        and Sigma0.dim() == m0.dim() + 1
+        and P0.dim() == m0.dim() + 1
     ):
         raise ValueError(
-            "A and Q, C and R, m0 and Sigma0 must each be shared by all signals or all per signal: "
+            "A and Q, C and R, m0 and P0 must each be shared by all signals or all per signal: "
             f"got shapes {tuple(A.shape)}, {tuple(Q.shape)}, {tuple(C.shape)}, {tuple(R.shape)}, "
-            f"{tuple(m0.shape)}, {tuple(Sigma0.shape)}"
+            f"{tuple(m0.shape)}, {tuple(P0.shape)}"
         )
     B, N, _ = y.shape
     if B < 1 or N < 2:
@@ -559,7 +559,7 @@ def kalman_em_step(
         A, Q = (t[:, None].expand(-1, N - 1, -1, -1) for t in (A, Q))
     if per_C:
         C, R = (t[:, None].expand(-1, N, -1, -1) for t in (C, R))
-    m, V, V10, log_likelihood = kalman_smoother(y, A, C, Q, R, m0, Sigma0)
+    m, V, V10, log_likelihood = kalman_smoother(y, A, C, Q, R, m0, P0)
 
     def avg(t: Tensor, per_signal: bool) -> Tensor:
         return t.mean(1) if per_signal else t.mean((0, 1))
@@ -592,7 +592,7 @@ def kalman_em_step(
     Q = avg(outer(r, r) + V1 - a @ V10.mH - V10 @ a.mH + a @ V0 @ a.mH, per_A)
     R = avg(outer(e, e) + c @ V @ c.mH, per_C)
     m0 = m[:, 0] if per_m0 else m[:, 0].mean(0)
-    Sigma0 = V[:, 0] if per_m0 else (V[:, 0] + outer(m[:, 0] - m0, m[:, 0] - m0)).mean(0)
+    P0 = V[:, 0] if per_m0 else (V[:, 0] + outer(m[:, 0] - m0, m[:, 0] - m0)).mean(0)
     # Exactly Hermitian, despite rounding, for the next step's factorizations.
-    Q, R, Sigma0 = (Q + Q.mH) / 2, (R + R.mH) / 2, (Sigma0 + Sigma0.mH) / 2
-    return log_likelihood, (A, C, Q, R, m0, Sigma0)
+    Q, R, P0 = (Q + Q.mH) / 2, (R + R.mH) / 2, (P0 + P0.mH) / 2
+    return log_likelihood, (A, C, Q, R, m0, P0)
