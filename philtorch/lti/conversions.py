@@ -661,7 +661,7 @@ def unique_roots(
         the order of their first roots, one row of :attr:`p` after the other,
         so the output is flat, not padded: use the batch indices in scatter
         operations such as :meth:`torch.Tensor.index_add`. All are empty,
-        :math:`U = 0`, when :attr:`p` has no roots, :math:`M = 0`.
+        :math:`U = 0`, when :attr:`p` has no roots.
 
     Raises:
         ValueError: if :attr:`p` is not 1-D or 2-D, or neither floating-point

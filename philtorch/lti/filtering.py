@@ -413,8 +413,8 @@ def lfilter(
         with either backend.
 
     Raises:
-        ValueError: if :attr:`form` is unknown, or is ``"df1"`` or ``"tdf1"``
-            with ``backend="diag_ssm"``; if :attr:`backend` is unknown,
+        ValueError: if :attr:`form` is unknown or is ``"df1"`` or ``"tdf1"``
+            with ``backend="diag_ssm"``, :attr:`backend` is unknown,
             :attr:`b`, :attr:`a` or :attr:`x` is not 1-D or 2-D,
             :attr:`zi` is not 1-D or 2-D or is given to a form or backend
             that does not take it, :attr:`zi` doesn't have :math:`M` states,
@@ -1739,6 +1739,8 @@ def sosfiltfilt(
             other than that of :attr:`x`, :attr:`x` is not floating point
             or complex, or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
+        NotImplementedError: with ``unroll_factor=None``, if no native kernel
+            takes the dtype and device of :attr:`x`.
 
     Note:
         SciPy's default ``padtype="odd"`` has no equivalent here. SciPy's
