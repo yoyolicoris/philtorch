@@ -103,7 +103,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy or NumPy function that changes a call or its output.
   It doesn't state a limitation that no argument avoids.
   It doesn't repeat Args, Returns, Raises, the main text or a package convention.
-  A docstring has at most one `Note:`, after Raises.
+  Each `Note:` makes one point, after Raises.
 - **Say it once.** State a point that functions share, such as an argument's layout or a precision caveat, on one of them, and refer to it from the others: "as in :func:`sosfilt`".
   Args don't restate what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
   They give what Raises can't: shapes, meaning and sharing.

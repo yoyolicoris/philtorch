@@ -1672,8 +1672,11 @@ def zpk2sos(
         it returns as flat sections and a batch index; it reads a zero at
         ``inf`` as the factor :math:`z^{-1}`, where SciPy returns infinite or
         NaN coefficients; with ``pairing="keep_odd"`` it also pairs the roots
-        that SciPy fails to pair, and offers ``pairing="optimal"``, which solves
-        every choice of sections for the :math:`Q` complex zero pairs at once,
+        that SciPy fails to pair.
+
+    Note:
+        ``pairing="optimal"``, which SciPy lacks, solves every choice of
+        sections for the :math:`Q` complex zero pairs at once,
         :math:`\binom{K}{Q}` of them: its time and memory grow quickly with the
         order when the zeros mix real ones and complex pairs.
 

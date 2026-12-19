@@ -407,14 +407,11 @@ def resample(
 
     This low-passes and interpolates each signal with a sinc of cutoff
     :math:`\rho` times the lower Nyquist frequency, under a Kaiser window of
-    shape :math:`\beta` over :math:`Z` zero crossings per side, as in `A
-    flexible sampling-rate conversion method`_ (Smith and Gossett, 1984).
-    Unlike :func:`scipy.signal.resample`, which takes the number of output
-    samples and treats the signal as periodic, this function takes the two
-    sampling rates, and samples outside :attr:`x` count as zero. The filter
-    also acts at equal rates, where it low-passes at :math:`\rho` times the
-    Nyquist frequency. ``float32`` accumulation may miss the precision targets
-    of ``"HQ"`` and ``"VHQ"``: use ``float64`` for them.
+    shape :math:`\beta` over :math:`Z` zero crossings per side, as in
+    `A flexible sampling-rate conversion method`_ (Smith and Gossett, 1984). The
+    filter also acts at equal rates, where it low-passes at :math:`\rho` times
+    the Nyquist frequency. ``float32`` accumulation may miss the precision
+    targets of ``"HQ"`` and ``"VHQ"``: use ``float64`` for them.
 
     Derivatives of any order exist in :attr:`x`, and in :attr:`rolloff` and
     :attr:`beta` when they are 0-D tensors.
@@ -470,6 +467,11 @@ def resample(
         NotImplementedError: on CUDA, if :attr:`x` is not ``torch.float16``,
             ``torch.bfloat16``, ``torch.float32`` or ``torch.float64``, which
             the kernel takes.
+
+    Note:
+        Unlike :func:`scipy.signal.resample`, which takes the number of output
+        samples and treats the signal as periodic, this function takes the two
+        sampling rates, and samples outside :attr:`x` count as zero.
 
     Note:
         A tensor :attr:`rolloff` costs a host sync and a graph break under
