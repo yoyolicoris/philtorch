@@ -2650,10 +2650,10 @@ def sos2pfe(
     (Smith, 2007), with the FIR part :math:`F(z) = g`. A real :attr:`sos`
     lists one pole of each conjugate pair, that of positive imaginary part,
     which stands for both in :func:`~philtorch.lti.pfefilt`, and its real
-    poles have real residues. A complex :attr:`sos` lists every pole. Up to
-    the order of the poles and those left-out conjugates, the expansion is
-    that of :func:`residuez` with ``delayed_form=True`` on :func:`sos2tf`'s
-    output.
+    poles have real residues. A complex :attr:`sos` lists every pole. For
+    simple poles, up to their order and the conjugates a real :attr:`sos`
+    leaves out, the expansion is that of :func:`residuez` with
+    ``delayed_form=True`` on :func:`sos2tf`'s output.
 
     Poles within :attr:`tol` of each other, directly or through a chain of
     such poles, are one group, listed as one pole whose multiplicity is the

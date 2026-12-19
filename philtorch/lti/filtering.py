@@ -407,10 +407,10 @@ def lfilter(
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state, of shape :math:`(B, M)`, or :math:`(N)` and :math:`(M)`
-        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched;
-        a shared :attr:`zi` with batched signals still gives one final state
-        per signal, empty for a pure gain. A real filter gives real outputs
-        with either backend.
+        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched; a
+        shared :attr:`zi` with batched signals still gives one final state per
+        signal. The final state is empty for a pure gain. A real filter gives
+        real outputs with either backend.
 
     Raises:
         ValueError: if :attr:`form` is unknown or is ``"df1"`` or ``"tdf1"``
@@ -606,7 +606,7 @@ def latcfilt(
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
             floating-point or complex or not 1-D or 2-D, they don't share a
             dtype and a device, a batched argument has a batch size other than
-            that of :attr:`x`, one for an unbatched :attr:`x`, :attr:`v` has no
+            that of :attr:`x` (one for an unbatched :attr:`x`), :attr:`v` has no
             coefficient, :attr:`zi` has a number of states other than
             :math:`M'`, or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.

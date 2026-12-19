@@ -265,9 +265,9 @@ def lfilter(
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
         final state, of shape :math:`(B, M)`, or :math:`(N)` and :math:`(M)`
-        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched;
-        a shared :attr:`zi` with batched signals still gives one final state
-        per signal, empty for a pure gain.
+        when :attr:`b`, :attr:`a`, :attr:`x` and :attr:`zi` are all unbatched; a
+        shared :attr:`zi` with batched signals still gives one final state per
+        signal. The final state is empty for a pure gain.
 
     Raises:
         ValueError: if :attr:`b`, :attr:`a`, :attr:`zi` and :attr:`x` don't
