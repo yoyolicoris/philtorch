@@ -68,13 +68,13 @@ def _band_windows(
 
 
 def _check_lengths(lengths) -> None:
-    """Raise a ValueError unless ``lengths`` is None or a pair of tensors."""
+    """Raise a ValueError unless ``lengths`` is None or a tuple of two tensors."""
     if lengths is not None and not (
-        isinstance(lengths, (tuple, list))
+        isinstance(lengths, tuple)
         and len(lengths) == 2
         and all(isinstance(t, Tensor) for t in lengths)
     ):
-        raise ValueError("lengths must be None or a pair (tuple or list) of integer tensors")
+        raise ValueError("lengths must be None or a tuple of two integer tensors")
 
 
 def _check_features(name: str, cost: Tensor | None, x: Tensor | None, y: Tensor | None) -> None:
@@ -104,7 +104,7 @@ def dtw(
     y: Tensor | None = None,
     step_pattern: StepPattern = "symmetric",
     diagonal_weight: float = 1.0,
-    lengths: tuple[Tensor, Tensor] | list[Tensor] | None = None,
+    lengths: tuple[Tensor, Tensor] | None = None,
     band: float | None = None,
     checkpoint: int | None = None,
 ) -> Tensor:
@@ -174,7 +174,7 @@ def dtw(
             (Sakoe and Chiba, 1978), "symmetric2" in `Computing and
             Visualizing Dynamic Time Warping Alignments in R: The dtw
             Package`_ (Giorgino, 2009). Default: 1.
-        lengths (tuple or list of Tensors, optional): each pair's lengths
+        lengths (tuple of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, two integer tensors of shape :math:`(B)`, for
             batches of sequences padded to :math:`N` and :math:`M`; the
             distance is then :math:`D[N_b - 1, M_b - 1]`. Padding costs don't
@@ -216,7 +216,7 @@ def dtw(
             :math:`2^{31} - 1` cells, if :attr:`step_pattern` is unknown, if
             :attr:`diagonal_weight` is not positive, or not 1 with steps that
             have no weighted diagonal, if :attr:`gamma` or :attr:`band` is
-            negative, if :attr:`lengths` is not a pair of tensors of shape
+            negative, if :attr:`lengths` is not a tuple of two tensors of shape
             :math:`(B)` of an integer dtype within :math:`1 \le N_b \le N`
             and :math:`1 \le M_b \le M`, if :attr:`band` comes with
             :attr:`cost`, or if :attr:`checkpoint` is not an integer of at
@@ -274,7 +274,7 @@ def _validate(
     y: Tensor | None,
     step_pattern: str,
     diagonal_weight: float,
-    lengths: tuple[Tensor, Tensor] | list[Tensor] | None,
+    lengths: tuple[Tensor, Tensor] | None,
     band: float | None,
 ) -> tuple[int, int, int]:
     """Check the arguments; return the shape (B, N, M) of the costs."""
@@ -738,7 +738,7 @@ def dtw_path(
     y: Tensor | None = None,
     step_pattern: StepPattern = "symmetric",
     diagonal_weight: float = 1.0,
-    lengths: tuple[Tensor, Tensor] | list[Tensor] | None = None,
+    lengths: tuple[Tensor, Tensor] | None = None,
     band: float | None = None,
 ) -> tuple[Tensor, Tensor]:
     r"""Find the DTW distance and optimal warping path of pairs of sequences.
@@ -762,7 +762,7 @@ def dtw_path(
         step_pattern (str, optional): as in :func:`dtw`. Default:
             ``'symmetric'``.
         diagonal_weight (float, optional): as in :func:`dtw`. Default: 1.
-        lengths (tuple or list of Tensors, optional): as in :func:`dtw`.
+        lengths (tuple of Tensors, optional): as in :func:`dtw`.
             Default: ``None``.
         band (float, optional): as in :func:`dtw`. Default: ``None``.
 
@@ -837,7 +837,7 @@ def soft_dtw_divergence(
     *,
     x: Tensor | None = None,
     y: Tensor | None = None,
-    lengths: tuple[Tensor, Tensor] | list[Tensor] | None = None,
+    lengths: tuple[Tensor, Tensor] | None = None,
     **kwargs,
 ) -> Tensor:
     r"""Compute the soft-DTW divergence between pairs of sequences.
@@ -872,7 +872,7 @@ def soft_dtw_divergence(
             distances, as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
             :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
-        lengths (tuple or list of Tensors, optional): each pair's lengths
+        lengths (tuple of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, as in :func:`dtw`. Default: ``None``, the
             full lengths.
         **kwargs: keyword arguments of :func:`dtw`, passed to all three
