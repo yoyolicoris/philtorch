@@ -121,3 +121,29 @@ def test_find_eigenvectors_raises_without_a_first_component():
     eigenvalues = torch.tensor([0.5, 0.3], dtype=torch.float64)
     with pytest.raises(torch.linalg.LinAlgError, match="first component"):
         find_eigenvectors(torch.diag(eigenvalues), eigenvalues)
+
+
+# real or complex eigenvalues of A's precision, whichever A is
+@pytest.mark.parametrize(
+    "dtype, complex_eigenvalues",
+    [(torch.float64, True), (torch.complex128, False), (torch.complex128, True)],
+)
+def test_find_eigenvectors_dtype(dtype: torch.dtype, complex_eigenvalues: bool):
+    A = torch.tensor([[2.0, 1.0], [0.0, 1.0]], dtype=dtype)
+    eigenvalues = torch.tensor([2.0, 1.0], dtype=torch.float64)
+    eigenvalues = eigenvalues.to(torch.complex128) if complex_eigenvalues else eigenvalues
+    V = find_eigenvectors(A, eigenvalues)
+    assert V.is_complex() == (dtype.is_complex or complex_eigenvalues)
+    torch.testing.assert_close(A.to(V.dtype) @ V, V * eigenvalues.to(V.dtype))
+
+
+def test_find_eigenvectors_of_empty_matrices_are_empty():
+    V = find_eigenvectors(torch.zeros(2, 0, 0), torch.zeros(0, dtype=torch.complex64))
+    assert V.shape == (2, 0, 0)
+    assert V.dtype == torch.complex64
+
+
+def test_vandermondes_of_no_poles_are_empty():
+    poles = torch.empty(0)
+    assert vandermonde(poles).shape == (0, 0)
+    assert confluent_vandermonde(poles, torch.empty(0, dtype=torch.int64)).shape == (0, 0)

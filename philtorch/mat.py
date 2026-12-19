@@ -7,7 +7,7 @@ import torch.nn.functional as F
 from sympy.ntheory import factorint
 from torch import Tensor
 
-from .utils import _in_accumulation_dtype
+from .utils import _as_int, _check_inexact, _in_accumulation_dtype, _is_inexact
 
 
 @_in_accumulation_dtype
@@ -27,14 +27,16 @@ def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
 
     Returns:
         the eigenvectors, of shape :math:`(*, M, M)`. Column :math:`k` is the
-        eigenvector for ``eigenvalues[..., k]``. The dtype is the promotion of
-        the inputs' dtypes, so a real :attr:`A` with complex eigenvalues gives
-        complex eigenvectors.
+        eigenvector for ``eigenvalues[..., k]``. They are complex when
+        :attr:`A` or :attr:`eigenvalues` is, so a real :attr:`A` with complex
+        eigenvalues gives complex eigenvectors, and real otherwise.
 
     Raises:
         ValueError: if :attr:`A` is less than 2-D or not square,
-            :attr:`eigenvalues` is 0-D, or the number of eigenvalues does not
-            match the size of :attr:`A`.
+            :attr:`eigenvalues` is 0-D, the number of eigenvalues does not
+            match the size of :attr:`A`, or :attr:`A` and :attr:`eigenvalues`
+            differ in precision or device (real and complex inputs of one
+            precision mix).
         torch.linalg.LinAlgError: if an eigenvector's first component is zero,
             or an eigenvalue has more than one independent eigenvector.
 
@@ -55,10 +57,13 @@ def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
         raise ValueError("Matrix A must be square.")
     if A.size(-1) != eigenvalues.size(-1):
         raise ValueError("Eigenvalues must match the size of A.")
+    _check_inexact(precision=True, A=A, eigenvalues=eigenvalues)
 
     n = A.size(-1)
     eye = torch.eye(n, device=A.device, dtype=A.dtype)
     W = A.unsqueeze(-3) - eigenvalues[..., None, None] * eye
+    if n == 0:  # no column to split off: the empty (*, 0, 0) result
+        return W.flatten(-3, -2)
     B, W = torch.split(W, [1, n - 1], dim=-1)
 
     # Least squares without the normal equations, whose condition number is
@@ -143,6 +148,8 @@ def vandermonde(poles: Tensor) -> Tensor:
     matrix :math:`C` whose eigenvalues are the poles, so
     :math:`C V = V \operatorname{diag}(p_0, \dots, p_{M-1})`.
 
+    Integer poles give an exact integer matrix.
+
     Args:
         poles (Tensor): the poles, of shape :math:`(*, M)`, where :math:`*` is
             zero or more batch dimensions.
@@ -152,7 +159,7 @@ def vandermonde(poles: Tensor) -> Tensor:
         and device of :attr:`poles`.
 
     Raises:
-        ValueError: if :attr:`poles` is 0-D.
+        ValueError: if :attr:`poles` is 0-D or bool.
 
     Example::
 
@@ -170,10 +177,12 @@ def vandermonde(poles: Tensor) -> Tensor:
     """
     if poles.dim() == 0:
         raise ValueError("poles must be at least 1-D.")
+    _check_inexact(integers=True, poles=poles)
     # torch.linalg.vander takes two poles or more
-    if poles.size(-1) == 1:
-        return torch.ones_like(poles).unsqueeze(-1)
-    return torch.linalg.vander(poles).flip(-1).mT
+    if poles.size(-1) < 2:
+        return poles.unsqueeze(-1).expand(*poles.shape, poles.size(-1)).pow(0)
+    # linalg.vander gives int64 for a narrower integer
+    return torch.linalg.vander(poles).flip(-1).mT.to(poles.dtype)
 
 
 @_in_accumulation_dtype
@@ -204,9 +213,10 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
     :math:`C V = V J`, with :math:`J` the Jordan form of :math:`C`, its block
     of :math:`p_i`, of size :math:`m_i`, in the place of :math:`V_i`.
 
+    Integer poles give an exact integer matrix.
+
     Args:
-        poles (Tensor): the poles, a floating or complex tensor of shape
-            :math:`(*, U)`.
+        poles (Tensor): the poles, of shape :math:`(*, U)`.
         multiplicity (Tensor): the multiplicities :math:`m_i \ge 1`, an
             ``torch.int32`` or ``torch.int64`` tensor of shape :math:`(U)`,
             shared by the batch.
@@ -216,7 +226,7 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
         :attr:`poles`.
 
     Raises:
-        ValueError: if :attr:`poles` is 0-D or not floating or complex.
+        ValueError: if :attr:`poles` is 0-D or bool.
         ValueError: if :attr:`multiplicity` is not ``torch.int32`` or
             ``torch.int64``, is not on the device of :attr:`poles`, is not of
             shape :math:`(U)`, or has an entry below 1.
@@ -237,8 +247,7 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
     """
     if poles.dim() == 0:
         raise ValueError("poles must be at least 1-D.")
-    if not (poles.is_floating_point() or poles.is_complex()):
-        raise ValueError(f"poles must be floating or complex, got {poles.dtype}.")
+    _check_inexact(integers=True, poles=poles)
     if multiplicity.dtype not in (torch.int32, torch.int64):
         raise ValueError(f"multiplicity must be int32 or int64, got {multiplicity.dtype}.")
     if multiplicity.device != poles.device:
@@ -251,6 +260,8 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
     if bool((multiplicity < 1).any()):
         raise ValueError("multiplicity must be at least 1.")
     M = int(multiplicity.sum())
+    if M == 0:
+        return poles.unsqueeze(-1).expand(*poles.shape, 0)
     # the order of each column's derivative: its offset in its pole's block
     first = multiplicity.cumsum(0) - multiplicity
     e = torch.arange(M, device=poles.device) - first.repeat_interleave(multiplicity, output_size=M)
@@ -270,8 +281,22 @@ def _confluent_vandermonde(p: Tensor, e: Tensor, rows: int) -> Tensor:
     of :math:`1 / (1 - p_k z^{-1})^{e_k + 1}`, which ``residuez`` and
     ``invresz`` use. A cumulative product builds it from the ratios
     :math:`p_k (i + e_k) / i` of consecutive rows, which keeps the binomials
-    exact up to rounding, with no gamma functions.
+    exact up to rounding, with no gamma functions. Integer ``p`` gives exact
+    integers: the binomials of each :math:`e` are the running sums of those of
+    :math:`e - 1`.
     """
+    if not _is_inexact(p):
+        column = p.new_ones(rows)
+        table = [column]
+        for _ in range(int(e.max())):
+            column = column.cumsum(0, dtype=p.dtype)
+            table.append(column)
+        powers = F.pad(
+            p.unsqueeze(-2).expand(*p.shape[:-1], rows - 1, p.size(-1)),
+            (0, 0, 1, 0),
+            value=1,
+        )
+        return torch.stack(table)[e].mT * powers.cumprod(-2, dtype=p.dtype)
     n = torch.arange(1, rows, dtype=p.dtype.to_real(), device=p.device).unsqueeze(-1)
     ratios = p.unsqueeze(-2) * ((n + e.unsqueeze(-2)) / n)
     return torch.cumprod(F.pad(ratios, (0, 0, 1, 0), value=1), dim=-2)
@@ -298,7 +323,8 @@ def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
         those of :attr:`A`.
 
     Raises:
-        ValueError: if :attr:`A` is not a batch of square matrices.
+        ValueError: if :attr:`A` is not a batch of square matrices, or
+            :attr:`n` is not an integer.
         torch.linalg.LinAlgError: if :attr:`n` is negative and a matrix in
             :attr:`A` is singular.
 
@@ -314,6 +340,7 @@ def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
         raise ValueError("Input matrix A must have at least 2 dimensions.")
     if A.size(-2) != A.size(-1):
         raise ValueError("Input matrix A must be square.")
+    n = _as_int(n, f"n must be an integer, got {n!r}.")
 
     if n == 0:
         return (

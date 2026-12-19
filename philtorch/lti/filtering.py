@@ -11,7 +11,9 @@ from .. import _ssm
 from ..mat import companion, vandermonde
 from ..poly import polydiv
 from ..utils import (
+    _as_int,
     _check_batching,
+    _check_inexact,
     _check_shared,
     _in_accumulation_dtype,
     _squeeze_first_result,
@@ -19,7 +21,6 @@ from ..utils import (
 )
 from .conversions import (
     _as_batch,
-    _check_inexact,
     _check_sos,
     _sections_by_row,
     latc2ss,
@@ -59,12 +60,12 @@ def comb_filter(
         batched signals still gives one final state per signal.
 
     Raises:
-        ValueError: if :attr:`delay` is less than 1, :attr:`a` is not 0-D or
-            1-D, :attr:`x` or :attr:`zi` is not 1-D or 2-D, a batched argument
-            has a batch size other than that of :attr:`x` (one for an unbatched
-            :attr:`x`), :attr:`zi` doesn't have :math:`D` states, :attr:`a`,
-            :attr:`x` and :attr:`zi` don't share a dtype and a device, or
-            ``unroll_factor`` is below 1.
+        ValueError: if :attr:`delay` is not an integer or is less than 1,
+            :attr:`a` is not 0-D or 1-D, :attr:`x` or :attr:`zi` is not 1-D or
+            2-D, a batched argument has a batch size other than that of
+            :attr:`x` (one for an unbatched :attr:`x`), :attr:`zi` doesn't have
+            :math:`D` states, :attr:`a`, :attr:`x` and :attr:`zi` don't share a
+            dtype and a device, or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
@@ -79,6 +80,7 @@ def comb_filter(
     """
     if a.dim() > 1:
         raise ValueError(f"a must be 0D or 1D, got {tuple(a.shape)}.")
+    delay = _as_int(delay, f"delay must be an integer, got {delay!r}.")
     if delay < 1:
         raise ValueError("Delay must be at least 1.")
     _check_shared(a=a, zi=zi, x=x)
@@ -148,8 +150,8 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
 
     Raises:
         ValueError: if :attr:`b`, :attr:`a`, :attr:`y` or :attr:`x` is not
-            1-D or 2-D, if they don't share a dtype and a device, or if two
-            batched arguments have different batch sizes.
+            1-D or 2-D, if :attr:`b` is empty, if they don't share a dtype and
+            a device, or if two batched arguments have different batch sizes.
 
     Example::
 
@@ -169,6 +171,8 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
     """
     _check_shared(b=b, a=a, y=y, x=x)
     (b, a, y, x), batched = _as_batch(b=b, a=a, y=y, x=x)
+    if b.size(-1) == 0:
+        raise ValueError("b must have at least one coefficient.")
 
     n = a.size(-1)
     m = b.size(-1) - 1
@@ -245,9 +249,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
         >>> y
         tensor([1., 1., 1., 1.])
     """
-    _check_shared(b=b, a=a)
-    if not (a.is_floating_point() or a.is_complex()):
-        raise ValueError(f"a must be floating-point or complex, got {a.dtype}.")
+    _check_inexact(b=b, a=a)
     if transpose and b is None:
         raise ValueError("Numerator coefficients b must be provided for transpose=True.")
     (a, b), batched = _as_batch(a=a, b=b)
@@ -301,9 +303,9 @@ def fir(
     Raises:
         ValueError: if :attr:`b`, :attr:`x` or :attr:`zi` is not 1-D or 2-D, a
             batched argument has a batch size other than that of :attr:`x` (one
-            for an unbatched :attr:`x`), :attr:`zi` doesn't have :math:`M`
-            states, or :attr:`b`, :attr:`x` and :attr:`zi` don't share a dtype
-            and a device.
+            for an unbatched :attr:`x`), :attr:`b` is empty, :attr:`zi` doesn't
+            have :math:`M` states, or :attr:`b`, :attr:`x` and :attr:`zi` don't
+            share a dtype and a device.
 
     Example::
 
@@ -314,6 +316,8 @@ def fir(
     """
     _check_shared(b=b, zi=zi, x=x)
     squeeze_first = _check_batching(False, b=b, x=x, zi=zi)
+    if b.size(-1) == 0:
+        raise ValueError("b must have at least one coefficient.")
     M = b.size(-1) - 1
     if zi is not None and zi.size(-1) != M:
         raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
@@ -1229,8 +1233,7 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
                 [1., 0.]])
     """
     _check_sos(sos)
-    if not (sos.is_floating_point() or sos.is_complex()):
-        raise ValueError(f"sos must be floating-point or complex, got {sos.dtype}.")
+    _check_inexact(sos=sos)
     if batch_index is None:
         padded = sos
     else:
@@ -1612,13 +1615,14 @@ def filtfilt(
             :attr:`b` or :attr:`a` is not 1-D or 2-D, :attr:`x` is not longer
             than the padding, :attr:`padmode` is not ``None``, ``'constant'``,
             ``'reflect'``, ``'replicate'`` or ``'circular'``, :attr:`padlen` is
-            negative, :attr:`form` is not ``'df2'`` or ``'tdf2'``, a batched
-            argument has a batch size other than that of :attr:`x` (one for an
-            unbatched :attr:`x`), :attr:`b`, :attr:`a` and :attr:`x` don't share
-            a dtype and a device, :attr:`x` is not floating point or complex,
-            ``backend`` is unknown, ``backend`` is ``'diag_ssm'`` and
-            :math:`M_b > M_a` (that backend takes no initial state then, and
-            every pass starts from one), or ``unroll_factor`` is below 1.
+            not an integer or is negative, :attr:`form` is not ``'df2'`` or
+            ``'tdf2'``, a batched argument has a batch size other than that of
+            :attr:`x` (one for an unbatched :attr:`x`), :attr:`b`, :attr:`a` and
+            :attr:`x` don't share a dtype and a device, :attr:`x` is not
+            floating point or complex, ``backend`` is unknown, ``backend`` is
+            ``'diag_ssm'`` and :math:`M_b > M_a` (that backend takes no initial
+            state then, and every pass starts from one), or ``unroll_factor`` is
+            below 1.
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: if :attr:`method` is ``'gust'``, or, with
             ``unroll_factor=None``, if no native kernel takes the input, such
@@ -1674,14 +1678,15 @@ def _forward_backward(
             padmode.
 
     Raises:
-        ValueError: if padmode is not one of those, padlen is negative, or x
-            is not longer than padlen.
+        ValueError: if padmode is not one of those, padlen is not an integer
+            or is negative, or x is not longer than padlen.
     """
     if padmode not in (None, "constant", "reflect", "replicate", "circular"):
         raise ValueError(
             "padmode must be None, 'constant', 'reflect', 'replicate' or 'circular', "
             f"got {padmode!r}."
         )
+    padlen = _as_int(padlen, f"padlen must be an integer or None, got {padlen!r}.")
     if padlen < 0:
         raise ValueError(f"padlen must not be negative, got {padlen}.")
     padlen = 0 if padmode is None else padlen
@@ -1747,9 +1752,9 @@ def sosfiltfilt(
             ``torch.int32`` or ``torch.int64``, not on :attr:`sos`'s device, or
             not from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
             ``'constant'``, ``'reflect'``, ``'replicate'`` or ``'circular'``,
-            :attr:`padlen` is negative, :attr:`sos` and :attr:`x` don't share a
-            dtype and a device, :attr:`x` is not floating point or complex, or
-            :attr:`unroll_factor` is below 1.
+            :attr:`padlen` is not an integer or is negative, :attr:`sos` and
+            :attr:`x` don't share a dtype and a device, :attr:`x` is not
+            floating point or complex, or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.

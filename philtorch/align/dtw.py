@@ -9,7 +9,7 @@ from torch import Tensor
 from torch.nn.functional import pad
 
 from .._triton import check_cuda_triton
-from ..utils import _accumulation_dtype, _check_integer, _check_shared
+from ..utils import _accumulation_dtype, _as_index, _check_integer, _check_shared
 
 StepPattern = Literal["symmetric", "asymmetric", "orthogonal"]
 
@@ -67,6 +67,16 @@ def _band_windows(
     return torch.stack([lo, hi], -1).int()
 
 
+def _check_lengths(lengths) -> None:
+    """Raise a ValueError unless ``lengths`` is None or a pair of tensors."""
+    if lengths is not None and not (
+        isinstance(lengths, (tuple, list))
+        and len(lengths) == 2
+        and all(isinstance(t, Tensor) for t in lengths)
+    ):
+        raise ValueError("lengths must be None or a pair (tuple or list) of integer tensors")
+
+
 def _check_features(name: str, cost: Tensor | None, x: Tensor | None, y: Tensor | None) -> None:
     """Check that there is either the cost or frames x and y, and the frames."""
     if (x is None) != (y is None):
@@ -74,6 +84,8 @@ def _check_features(name: str, cost: Tensor | None, x: Tensor | None, y: Tensor 
     if (cost is None) == (x is None):
         raise ValueError(f"{name} needs either the cost or x and y, not both or neither")
     if cost is not None:
+        if cost.is_complex():
+            raise ValueError(f"cost must be real, got {cost.dtype}")
         return
     if x.dim() != 3 or y.dim() != 3 or x.shape[::2] != y.shape[::2]:
         raise ValueError(
@@ -92,7 +104,7 @@ def dtw(
     y: Tensor | None = None,
     step_pattern: StepPattern = "symmetric",
     diagonal_weight: float = 1.0,
-    lengths: tuple[Tensor, Tensor] | None = None,
+    lengths: tuple[Tensor, Tensor] | list[Tensor] | None = None,
     band: float | None = None,
     checkpoint: int | None = None,
 ) -> Tensor:
@@ -162,7 +174,7 @@ def dtw(
             (Sakoe and Chiba, 1978), "symmetric2" in `Computing and
             Visualizing Dynamic Time Warping Alignments in R: The dtw
             Package`_ (Giorgino, 2009). Default: 1.
-        lengths (tuple of Tensors, optional): each pair's lengths
+        lengths (tuple or list of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, two integer tensors of shape :math:`(B)`, for
             batches of sequences padded to :math:`N` and :math:`M`; the
             distance is then :math:`D[N_b - 1, M_b - 1]`. Padding costs don't
@@ -197,14 +209,14 @@ def dtw(
         ValueError: if not exactly one of :attr:`cost` and (:attr:`x`,
             :attr:`y`) is given, if :attr:`x` and :attr:`y` are not of
             shapes :math:`(B, N, F)` and :math:`(B, M, F)` and one floating
-            dtype, if :attr:`cost` is not of shape :math:`(B, N, M)`, if the
-            inputs are not on one CUDA device, if :math:`N` or :math:`M` is
-            0, if the accumulated costs stored for a pair (from a cost, or
-            for soft-DTW's gradient from frames) exceed :math:`2^{31} - 1`
-            cells, if :attr:`step_pattern` is unknown, if
+            dtype, if :attr:`cost` is not of shape :math:`(B, N, M)` or is
+            complex, if the inputs are not on one CUDA device, if :math:`N` or
+            :math:`M` is 0, if the accumulated costs stored for a pair (from a
+            cost, or for soft-DTW's gradient from frames) exceed
+            :math:`2^{31} - 1` cells, if :attr:`step_pattern` is unknown, if
             :attr:`diagonal_weight` is not positive, or not 1 with steps that
             have no weighted diagonal, if :attr:`gamma` or :attr:`band` is
-            negative, if :attr:`lengths` are not of shape
+            negative, if :attr:`lengths` is not a pair of tensors of shape
             :math:`(B)` of an integer dtype within :math:`1 \le N_b \le N`
             and :math:`1 \le M_b \le M`, if :attr:`band` comes with
             :attr:`cost`, or if :attr:`checkpoint` is not an integer of at
@@ -243,8 +255,13 @@ def dtw(
     """
     if not gamma >= 0:
         raise ValueError(f"gamma must be non-negative, got {gamma}")
-    if checkpoint is not None and (type(checkpoint) is not int or checkpoint < 1 or x is None):
-        raise ValueError(f"checkpoint must be a positive integer, with x and y, got {checkpoint!r}")
+    if checkpoint is not None:
+        index = _as_index(checkpoint)
+        if index is None or index < 1 or x is None:
+            raise ValueError(
+                f"checkpoint must be a positive integer, with x and y, got {checkpoint!r}"
+            )
+        checkpoint = index
     _validate("dtw", cost, x, y, step_pattern, diagonal_weight, lengths, band)
     distance = _dtw(cost, x, y, gamma, step_pattern, diagonal_weight, lengths, band, checkpoint)[0]
     return _in_input_dtype(distance, cost, x)
@@ -257,7 +274,7 @@ def _validate(
     y: Tensor | None,
     step_pattern: str,
     diagonal_weight: float,
-    lengths: tuple[Tensor, Tensor] | None,
+    lengths: tuple[Tensor, Tensor] | list[Tensor] | None,
     band: float | None,
 ) -> tuple[int, int, int]:
     """Check the arguments; return the shape (B, N, M) of the costs."""
@@ -281,6 +298,7 @@ def _validate(
         raise ValueError(f"diagonal_weight must be positive, got {diagonal_weight}")
     if diagonal_weight != 1.0 and step_pattern != "symmetric":
         raise ValueError(f"diagonal_weight needs the symmetric steps, not {step_pattern!r}.")
+    _check_lengths(lengths)
     if lengths is not None:
         n_len, m_len = lengths
         _check_integer("lengths[0]", n_len)
@@ -720,7 +738,7 @@ def dtw_path(
     y: Tensor | None = None,
     step_pattern: StepPattern = "symmetric",
     diagonal_weight: float = 1.0,
-    lengths: tuple[Tensor, Tensor] | None = None,
+    lengths: tuple[Tensor, Tensor] | list[Tensor] | None = None,
     band: float | None = None,
 ) -> tuple[Tensor, Tensor]:
     r"""Find the DTW distance and optimal warping path of pairs of sequences.
@@ -744,8 +762,8 @@ def dtw_path(
         step_pattern (str, optional): as in :func:`dtw`. Default:
             ``'symmetric'``.
         diagonal_weight (float, optional): as in :func:`dtw`. Default: 1.
-        lengths (tuple of Tensors, optional): as in :func:`dtw`. Default:
-            ``None``.
+        lengths (tuple or list of Tensors, optional): as in :func:`dtw`.
+            Default: ``None``.
         band (float, optional): as in :func:`dtw`. Default: ``None``.
 
     Returns:
@@ -819,7 +837,7 @@ def soft_dtw_divergence(
     *,
     x: Tensor | None = None,
     y: Tensor | None = None,
-    lengths: tuple[Tensor, Tensor] | None = None,
+    lengths: tuple[Tensor, Tensor] | list[Tensor] | None = None,
     **kwargs,
 ) -> Tensor:
     r"""Compute the soft-DTW divergence between pairs of sequences.
@@ -854,7 +872,7 @@ def soft_dtw_divergence(
             distances, as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
             :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
-        lengths (tuple of Tensors, optional): each pair's lengths
+        lengths (tuple or list of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, as in :func:`dtw`. Default: ``None``, the
             full lengths.
         **kwargs: keyword arguments of :func:`dtw`, passed to all three
@@ -908,6 +926,7 @@ def soft_dtw_divergence(
         inputs = (dict(cost=cost_xy), dict(cost=cost_xx), dict(cost=cost_yy))
     else:
         inputs = (dict(x=x, y=y), dict(x=x, y=x), dict(x=y, y=y))
+    _check_lengths(lengths)
     xx, yy = (None, None) if lengths is None else ((lengths[0],) * 2, (lengths[1],) * 2)
     d_xy, d_xx, d_yy = (
         dtw(gamma=gamma, lengths=ls, **kw, **kwargs) for kw, ls in zip(inputs, (lengths, xx, yy))

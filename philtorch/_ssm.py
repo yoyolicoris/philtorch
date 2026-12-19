@@ -34,9 +34,8 @@ def check_unroll_factor(unroll_factor: Any) -> int | None:
     """``unroll_factor`` as an ``int``, or ``None``.
 
     Raises:
-        TypeError: if ``unroll_factor`` is not ``None`` or an integer: a Python
-            or NumPy integer, or a one-element integer tensor, but not a
-            boolean.
+        TypeError: if ``unroll_factor`` is not ``None`` or a Python or NumPy
+            integer, booleans and tensors included.
         ValueError: if ``unroll_factor`` is below 1.
     """
     if unroll_factor is None:

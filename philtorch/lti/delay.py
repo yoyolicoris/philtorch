@@ -1,24 +1,15 @@
 """State-space models with delay lines."""
 
 from collections.abc import Iterable, Sequence
-from typing import Any
 
 import torch
 import torch.nn.functional as F
 from torch import Tensor
 
 from .. import _recur, _ssm
-from ..utils import _as_index, _check_shared
+from ..utils import _as_int, _check_out_idx, _check_shared
 from .conversions import _sos2ss
 from .ssm import _ssm_B, _ssm_C_D, _ssm_D
-
-
-def _as_int(value: Any, message: str) -> int:
-    """Convert a Python, NumPy or one-element integer tensor scalar to ``int``."""
-    result = _as_index(value)
-    if result is None:
-        raise ValueError(message)
-    return result
 
 
 def _initial_queues(
@@ -262,6 +253,7 @@ def delay_state_space(
             that :func:`state_space` rejects, or if :attr:`D` gives a
             different number of outputs from :attr:`C`, :attr:`out_idx` or
             the states; if both :attr:`C` and :attr:`out_idx` are given; if
+            :attr:`out_idx` is not an integer in :math:`[-M, M)`; if
             :attr:`absorption` does not have 1 to 4 dimensions, its lines do
             not match :math:`M`, its sections do not have 5 coefficients, or
             it has no section; if :attr:`absorption_zi` is not of shape
@@ -323,7 +315,9 @@ def delay_state_space(
     # a single delay line, so a non-integer scalar gets the ValueError below.
     if not isinstance(delays, Iterable) or getattr(delays, "ndim", None) == 0:
         delays = (delays,)
-    delays = tuple(_as_int(delay, "Every delay must be a positive integer") for delay in delays)
+    delays = tuple(
+        _as_int(delay, "Every delay must be a positive integer", tensors=True) for delay in delays
+    )
     if not delays:
         raise ValueError("delays must contain at least one delay line")
     if any(delay < 1 for delay in delays):
@@ -335,6 +329,7 @@ def delay_state_space(
         raise ValueError(
             f"Last dimension of A must match the number of delays, got A: {A.size(-1)}, delays: {M}"
         )
+    out_idx = _check_out_idx(out_idx, M)
     if A.dim() == 3 and A.size(0) != batch_size:
         raise ValueError(
             f"Batch size of A must match batch size of x, got A: {A.size(0)}, x: {batch_size}"

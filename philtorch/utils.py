@@ -22,6 +22,9 @@ def chain_functions(*functions: Callable) -> Callable:
     Returns:
         a function that returns the last callable's result.
 
+    Raises:
+        ValueError: if no callable is given.
+
     Example::
 
         >>> from philtorch.utils import chain_functions
@@ -30,6 +33,9 @@ def chain_functions(*functions: Callable) -> Callable:
         >>> f(3, 2)
         5
     """
+
+    if not functions:
+        raise ValueError("chain_functions needs at least one callable")
 
     def closure(*args: tuple) -> tuple:
         return reduce(
@@ -183,6 +189,23 @@ def _check_shared(precision: bool = False, **tensors: Tensor | None) -> None:
         )
 
 
+def _check_inexact(
+    precision: bool = False, *, integers: bool = False, **named: Tensor | None
+) -> None:
+    """Check that the tensors are floating-point or complex, or with ``integers`` integer
+    (not bool) too, and share a dtype, or only a precision with ``precision``, and a device.
+    ``None`` is skipped."""
+    for name, t in named.items():
+        if t is None:
+            continue
+        if not (_is_inexact(t) or (integers and t.dtype != torch.bool)):
+            kinds = (
+                "integer, floating-point or complex" if integers else "floating-point or complex"
+            )
+            raise ValueError(f"{name} must be {kinds}, got {t.dtype}.")
+    _check_shared(precision, **named)
+
+
 # The floating-point and complex dtypes of the native kernels of the recurrence
 # and of lpc; the recurrence kernels take int64 too.
 _FLOATING_DTYPES = (
@@ -220,15 +243,16 @@ def _flip(t: Tensor, dim: int) -> Tensor:
     return _via_complex64(torch.flip, t, (dim,))
 
 
-def _as_index(value: Any) -> int | None:
-    """A Python, NumPy or one-element integer tensor scalar as ``int``, or
-    ``None`` for anything else, booleans included."""
+def _as_index(value: Any, tensors: bool = False) -> int | None:
+    """A Python or NumPy integer as ``int``, or ``None`` for anything else,
+    booleans included. With ``tensors``, a one-element integer tensor counts
+    too."""
     # Booleans are integers to operator.index, so reject them first: Python
     # bools, bool tensors, and NumPy bools (dtype kind "b"), which NumPy
     # before 2.3 still converts to 0 or 1, with only a DeprecationWarning.
     if (
         isinstance(value, bool)
-        or (isinstance(value, Tensor) and value.dtype == torch.bool)
+        or (isinstance(value, Tensor) and (not tensors or value.dtype == torch.bool))
         or getattr(getattr(value, "dtype", None), "kind", None) == "b"
     ):
         return None
@@ -236,6 +260,29 @@ def _as_index(value: Any) -> int | None:
         return operator.index(value)
     except TypeError:
         return None
+
+
+def _as_int(value: Any, message: str, tensors: bool = False) -> int:
+    """Convert an integer to ``int``, as :func:`_as_index` reads it."""
+    result = _as_index(value, tensors)
+    if result is None:
+        raise ValueError(message)
+    return result
+
+
+def _check_out_idx(out_idx: Any, M: int) -> int | None:
+    """A state_space's ``out_idx`` as ``int``, or ``None``.
+
+    Raises:
+        ValueError: if ``out_idx`` is neither ``None`` nor an integer in
+            [-M, M).
+    """
+    if out_idx is None:
+        return None
+    index = _as_index(out_idx)
+    if index is None or not -M <= index < M:
+        raise ValueError(f"out_idx must be None or an integer in [-{M}, {M}), got {out_idx!r}")
+    return index
 
 
 def _check_integer(name: str, t: Tensor) -> None:
@@ -258,7 +305,7 @@ def _check_scalar_batch(t: Tensor, label: str, name: str, x: Tensor) -> None:
     """
     if t.dim() not in (0, 1):
         raise ValueError(f"{label} {name} must be 1D or 0D, got {t.shape}")
-    if t.dim() == 1 and t.size(0) > 1 and t.size(0) != x.size(0):
+    if t.dim() == 1 and t.size(0) != 1 and t.size(0) != x.size(0):
         raise ValueError(
             f"{label} {name} must be 1D with the same batch size as x, "
             f"got {name}: {t.size(0)}, x: {x.size(0)}"

@@ -65,6 +65,23 @@ def test_cspline_of_one_sample_is_the_sample():
     assert torch.equal(cspline(x), x)
 
 
+@pytest.mark.parametrize(
+    "scipy_padding, device",
+    [(False, "cpu"), (True, "cpu"), pytest.param(False, "cuda", marks=pytest.mark.cuda)],
+)
+def test_cubic_spline_of_complex_signals_splines_the_real_and_imaginary_parts(
+    scipy_padding, device
+):
+    x = torch.randn(3, 20, dtype=torch.complex128, device=device)
+    y = cubic_spline(x, 4, scipy_padding)
+    expected = torch.complex(
+        cubic_spline(x.real.contiguous(), 4, scipy_padding),
+        cubic_spline(x.imag.contiguous(), 4, scipy_padding),
+    )
+    assert y.dtype == torch.complex128
+    torch.testing.assert_close(y, expected, rtol=0, atol=1e-14)
+
+
 def test_cubic_spline_lamb_raises_before_the_length_check():
     # m = 1 skips the length check; a nonzero lamb still raises its own error
     with pytest.raises(NotImplementedError):
