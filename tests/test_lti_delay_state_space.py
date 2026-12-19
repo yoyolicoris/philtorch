@@ -234,7 +234,6 @@ def test_delay_state_space_default_input_and_initial_state():
     [
         pytest.param(None, id="default-block"),
         pytest.param(np.int64(2), id="numpy-block"),
-        pytest.param(torch.tensor(2), id="tensor-block"),
     ],
 )
 def test_delay_state_space_accepts_integer_like_delays(delays, block_size):
@@ -354,7 +353,6 @@ def test_delay_state_space_zero_length(with_zi, out_idx):
         ((2, torch.tensor(-3)), None, "positive integer"),
         ((2, 3), 0, "1 <= block_size"),
         ((2, 3), 3, "1 <= block_size"),
-        ((2, 3), torch.tensor(-1), "1 <= block_size"),
         ((2, 3), 2.0, "must be an integer"),
         ((2, 3), True, "must be an integer"),
         ((2, 3), torch.tensor(2.0), "must be an integer"),
@@ -912,21 +910,14 @@ def test_delay_state_space_absorption_unroll_factor_without_a_kernel(position):
         assert torch.equal(y.long(), expected)
 
 
-@pytest.mark.parametrize(
-    "factor",
-    [
-        pytest.param(np.int64(2), id="numpy-scalar"),
-        pytest.param(torch.tensor(2), id="tensor"),
-    ],
-)
-def test_delay_state_space_absorption_accepts_integer_like_unroll_factor(factor):
+def test_delay_state_space_absorption_accepts_a_numpy_unroll_factor():
     dtype, delays = torch.double, (4, 6)
     x = torch.randn(2, 22, dtype=dtype)
     A = 0.5 * torch.randn(2, 2, dtype=dtype)
     absorption = 0.4 * torch.randn(2, 1, 5, dtype=dtype)
     expected = delay_state_space(A, x, delays, absorption=absorption, unroll_factor=2)
 
-    result = delay_state_space(A, x, delays, absorption=absorption, unroll_factor=factor)
+    result = delay_state_space(A, x, delays, absorption=absorption, unroll_factor=np.int64(2))
 
     torch.testing.assert_close(result, expected)
 

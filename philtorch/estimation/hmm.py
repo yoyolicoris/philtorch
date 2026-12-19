@@ -38,6 +38,15 @@ from .._triton import check_cuda_triton
 from ..utils import _accumulation_dtype, _check_shared
 
 
+def _check_floating(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> None:
+    """Raise a ``ValueError`` unless the model's tensors are floating point."""
+    if not all(x.is_floating_point() for x in (log_emit, log_trans, log_init)):
+        raise ValueError(
+            "log_emit, log_trans and log_init must be floating point, got "
+            f"{log_emit.dtype}, {log_trans.dtype} and {log_init.dtype}"
+        )
+
+
 def _parse(
     name: str, log_emit: Tensor, log_trans: Tensor, log_init: Tensor, per_signal: bool = False
 ) -> tuple[Tensor, Tensor, Tensor]:
@@ -68,6 +77,7 @@ def _parse(
             f"log_init must be of shape {(K,)} or {(batch_size, K)}, got {tuple(log_init.shape)}"
         )
     _check_shared(log_trans=log_trans, log_init=log_init, log_emit=log_emit)
+    _check_floating(log_emit, log_trans, log_init)
     check_cuda_triton(name, log_emit, log_trans, log_init)
     # The kernels read each K x K matrix as a contiguous block, where batch
     # and time may broadcast, and the emissions as one contiguous block.
@@ -411,8 +421,8 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
         log-likelihood is 0 and the log-probabilities are empty.
 
     Raises:
-        ValueError: if the inputs aren't CUDA tensors, have unsupported
-            shapes or don't share a dtype and a device.
+        ValueError: if the inputs aren't CUDA tensors, aren't floating point,
+            have unsupported shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -613,8 +623,8 @@ def hmm_em_step(
         :math:`(B, N, K)`.
 
     Raises:
-        ValueError: if the inputs aren't CUDA tensors, have unsupported
-            shapes or don't share a dtype and a device.
+        ValueError: if the inputs aren't CUDA tensors, aren't floating point,
+            have unsupported shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -645,6 +655,7 @@ def hmm_em_step(
             f"got {tuple(log_trans.shape)} and {tuple(log_init.shape)}"
         )
     inputs = (log_emit, log_trans, log_init)
+    _check_floating(*inputs)  # before requires_grad_, which integers don't take
     differentiable = torch.is_grad_enabled() and any(x.requires_grad for x in inputs)
     # Fresh views keep the gradients partial derivatives; inference tensors, which
     # autograd can't record, are cloned outside inference mode.

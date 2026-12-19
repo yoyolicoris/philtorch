@@ -511,12 +511,12 @@ def kalman_em_step(
         layout it was given.
 
     Raises:
-        ValueError: if :attr:`y` has no signal or fewer than two steps, or a
-            parameter is not of a shape listed above, or :attr:`A` and
-            :attr:`Q`, :attr:`C` and :attr:`R`, or :attr:`m0` and :attr:`P0`
-            differ in layout, or if :attr:`A`, :attr:`C`, :attr:`Q`,
-            :attr:`R`, :attr:`m0`, :attr:`P0` and :attr:`y` don't share a
-            dtype and a device.
+        ValueError: if :attr:`y` is not 3-D, has no signal or fewer than two
+            steps, or a parameter is not of a shape listed above, or
+            :attr:`A` and :attr:`Q`, :attr:`C` and :attr:`R`, or :attr:`m0`
+            and :attr:`P0` differ in layout, or if :attr:`A`, :attr:`C`,
+            :attr:`Q`, :attr:`R`, :attr:`m0`, :attr:`P0` and :attr:`y` don't
+            share a dtype and a device.
 
     Example::
 
@@ -537,6 +537,8 @@ def kalman_em_step(
     .. _An Approach to Time Series Smoothing and Forecasting Using the EM
         Algorithm: https://doi.org/10.1111/j.1467-9892.1982.tb00349.x
     """
+    if y.dim() != 3:
+        raise ValueError(f"Measurements y must be 3D (batch, time, features), got {y.shape}")
     if not (
         A.dim() in (2, 3)
         and Q.dim() == A.dim()

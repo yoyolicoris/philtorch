@@ -10,14 +10,14 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from .._triton import check_cuda_triton
-from ..utils import _check_integer
+from ..utils import _as_index, _check_integer
 
 
 def ctc_loss(
     log_probs: Tensor,
     targets: Tensor,
-    input_lengths: Tensor | Sequence[int],
-    target_lengths: Tensor | Sequence[int],
+    input_lengths: Tensor | Sequence[int] | int,
+    target_lengths: Tensor | Sequence[int] | int,
     blank: int = 0,
     reduction: Literal["none", "mean", "sum"] = "mean",
     zero_infinity: bool = False,
@@ -47,11 +47,13 @@ def ctc_loss(
         targets (Tensor): the labels, of shape :math:`(B, S)`, padded past
             each target's length, or of shape :math:`(\sum_b S_b)`, the
             targets concatenated; :math:`(S)` for one sequence. Not
-            :attr:`blank`.
-        input_lengths (Tensor or tuple of ints): each sequence's number of
-            frames, of shape :math:`(B)`, or :math:`()` for one sequence.
-        target_lengths (Tensor or tuple of ints): each target's number of
-            labels, of shape :math:`(B)`, or :math:`()` for one sequence.
+            :attr:`blank`; values past a target's length are not read.
+        input_lengths (Tensor, int or tuple of ints): each sequence's number
+            of frames, a tensor of shape :math:`(B)` or a tuple of :math:`B`
+            ints; for one sequence, a 0-D tensor or an int.
+        target_lengths (Tensor, int or tuple of ints): each target's number
+            of labels, a tensor of shape :math:`(B)` or a tuple of :math:`B`
+            ints; for one sequence, a 0-D tensor or an int.
             With concatenated targets, a tensor's values size the padded
             targets, which breaks a :func:`torch.compile` graph.
         blank (int, optional): the blank class. Default: 0.
@@ -64,16 +66,20 @@ def ctc_loss(
 
     Returns:
         the losses, of shape :math:`(B)` with ``reduction='none'``
-        (:math:`()` for one sequence), else a scalar.
+        (:math:`()` for one sequence), else a scalar. A target with a label
+        outside 0 to :math:`C - 1` has a NaN loss and a NaN gradient, which
+        :attr:`zero_infinity` leaves as they are; the mean and the sum are
+        then NaN too.
 
     Raises:
-        ValueError: if :attr:`log_probs` is not a CUDA tensor of shape
-            :math:`(B, T, C)` or :math:`(T, C)`, if the other arguments'
-            shapes do not match it, if a length is negative or past its
-            sequence (or the concatenated targets' lengths do not sum to
-            theirs), if :attr:`targets` or a tensor of lengths is not of an
-            integer dtype, if a length given as a tuple is not an integer, if
-            a sequence's grid of states by frames,
+        ValueError: if :attr:`log_probs` is not a floating-point CUDA tensor
+            of shape :math:`(B, T, C)` or :math:`(T, C)`, if the other
+            arguments' shapes do not match it, if :attr:`blank` is not an
+            integer within 0 to :math:`C - 1`, if a length is negative or
+            past its sequence (or the concatenated targets' lengths do not sum
+            to theirs), if :attr:`targets` or a tensor of lengths is not of an
+            integer dtype, if a length given as an int or in a tuple is not an
+            integer, if a sequence's grid of states by frames,
             :math:`(2S + 2)(T + 1)` cells, with :math:`S` the width of
             :attr:`targets` (the longest target's length, if concatenated),
             exceeds :math:`2^{31} - 1` cells, or if :attr:`reduction` is
@@ -121,8 +127,8 @@ def ctc_loss(
 def forced_align(
     log_probs: Tensor,
     targets: Tensor,
-    input_lengths: Tensor | Sequence[int],
-    target_lengths: Tensor | Sequence[int],
+    input_lengths: Tensor | Sequence[int] | int,
+    target_lengths: Tensor | Sequence[int] | int,
     blank: int = 0,
 ) -> tuple[Tensor, Tensor]:
     r"""Find each target's most probable CTC alignment to its frames.
@@ -135,8 +141,8 @@ def forced_align(
     Args:
         log_probs (Tensor): as in :func:`ctc_loss`.
         targets (Tensor): as in :func:`ctc_loss`.
-        input_lengths (Tensor or tuple of ints): as in :func:`ctc_loss`.
-        target_lengths (Tensor or tuple of ints): as in :func:`ctc_loss`.
+        input_lengths (Tensor, int or tuple of ints): as in :func:`ctc_loss`.
+        target_lengths (Tensor, int or tuple of ints): as in :func:`ctc_loss`.
         blank (int, optional): as in :func:`ctc_loss`. Default: 0.
 
     Returns:
@@ -146,7 +152,9 @@ def forced_align(
         :math:`(B, T)`. For one sequence, both are of shape :math:`(T)`. Frames
         past a sequence's length have the label -1 and the log-probability 0,
         and so do all the frames of a target that no path of its frames can
-        read: it has no alignment. Neither tensor carries a gradient.
+        read: it has no alignment. A target with a label outside 0 to
+        :math:`C - 1` has the label -1 and the log-probability NaN within its
+        frames. Neither tensor carries a gradient.
 
     Raises:
         ValueError: as :func:`ctc_loss` does for these arguments.
@@ -187,23 +195,25 @@ def forced_align(
         possible = ends.min(0).values.isfinite()
         valid = possible[:, None] & ~past
         path = states.gather(1, state.clamp(min=0))
-        scores = log_probs.gather(2, path[..., None])[..., 0]
+        scores = log_probs.gather(2, path.clamp(0, log_probs.size(2) - 1)[..., None])[..., 0]
         path, scores = torch.where(valid, path, -1), torch.where(valid, scores, 0.0)
+        # A label outside [0, C) makes the ends NaN, and the scores with them.
+        scores = torch.where(ends.isnan().any(0)[:, None] & ~past, float("nan"), scores)
     return (path[0], scores[0]) if unbatched else (path, scores)
 
 
 def _lengths(name: str, lengths: Tensor | Sequence[int] | int) -> tuple[Tensor, list[int] | None]:
-    """Lengths as a 1-D long tensor, and as a list of ints if they were given
-    as ints."""
+    """Lengths as a long tensor, 0-D for a bare int, and as a list of ints if they
+    were given as ints."""
     if isinstance(lengths, Tensor):
         _check_integer(name, lengths)
-        return lengths.long().reshape(-1), None
-    if isinstance(lengths, numbers.Integral):
-        lengths = (lengths,)
-    if not all(isinstance(n, numbers.Integral) and not isinstance(n, bool) for n in lengths):
+        return lengths.long(), None
+    scalar = isinstance(lengths, numbers.Integral)
+    items = (lengths,) if scalar else lengths
+    if not all(isinstance(n, numbers.Integral) and not isinstance(n, bool) for n in items):
         raise ValueError(f"{name} must be integers, got {lengths}")
-    values = [int(n) for n in lengths]  # a sequence, or a NumPy array
-    return torch.tensor(values, dtype=torch.long), values
+    values = [int(n) for n in items]  # a sequence, or a NumPy array
+    return torch.tensor(values[0] if scalar else values, dtype=torch.long), values
 
 
 def _prepare(name, log_probs, targets, input_lengths, target_lengths, blank):
@@ -211,13 +221,27 @@ def _prepare(name, log_probs, targets, input_lengths, target_lengths, blank):
     the kernels' skip mask, (B) lengths, and whether there was a batch."""
     if log_probs.dim() not in (2, 3):
         raise ValueError(f"log_probs must be (B, T, C) or (T, C), got {tuple(log_probs.shape)}")
+    if not log_probs.is_floating_point():
+        raise ValueError(f"log_probs must be floating point, got {log_probs.dtype}")
     unbatched = log_probs.dim() == 2
     device = log_probs.device
     _check_integer("targets", targets)
     frames, frame_values = _lengths("input_lengths", input_lengths)
     labels, label_values = _lengths("target_lengths", target_lengths)
+    C = log_probs.size(-1)
+    index = _as_index(blank)
+    if index is None or not 0 <= index < C:
+        raise ValueError(f"blank must be an integer within 0 to {C - 1}, got {blank!r}")
+    blank = index
+    # Lengths are a (B) tensor or B ints, or for one sequence a 0-D tensor or an int.
+    if frames.dim() != int(not unbatched) or labels.dim() != int(not unbatched):
+        want = "an int or a 0-D tensor" if unbatched else "a tuple of ints or a tensor of shape (B)"
+        raise ValueError(f"input_lengths and target_lengths must be {want}")
+    frames, labels = frames.reshape(-1), labels.reshape(-1)
     if unbatched:
-        log_probs, targets = log_probs[None], targets.reshape(1, -1)
+        if targets.dim() != 1:
+            raise ValueError(f"targets must be 1-D for one sequence, got {tuple(targets.shape)}")
+        log_probs, targets = log_probs[None], targets[None]
     N, T, _ = log_probs.shape
     if frames.shape != (N,) or labels.shape != (N,):
         raise ValueError(f"input_lengths and target_lengths must have {N} entries")
@@ -282,12 +306,19 @@ def _grid(log_probs, states, skip, frames, labels, viterbi):
     (B, 2S + 1), gathered from ``log_probs`` (B, T, C): with ``viterbi`` its
     cells' best steps back (else None), and -log p of the paths ending in each
     sequence's final blank and in its last label, rows 2S + 1 and 2S, (2, B):
-    of all paths, or with ``viterbi`` the best one."""
+    of all paths, or with ``viterbi`` the best one. A sequence with a label
+    outside [0, C) among its states gets NaN, and a NaN gradient."""
     from ._dtw_kernels import _acc, ctc_viterbi, dtw_dp  # noqa: PLC0415 - triton is optional
 
+    # The gather index is clamped, as an out-of-range one would assert on the
+    # device, which no host synchronisation checks for.
+    C = log_probs.size(2)
+    bad = ((states < 0) | (states >= C)) & (
+        torch.arange(states.size(1), device=states.device) <= 2 * labels[:, None]
+    )
     # (N, 2S + 1, T), in bits, as the kernels' soft-min is in base 2: one
     # multiply both negates and converts.
-    states = states[:, None].expand(-1, log_probs.size(1), -1)
+    states = states.clamp(0, C - 1)[:, None].expand(-1, log_probs.size(1), -1)
     # Half and bfloat16 log-probabilities accumulate in float32.
     cost = log_probs.gather(2, states).mT.to(_acc(log_probs)) * (-1 / math.log(2))
     # A virtual first state and frame, at no cost where they meet, from which
@@ -300,4 +331,6 @@ def _grid(log_probs, states, skip, frames, labels, viterbi):
         D, steps_back = dtw_dp(cost, skip, True, "ctc", 1.0), None
     batch = torch.arange(D.size(0), device=D.device)
     ends = torch.stack([D[batch, 2 * labels + 1, frames], D[batch, 2 * labels, frames]])
-    return steps_back, ends * math.log(2)
+    # Multiplied, not replaced, so that the NaN reaches the gradient too.
+    scale = ends.new_full(bad.shape[:1], math.log(2)).masked_fill(bad.any(1), math.nan)
+    return steps_back, ends * scale

@@ -331,9 +331,9 @@ def test_newton_solve_invalid_arguments():
         newton_solve(step_fn, torch.zeros(2, 4), torch.zeros(3))
     with pytest.raises(ValueError, match="must be 1-D"):
         newton_solve(step_fn, torch.zeros(2, 4), torch.zeros(2, 3, 4))
-    with pytest.raises(ValueError, match="max_iter must be positive"):
+    with pytest.raises(ValueError, match="max_iter must be a positive integer"):
         newton_solve(step_fn, torch.zeros(2, 4), torch.zeros(2), max_iter=0)
-    with pytest.raises(ValueError, match="max_halvings must be non-negative"):
+    with pytest.raises(ValueError, match="max_halvings must be a non-negative integer"):
         newton_solve(step_fn, torch.zeros(2, 4), torch.zeros(2), max_halvings=-1)
     with pytest.raises(ValueError, match="y0 must have shape"):
         newton_solve(step_fn, torch.zeros(2, 4), torch.zeros(2), y0=torch.zeros(2, 5))

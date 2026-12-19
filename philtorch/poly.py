@@ -4,7 +4,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
-from .utils import _check_shared, _in_accumulation_dtype
+from .utils import _check_inexact, _in_accumulation_dtype
 
 
 @_in_accumulation_dtype
@@ -24,8 +24,9 @@ def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
         u (Tensor): dividend coefficients, of shape :math:`(*, M + 1)`, where
             :math:`*` is zero or more batch dimensions.
         v (Tensor): divisor coefficients, of shape :math:`(*, M' + 1)`. Its
-            batch dimensions must broadcast with those of :attr:`u`, and its
-            leading coefficient ``v[..., 0]`` must be nonzero.
+            batch dimensions must broadcast with those of :attr:`u`. A zero
+            leading coefficient ``v[..., 0]`` gives an infinite or NaN
+            quotient.
 
     Returns:
         A tuple of two tensors, the quotient, of shape
@@ -34,9 +35,9 @@ def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
         the broadcast batch dimensions.
 
     Raises:
-        ValueError: if :attr:`u` or :attr:`v` is 0-D, :attr:`u` and :attr:`v`
-            don't share a dtype and a device, :attr:`u` has an integer
-            dtype, or :math:`M' > M`.
+        ValueError: if :attr:`u` or :attr:`v` is 0-D, :attr:`v` has no
+            coefficient, :attr:`u` and :attr:`v` don't share a dtype and a
+            device, :attr:`u` has an integer dtype, or :math:`M' > M`.
 
     Note:
         Unlike :func:`numpy.polydiv`, this function keeps the remainder's
@@ -53,9 +54,9 @@ def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     """
     if u.ndim < 1 or v.ndim < 1:
         raise ValueError(f"u and v must be at least 1D, got {tuple(u.shape)} and {tuple(v.shape)}")
-    _check_shared(u=u, v=v)
-    if not (u.is_floating_point() or u.is_complex()):
-        raise ValueError(f"u must be floating-point or complex, got {u.dtype}")
+    if v.size(-1) == 0:
+        raise ValueError("v must have at least one coefficient.")
+    _check_inexact(u=u, v=v)
 
     m = u.size(-1) - 1
     n = v.size(-1) - 1
@@ -81,7 +82,8 @@ def polymul(a: Tensor, b: Tensor) -> Tensor:
     This computes the product :math:`c(x) = a(x) b(x)` along the last
     dimension. The coefficients run from the highest degree down, as in
     :func:`numpy.polymul`; reversing both inputs reverses the output, so
-    ascending coefficients multiply the same way.
+    ascending coefficients multiply the same way. Integer coefficients give an
+    exact integer product, on CPU only.
 
     Args:
         a (Tensor): coefficients of the first factor, of shape
@@ -95,8 +97,9 @@ def polymul(a: Tensor, b: Tensor) -> Tensor:
         the coefficients of the product, of shape :math:`(*, M + M' + 1)`.
 
     Raises:
-        ValueError: if :attr:`a` or :attr:`b` is 0-D, or :attr:`a` and
-            :attr:`b` don't share a dtype and a device.
+        ValueError: if :attr:`a` or :attr:`b` is 0-D, bool or has no
+            coefficient, or :attr:`a` and :attr:`b` don't share a dtype and a
+            device.
 
     Note:
         Unlike :func:`numpy.polymul`, this function keeps the product's
@@ -111,11 +114,15 @@ def polymul(a: Tensor, b: Tensor) -> Tensor:
     """
     if a.ndim < 1 or b.ndim < 1:
         raise ValueError(f"a and b must be at least 1D, got {tuple(a.shape)} and {tuple(b.shape)}")
-    _check_shared(a=a, b=b)
+    if a.size(-1) == 0 or b.size(-1) == 0:
+        raise ValueError("a and b must have at least one coefficient.")
+    _check_inexact(integers=True, a=a, b=b)
 
     # conv1d correlates, so the weights are flipped; the batch is one group each
     batch = torch.broadcast_shapes(a.shape[:-1], b.shape[:-1])
     n, m = a.size(-1), b.size(-1)
+    if 0 in batch:  # conv1d takes no empty groups
+        return F.pad(a.expand(*batch, n), (0, m - 1)) + F.pad(b.expand(*batch, m), (0, n - 1))
     x = a.expand(*batch, n).reshape(1, -1, n)
     w = b.expand(*batch, m).flip(-1).reshape(-1, 1, m)
     return F.conv1d(x, w, padding=m - 1, groups=w.size(0)).view(*batch, n + m - 1)

@@ -15,8 +15,7 @@ from .._ops import (
     _resample_setup_context,
     _tap_columns,
 )
-from ..utils import _accumulation_dtype
-from .delay import _as_int
+from ..utils import _accumulation_dtype, _as_int, _check_inexact
 from .recur import linear_recurrence
 
 # (precision in bits, passband_end) of libsoxr 0.1.3's presets, as its
@@ -84,19 +83,24 @@ def _cubic_coeff(
         # one sample reflects to a constant signal, whose coefficients are its
         # samples, as the B-splines sum to 1; its reflection has no period
         return x.clone()
-    r = torch.tensor(3**0.5 - 2, device=x.device, dtype=x.dtype)
+    # The powers of r are real: computed in the real dtype, as a complex power runs
+    # through log and exp.
+    r_real = torch.tensor(3**0.5 - 2, device=x.device, dtype=x.dtype.to_real())
+    r = r_real.to(x.dtype)
 
     if scipy_padding:
         # in scipy, a sequence [1, 2, 3] is mirrored to [3, 2, 1, 1, 2, 3, 3, 2, 1]
-        powers = r ** torch.arange(x.shape[-1], device=x.device, dtype=x.dtype)
-        causal_zi = x @ powers
+        signal = x
     else:
         # while in torch reflect padding, [1, 2, 3] is padded to [2, 1, 2, 3, 2],
         # a signal of period P = 2L - 2: the state before x[0] sums one period,
         # x[1], ..., x[L - 1], x[L - 2], ..., x[0], over all periods
-        period = torch.cat([x[..., 1:], x[..., :-1].flip(-1)], dim=-1)
-        powers = r ** torch.arange(period.shape[-1], device=x.device, dtype=x.dtype)
-        causal_zi = period @ powers / (1 - r ** period.shape[-1])
+        signal = torch.cat([x[..., 1:], x[..., :-1].flip(-1)], dim=-1)
+    n = signal.shape[-1]
+    powers = r_real ** torch.arange(n, device=x.device, dtype=r_real.dtype)
+    causal_zi = signal @ powers.to(x.dtype)
+    if not scipy_padding:
+        causal_zi = causal_zi / (1 - r_real**n)
 
     if parallel_form:
         mirrored_x = torch.cat([x, x.flip(-1) if scipy_padding else x[..., :-1].flip(-1)], dim=-1)
@@ -150,7 +154,9 @@ def cspline(
     1993).
 
     Args:
-        x (Tensor): signals, of shape :math:`(B, N)`.
+        x (Tensor): signals, of shape :math:`(B, N)`, real or complex. A
+            complex signal's coefficients are those of its real and imaginary
+            parts.
         parallel_form (bool, optional): sum a causal and an anticausal filter
             if ``True``, or cascade them if ``False``; both give the same
             coefficients. Default: ``True``.
@@ -165,13 +171,15 @@ def cspline(
         the coefficients, of shape :math:`(B, N)`.
 
     Raises:
-        ValueError: if :attr:`unroll_factor` is below 1.
+        ValueError: if :attr:`x` is not floating-point or complex, or
+            :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: if :attr:`lamb` is not zero.
 
     .. _B-Spline Signal Processing\: Part II—Efficient Design and Applications:
         https://doi.org/10.1109/78.193221
     """
+    _check_inexact(x=x)
     if lamb != 0.0:
         raise NotImplementedError(
             "Regularisation for cubic spline interpolation is not implemented."
@@ -199,7 +207,8 @@ def cubic_spline(
     :attr:`scipy_padding`, it does so only approximately for short signals.
 
     Args:
-        x (Tensor): signals, of shape :math:`(B, N)`.
+        x (Tensor): signals, of shape :math:`(B, N)`, real or complex. A
+            complex signal is interpolated as its real and imaginary parts are.
         m (int): the upsampling factor, at least 1.
         scipy_padding (bool, optional): the boundary condition. If ``True``,
             the signal is extended by mirror symmetry as in
@@ -221,10 +230,10 @@ def cubic_spline(
         ``m=1``, it is :attr:`x` itself.
 
     Raises:
-        ValueError: if :attr:`m` is not an integer of at least 1,
-            :attr:`unroll_factor` is below 1, :attr:`x` is not 2-D, or, for
-            :attr:`m` above 1, :attr:`x` has fewer than 3 samples, 2 with
-            :attr:`scipy_padding`.
+        ValueError: if :attr:`m` is not an integer of at least 1, :attr:`x`
+            is not floating-point or complex, :attr:`unroll_factor` is below
+            1, :attr:`x` is not 2-D, or, for :attr:`m` above 1, :attr:`x` has
+            fewer than 3 samples, 2 with :attr:`scipy_padding`.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: if :attr:`lamb` is not zero.
 
@@ -246,8 +255,8 @@ def cubic_spline(
     .. _B-Spline Signal Processing\: Part II—Efficient Design and Applications:
         https://doi.org/10.1109/78.193221
     """
-    if not isinstance(m, int) or m < 1:
-        raise ValueError("Interpolation factor m must be an integer >= 1.")
+    _check_inexact(x=x)
+    m = _positive_int(m, "m")
     if x.dim() != 2:
         raise ValueError(f"Input signal x must be 2D (batch, time), got {x.shape}")
     # checked here too, as m = 1 returns without filtering
@@ -268,9 +277,11 @@ def cubic_spline(
         unroll_factor=unroll_factor,
     )
 
-    acc_dtype = _accumulation_dtype(x.dtype)
-    kernel_idx = torch.arange(-2 * m, 2 * m, device=x.device, dtype=acc_dtype) / m
-    kernel = _cubic_spline_kernel(kernel_idx.to(x.dtype).reshape(4, m)).flip(0).T
+    # the positions and the kernel are real, even for a complex x
+    acc_real = _accumulation_dtype(x.dtype).to_real()
+    kernel_idx = torch.arange(-2 * m, 2 * m, device=x.device, dtype=acc_real) / m
+    kernel = _cubic_spline_kernel(kernel_idx.to(x.dtype.to_real()).reshape(4, m)).flip(0).T
+    kernel = kernel.to(x.dtype)
 
     interped = F.conv1d(
         (

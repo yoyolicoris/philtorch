@@ -6,7 +6,7 @@ import torch
 from torch import Tensor
 
 from .. import _recur, _ssm
-from ..utils import _check_shared
+from ..utils import _check_out_idx, _check_shared
 
 
 def state_space_recursion(
@@ -48,7 +48,8 @@ def state_space_recursion(
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if :attr:`A`, :attr:`zi`
             and :attr:`x` don't share a dtype and a device, if the shapes do
-            not match, or if :attr:`unroll_factor` is below 1.
+            not match, if :attr:`out_idx` is not an integer in
+            :math:`[-M, M)`, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
@@ -76,6 +77,7 @@ def state_space_recursion(
 
     batch_size = x.size(0)
     M = A.size(-1)
+    out_idx = _check_out_idx(out_idx, M)
 
     if zi.dim() != 2:
         raise ValueError(f"Initial conditions zi must be 2D, got {zi.shape}")
@@ -184,8 +186,9 @@ def state_space(
             :attr:`D`, :attr:`zi` and :attr:`x` don't share a dtype and a
             device, if :attr:`B`, :attr:`C` or :attr:`D` has an unsupported
             shape, if :attr:`D` gives a different number of outputs from
-            :attr:`C`, :attr:`out_idx` or the states, if the other shapes do
-            not match, or if :attr:`unroll_factor` is below 1.
+            :attr:`C`, :attr:`out_idx` or the states, if :attr:`out_idx` is
+            not an integer in :math:`[-M, M)`, if the other shapes do not
+            match, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
@@ -208,6 +211,7 @@ def state_space(
 
     batch_size, N = x.size(0), x.size(1)
     M = A.size(-1)
+    out_idx = _check_out_idx(out_idx, M)
     zi, return_zf = _ssm.initial_state(x, zi, M)
 
     if B is None:

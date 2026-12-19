@@ -15,21 +15,13 @@ from ..poly import polymul
 from ..utils import (
     _REAL_DTYPES,
     _abs_squared,
+    _check_inexact,
     _check_integer,
     _check_shared,
     _in_accumulation_dtype,
 )
 
 _RTYPES = ("max", "maximum", "min", "minimum", "avg", "mean")
-
-
-def _check_inexact(precision: bool = False, **named: Tensor) -> None:
-    """Check that the tensors are floating-point or complex and share a dtype, or only a
-    precision with ``precision``, and a device."""
-    for name, t in named.items():
-        if not (t.is_floating_point() or t.is_complex()):
-            raise ValueError(f"{name} must be floating-point or complex, got {t.dtype}.")
-    _check_shared(precision, **named)
 
 
 def _check_sos(sos: Tensor) -> None:
@@ -211,6 +203,7 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     in the order they are listed, and :math:`K` in the shapes below is the
     most sections of a filter: the coefficients of a filter of fewer
     sections end in zeros, and a filter without a section is 1.
+    An integer :attr:`sos` gives exact integer coefficients, on CPU only.
 
     Args:
         sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
@@ -233,9 +226,9 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
         of shapes :math:`(B, 2K + 1)` and :math:`(B, 2K)`.
 
     Raises:
-        ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
-            it has no section, or :attr:`batch_index` is not of shape
-            :math:`(S)`, not ``torch.int32`` or ``torch.int64``, not on
+        ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it
+            has no section or it is bool, or :attr:`batch_index` is not of
+            shape :math:`(S)`, not ``torch.int32`` or ``torch.int64``, not on
             :attr:`sos`'s device, or negative.
 
     Example::
@@ -259,6 +252,7 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
                 [ 0.5000,  0.0000]])
     """
     _check_sos(sos)
+    _check_inexact(integers=True, sos=sos)
     if batch_index is not None:
         sos = _sections_by_row(sos, batch_index)[0]
     both = _tree_prod(torch.stack((sos[..., :3], F.pad(sos[..., 3:], (1, 0), value=1)), -3))
@@ -280,6 +274,7 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     most sections of a filter: a filter of fewer sections ends in sections
     of gain 1, whose states stay zero from a zero state, and a filter
     without a section is a gain of 1.
+    An integer :attr:`sos` gives an exact integer model.
 
     Args:
         sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
@@ -319,6 +314,7 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
         tensor([[ 1.0000,  0.0000, -0.7500,  0.0000]])
     """
     _check_sos(sos)
+    _check_inexact(integers=True, sos=sos)
     if batch_index is not None:
         sos = _sections_by_row(sos, batch_index)[0]
     return _sos2ss(sos)
@@ -688,8 +684,7 @@ def unique_roots(
     if rtype not in _RTYPES:
         raise ValueError(f"rtype must be one of {_RTYPES}, got {rtype!r}")
     (roots,), batched = _as_batch(p=p)
-    if not (p.is_floating_point() or p.is_complex()):
-        raise ValueError(f"p must be floating-point or complex, got {p.dtype}")
+    _check_inexact(p=p)
 
     if roots.size(-1) == 0:
         none = torch.empty(0, dtype=torch.int64, device=p.device)
@@ -757,12 +752,12 @@ def residuez(
         denominator's. The outputs are batched when :attr:`b` or :attr:`a` is.
 
     Raises:
-        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, if
-            :attr:`b` and :attr:`a` differ in precision or device (real and
-            complex inputs of one precision mix), if two batched arguments
-            have different batch sizes, :attr:`rtype` is unknown, or, without
-            ``delayed_form``, :math:`M_b \ge M` and :math:`a_M = 0` for any
-            filter.
+        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D or not
+            floating-point or complex, if :attr:`b` and :attr:`a` differ in
+            precision or device (real and complex inputs of one precision mix),
+            if two batched arguments have different batch sizes, :attr:`rtype`
+            is unknown, or, without ``delayed_form``, :math:`M_b \ge M` and
+            :math:`a_M = 0` for any filter.
         torch.linalg.LinAlgError: if a pole at 0 is repeated, or, without
             ``delayed_form``, :math:`p_i^{M_k}` underflows for a pole, which
             ``delayed_form=True`` avoids.
@@ -789,7 +784,7 @@ def residuez(
     if rtype not in _RTYPES:
         raise ValueError(f"rtype must be one of {_RTYPES}, got {rtype!r}")
     (b, a), batched = _as_batch(b=b, a=a)
-    _check_shared(precision=True, b=b, a=a)
+    _check_inexact(precision=True, b=b, a=a)
     # a real one is made complex, at its own precision, with a complex other
     dtype = b.dtype.to_complex() if b.is_complex() or a.is_complex() else b.dtype
     b, a = b.to(dtype), a.to(dtype)
@@ -887,10 +882,11 @@ def invresz(
 
     Raises:
         ValueError: if :attr:`r`, :attr:`p` or :attr:`k` is not 1-D or 2-D,
-            if :attr:`r`, :attr:`p` and :attr:`k` differ in precision or
-            device (real and complex inputs of one precision mix), if two
-            batched arguments have different batch sizes, :attr:`r` and
-            :attr:`p` differ in length, or :attr:`rtype` is unknown.
+            is not floating-point or complex, if :attr:`r`, :attr:`p` and
+            :attr:`k` differ in precision or device (real and complex inputs of
+            one precision mix), if two batched arguments have different batch
+            sizes, :attr:`r` and :attr:`p` differ in length, or :attr:`rtype`
+            is unknown.
 
     Note:
         Unlike :func:`scipy.signal.invresz`, no zero coefficients are
@@ -914,7 +910,7 @@ def invresz(
     (r, p, k), batched = _as_batch(r=r, p=p, k=k)
     if r.size(-1) != p.size(-1):
         raise ValueError(f"r and p must have the same length, got {r.size(-1)} and {p.size(-1)}.")
-    _check_shared(precision=True, r=r, p=p, k=k)
+    _check_inexact(precision=True, r=r, p=p, k=k)
     # real inputs are made complex at their own precision
     cdtype = r.dtype.to_complex()
     r, p, k = r.to(cdtype), p.to(cdtype), k.to(cdtype)
@@ -942,18 +938,21 @@ def invresz(
     return (b, a) if batched else (b[0], a[0])
 
 
-def _zpk_inputs(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, bool]:
+def _zpk_inputs(
+    z: Tensor, p: Tensor, k: Tensor, integers: bool = False
+) -> tuple[Tensor, Tensor, Tensor, bool]:
     """Check zeros, poles and a gain, and make them batched.
 
     ``z`` is (M_b) or (B, M_b), ``p`` (M) or (B, M) and ``k`` () or (B); an
     unbatched one is shared by the batch. They are floating-point or complex
-    of one precision and on one device. Returns ``z`` as (B, M_b), ``p`` as
+    of one precision, or with ``integers`` integer of one dtype, and on one
+    device. Returns ``z`` as (B, M_b), ``p`` as
     (B, M), ``k`` as (B,), and whether any of them was batched.
     """
     if k.dim() not in (0, 1):
         raise ValueError(f"k must be 0D or 1D, got {tuple(k.shape)}.")
     (z, p, k), batched = _as_batch(z=z, p=p, k=k.unsqueeze(-1))
-    _check_inexact(precision=True, z=z, p=p, k=k)
+    _check_inexact(precision=True, integers=integers, z=z, p=p, k=k)
     return z, p, k[:, 0], batched
 
 
@@ -981,11 +980,12 @@ def _from_roots(roots: Tensor, at_infinity: Tensor | None = None) -> Tensor:
     return _tree_prod(torch.stack((lead, tail), -1))
 
 
-def _tf_inputs(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, bool]:
+def _tf_inputs(b: Tensor, a: Tensor, integers: bool = False) -> tuple[Tensor, Tensor, bool]:
     """Check numerators b and denominators a, as :func:`tf2zpk` and :func:`tf2ss` take them,
-    and make them 2-D; returns them and whether either was batched."""
+    and make them 2-D; returns them and whether either was batched. ``integers`` lets them be
+    integer tensors."""
     (b, a), batched = _as_batch(b=b, a=a)
-    _check_inexact(b=b, a=a)
+    _check_inexact(integers=integers, b=b, a=a)
     if b.size(-1) == 0:
         raise ValueError("b must have at least one coefficient.")
     return b, a, batched
@@ -1111,12 +1111,13 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
 
     where :math:`D` is the number of zeros that are ``inf``, and
     :math:`z_1, \dots, z_{M_b - D}` are the other zeros. The zeros and poles
-    are not checked for conjugate pairs.
+    are not checked for conjugate pairs. Integer zeros, poles and gain give
+    exact integer coefficients, on CPU only.
 
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
-            real or complex, with any :math:`M_b \ge 0`. A zero may be
-            ``inf``.
+            real or complex, with any :math:`M_b \ge 0`. A zero of a
+            floating-point or complex tensor may be ``inf``.
         p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`, real or
             complex, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`, real or
@@ -1128,14 +1129,14 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
         denominator :math:`a` without its leading 1, of shape :math:`(M)`, in
         ascending powers of :math:`z^{-1}`, as :func:`~philtorch.lti.lfilter`
         takes them, and with a leading batch dimension of size :math:`B` when
-        any input is batched. They are real when :attr:`z`, :attr:`p` and
-        :attr:`k` are all real, and complex, of their precision, when any is
-        complex, even where the imaginary parts are zero. :math:`a` is empty
-        when :math:`M = 0`.
+        any input is batched. They have the dtype of :attr:`z`, :attr:`p` and
+        :attr:`k` when these are all real or integer, and are complex, of
+        their precision, when any is complex, even where the imaginary parts
+        are zero. :math:`a` is empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
-            not 0-D or 1-D, any is not floating-point or complex, if
+            not 0-D or 1-D, any is not integer, floating-point or complex, if
             :attr:`z`, :attr:`p` and :attr:`k` differ in precision or device,
             or if two batched arguments have different batch sizes.
 
@@ -1160,7 +1161,7 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
         >>> b
         tensor([ 0.,  2., -1.])
     """
-    z, p, k, batched = _zpk_inputs(z, p, k)
+    z, p, k, batched = _zpk_inputs(z, p, k, integers=True)
     dtype = z.dtype.to_complex() if any(t.is_complex() for t in (z, p, k)) else z.dtype
     z, p, k = z.to(dtype), p.to(dtype), k.to(dtype)
     at_infinity = z.isinf()
@@ -1801,7 +1802,8 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
 
     the model is the controllable canonical form, which
     :func:`~philtorch.lti.lfilter` runs as direct form II, in the convention of
-    :func:`~philtorch.lti.state_space`. With :math:`M' = \max(M, M_b)`,
+    :func:`~philtorch.lti.state_space`. Integer coefficients give an exact
+    integer model. With :math:`M' = \max(M, M_b)`,
     :math:`b_i = 0` for :math:`i > M_b` and :math:`a_j = 0` for :math:`j > M`,
     its matrices are
 
@@ -1840,9 +1842,9 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
 
     Raises:
         ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D or not
-            floating-point or complex, if :attr:`b` and :attr:`a` don't share
-            a dtype and a device, if two batched arguments have different
-            batch sizes, or if :attr:`b` has no coefficient.
+            integer, floating-point or complex, if :attr:`b` and :attr:`a`
+            don't share a dtype and a device, if two batched arguments have
+            different batch sizes, or if :attr:`b` has no coefficient.
 
     Note:
         Unlike :func:`scipy.signal.tf2ss`, which raises an error when
@@ -1865,7 +1867,7 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
         >>> lfilter(b, a, x)
         tensor([[ 1.0000,  1.0000,  0.2500, -0.1250]])
     """
-    b, a, batched = _tf_inputs(b, a)
+    b, a, batched = _tf_inputs(b, a, integers=True)
     b, a, C, D = _ssm.direct_form(b, a)
     B = torch.zeros_like(a)
     B[..., :1] = 1
@@ -1988,7 +1990,8 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
         H(z) = k \frac{\prod_{i=1}^{M_b} (1 - z_i z^{-1})}
                       {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
-    with a zero at ``inf`` as :func:`zpk2tf` takes it. To get a real model of
+    with a zero at ``inf`` as :func:`zpk2tf` takes it. Integer zeros, poles
+    and gain give an exact integer model, on CPU only. To get a real model of
     a real filter, better conditioned at high orders, pass the sections of
     :func:`zpk2sos` to :func:`sos2ss`.
 
@@ -2009,10 +2012,11 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
         :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
         :math:`(\text{batch}, M')` and :math:`(\text{batch})`, with
         :math:`M' = \max(M, M_b)`, or without the batch dimension when
-        :attr:`z`, :attr:`p` and :attr:`k` are unbatched. They are real when
-        :attr:`z`, :attr:`p` and :attr:`k` are all real, and complex, of their
-        precision, when any is. :math:`A`, :math:`B` and :math:`C` are empty
-        when :math:`M' = 0`, where the filter is the gain :math:`D = k`.
+        :attr:`z`, :attr:`p` and :attr:`k` are unbatched. They have the dtype
+        of :attr:`z`, :attr:`p` and :attr:`k` when these are all real or
+        integer, and are complex, of their precision, when any is.
+        :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`,
+        where the filter is the gain :math:`D = k`.
 
     Raises:
         ValueError: if :attr:`z`, :attr:`p` or :attr:`k` is invalid, as in
@@ -2110,13 +2114,14 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
     return (z, p, k) if batched else (z[0], p[0], k[0])
 
 
-def _lattice_inputs(**named: Tensor) -> tuple[list[Tensor], bool]:
-    """Check the arguments of a lattice conversion and make them 2-D.
+def _lattice_inputs(*, integers: bool = False, **named: Tensor) -> tuple[list[Tensor], bool]:
+    """Check the arguments of a lattice conversion and make them 2-D; with ``integers`` they may
+    be integer tensors.
 
     Returns them and whether any was batched.
     """
     tensors, batched = _as_batch(**named)
-    _check_inexact(**named)
+    _check_inexact(integers=integers, **named)
     return tensors, batched
 
 
@@ -2200,8 +2205,7 @@ def _lattice_model(
         Aext.diagonal(-1, -2, -1).add_(1)
         Bext = r
     C = (v[..., None, :] @ Aext[..., :L, :]).squeeze(-2)
-    # vecdot conjugates its first argument, so conjugate v to cancel it
-    D = torch.linalg.vecdot(v.conj(), Bext[..., :L])
+    D = (v * Bext[..., :L]).sum(-1, dtype=v.dtype)
     return Aext[..., :M, :], Bext[..., :M], C, D
 
 
@@ -2222,7 +2226,8 @@ def rc2poly(k: Tensor) -> Tensor:
     coefficients of :math:`A_m(z)` reversed and conjugated. The last
     coefficient of :math:`A_m(z)` is :math:`k_m`. :math:`A_M(z)` is the
     denominator of the feedback lattice of :func:`latcfilt`, and the transfer
-    function of the FIR lattice of :func:`latcfir`.
+    function of the FIR lattice of :func:`latcfir`. Integer reflection
+    coefficients give exact integer coefficients.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
@@ -2234,8 +2239,8 @@ def rc2poly(k: Tensor) -> Tensor:
         leading 1, of :attr:`k`'s shape, empty when :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`k` is not 1-D or 2-D, or is not floating-point
-            or complex.
+        ValueError: if :attr:`k` is not 1-D or 2-D, or is not integer,
+            floating-point or complex.
 
     Example::
 
@@ -2244,7 +2249,7 @@ def rc2poly(k: Tensor) -> Tensor:
         >>> rc2poly(torch.tensor([0.5, 0.25]))
         tensor([0.6250, 0.2500])
     """
-    (k,), batched = _lattice_inputs(k=k)
+    (k,), batched = _lattice_inputs(integers=True, k=k)
     return _lattice_output(_step_up(k)[0][:, 1:], batched)
 
 
@@ -2384,7 +2389,7 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     each a pure delay, and the denominator remains :math:`A_M(z)`. The
     all-pole lattice with gain :math:`g` is :math:`v = (g)`. The FIR lattice,
     which has no feedback, is converted by :func:`rc2poly` and
-    :func:`poly2rc`.
+    :func:`poly2rc`. Integer coefficients give exact integer coefficients.
 
     The structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973). :func:`tf2latc` is the inverse.
@@ -2407,9 +2412,9 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
 
     Raises:
         ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D or not
-            floating-point or complex, if :attr:`k` and :attr:`v` don't share
-            a dtype and a device, if two batched arguments have different
-            batch sizes, or if :attr:`v` has no coefficient.
+            integer, floating-point or complex, if :attr:`k` and :attr:`v`
+            don't share a dtype and a device, if two batched arguments have
+            different batch sizes, or if :attr:`v` has no coefficient.
 
     Example::
 
@@ -2433,7 +2438,7 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     .. _Digital lattice and ladder filter synthesis:
         https://doi.org/10.1109/TAU.1973.1162522
     """
-    (k, v), batched = _lattice_inputs(k=k, v=v)
+    (k, v), batched = _lattice_inputs(integers=True, k=k, v=v)
     if v.size(-1) == 0:
         raise ValueError("v must have at least one coefficient.")
     A, b = _step_up(k, v)
@@ -2542,7 +2547,8 @@ def latc2ss(
     .. math::
         D = v_0 + \sum_{m=1}^{M'} \bar{k}_m v_m,
 
-    where :math:`\bar{k}_m` is the complex conjugate of :math:`k_m`.
+    where :math:`\bar{k}_m` is the complex conjugate of :math:`k_m`. Integer
+    coefficients give an exact integer model, on CPU only.
 
     With ``normalised=True``, the model is that of the normalised lattice of
     :func:`~philtorch.lti.latcfilt`, with :math:`c_m = \sqrt{1 - |k_m|^2}`:
@@ -2598,9 +2604,10 @@ def latc2ss(
 
     Raises:
         ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D or not
-            floating-point or complex, if :attr:`k` and :attr:`v` don't share
-            a dtype and a device, if two batched arguments have different
-            batch sizes, or if :attr:`v` has no coefficient.
+            integer, floating-point or complex, if :attr:`k` and :attr:`v`
+            don't share a dtype and a device, if two batched arguments have
+            different batch sizes, if :attr:`v` has no coefficient, or if they
+            are integer with ``normalised=True``.
 
     Example::
 
@@ -2620,9 +2627,11 @@ def latc2ss(
     .. _State-space structures of ladder canonical forms:
         https://doi.org/10.1109/CDC.1980.271997
     """
-    (k, v), batched = _lattice_inputs(k=k, v=v)
+    (k, v), batched = _lattice_inputs(integers=True, k=k, v=v)
     if v.size(-1) == 0:
         raise ValueError("v must have at least one coefficient.")
+    if normalised:
+        _check_inexact(k=k)
     M = max(k.size(-1), v.size(-1) - 1)
     model = _lattice_model(F.pad(k, (0, M - k.size(-1))), v, normalised)
     return model if batched else tuple(t[0] for t in model)
@@ -2719,9 +2728,10 @@ def sos2pfe(
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it
-            has no section, :attr:`rtype` is unknown, or :attr:`batch_index` is
-            not of shape :math:`(S)`, not ``torch.int32`` or ``torch.int64``,
-            not on :attr:`sos`'s device, or negative.
+            has no section, is not floating-point or complex, :attr:`rtype` is
+            unknown, or :attr:`batch_index` is not of shape :math:`(S)`, not
+            ``torch.int32`` or ``torch.int64``, not on :attr:`sos`'s device,
+            or negative.
 
     Example::
 
@@ -2768,6 +2778,7 @@ def sos2pfe(
     if rtype not in _RTYPES:
         raise ValueError(f"rtype must be one of {_RTYPES}, got {rtype!r}")
     _check_sos(sos)
+    _check_inexact(sos=sos)
     if tol is None:
         tol = 10 * torch.finfo(sos.dtype).eps ** 0.5
     if batch_index is None:
@@ -2868,6 +2879,7 @@ def cascade_ss(
     state lists the states of :math:`l = 1, \dots, K` in order: its initial
     state is the models' initial states concatenated, and its final state
     splits into theirs.
+    Integer models give an exact integer cascade.
 
     Args:
         A (tuple or list of Tensors): the state matrices :math:`A_l`, one for
@@ -2903,10 +2915,10 @@ def cascade_ss(
     Raises:
         ValueError: if the arguments aren't tuples or lists of the same
             length, at least 1, if the tensors don't share a dtype and a
-            device, if a shape is not one of those above or is not batched
-            as the first tensor of :attr:`A` is, or if a model's number of
-            outputs differs from the next one's number of inputs, a scalar
-            counting as 1.
+            device or are bool, if a shape is not one of those above or is
+            not batched as the first tensor of :attr:`A` is, or if a model's
+            number of outputs differs from the next one's number of inputs, a
+            scalar counting as 1.
         TypeError: if an element of the arguments is not a tensor.
 
     Example::
@@ -2933,7 +2945,7 @@ def cascade_ss(
     for name, t in named.items():
         if not isinstance(t, Tensor):
             raise TypeError(f"{name} must be a Tensor, got {type(t).__name__}")
-    _check_shared(**named)
+    _check_inexact(integers=True, **named)
     if A[0].dim() not in (2, 3):
         raise ValueError(f"A[0] must be 2D or 3D, got {tuple(A[0].shape)}")
 

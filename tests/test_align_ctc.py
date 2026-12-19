@@ -150,6 +150,8 @@ def test_ctc_rejects_bad_arguments():
     lengths = ((5, 5), (2, 2))
     with pytest.raises(ValueError, match="log_probs must be"):
         ctc_loss(logits[0, 0], targets, *lengths)
+    with pytest.raises(ValueError, match="log_probs must be floating point, got torch.int64"):
+        ctc_loss(logits.long(), targets, *lengths)
     with pytest.raises(ValueError, match="unknown reduction"):
         ctc_loss(logits, targets, *lengths, reduction="max")
     with pytest.raises(ValueError, match="must have 2 entries"):
@@ -172,6 +174,59 @@ def test_ctc_rejects_bad_arguments():
         ctc_loss(logits, targets, (5, 5), (True, True))
     with pytest.raises(ValueError, match="ctc_loss runs Triton kernels on CUDA GPUs only"):
         ctc_loss(logits, targets, *lengths)
+
+
+@pytest.mark.parametrize("blank", [3, 1.0], ids=["out-of-range", "not-an-integer"])
+def test_ctc_blank_must_be_a_class(blank):
+    logits, targets = _problem(2, 5, 3, 2, device="cpu")
+    with pytest.raises(ValueError, match="blank must be an integer within 0 to 2"):
+        ctc_loss(logits, targets, (5, 5), (2, 2), blank)
+
+
+# ctc_loss and forced_align share the checks of _prepare.
+def test_ctc_rejects_unlisted_shapes():
+    logits, targets = _problem(2, 5, 3, 2, device="cpu")
+    batch = "a tuple of ints or a tensor of shape"
+    with pytest.raises(ValueError, match=f"input_lengths and target_lengths must be {batch}"):
+        ctc_loss(logits, targets, (5, 5), torch.tensor([[2], [2]]))  # (B, 1)
+    # One sequence: an int or a 0-D tensor of lengths, and 1-D targets.
+    one = "an int or a 0-D tensor"
+    with pytest.raises(ValueError, match=f"input_lengths and target_lengths must be {one}"):
+        ctc_loss(logits[0], targets[0], 5, torch.tensor([2]))
+    with pytest.raises(ValueError, match="targets must be 1-D for one sequence"):
+        ctc_loss(logits[0], targets[:1], 5, 2)
+
+
+@pytest.mark.cuda
+def test_ctc_out_of_range_labels_give_nan():
+    logits, targets = _problem(5, 12, 6, 4)
+    log_probs = logits.log_softmax(-1)
+    frames, labels = (12, 9, 12, 12, 12), (4, 4, 4, 4, 3)
+    clean = targets.clone()
+    # Two labels outside [0, 6), and one in a target's padding, which is not read.
+    targets[1, 2], targets[2, 0], targets[4, 3] = 6, -1, 99
+    bad, good = [1, 2], [0, 3, 4]
+    loss = ctc_loss(log_probs, targets, frames, labels, reduction="none")
+    expected = ctc_loss(log_probs, clean, frames, labels, reduction="none")
+    assert loss[bad].isnan().all()
+    # zero_infinity leaves the NaN losses as they are.
+    zeroed = ctc_loss(log_probs, targets, frames, labels, reduction="none", zero_infinity=True)
+    assert zeroed[bad].isnan().all()
+    torch.testing.assert_close(loss[good], expected[good])
+    # The bad sequences' gradients are NaN, the others' unchanged.
+    (grad,) = torch.autograd.grad(loss.sum(), logits, retain_graph=True)
+    (expected_grad,) = torch.autograd.grad(expected.sum(), logits, retain_graph=True)
+    assert grad[bad].isnan().flatten(1).any(1).all()
+    torch.testing.assert_close(grad[good], expected_grad[good])
+    assert ctc_loss(log_probs, targets, frames, labels).isnan()
+    log_probs = log_probs.detach()
+    path, scores = forced_align(log_probs, targets, frames, labels)
+    expected_path, expected_scores = forced_align(log_probs, clean, frames, labels)
+    assert path[bad].eq(-1).all()
+    assert scores[1, :9].isnan().all() and scores[1, 9:].eq(0).all()
+    assert scores[2].isnan().all()
+    assert path[good].equal(expected_path[good])
+    torch.testing.assert_close(scores[good], expected_scores[good])
 
 
 def _viterbi(log_probs, target, blank):
