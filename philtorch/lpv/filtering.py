@@ -161,8 +161,10 @@ def allpole(
             batched argument has a batch size other than that of :attr:`x` (one
             for an unbatched :attr:`x`), or if the other shapes do not match.
         NotImplementedError: if :attr:`x` is of a float8 dtype such as
-            float8_e4m3fn: this function takes float16, bfloat16, float32,
-            float64, complex32, complex64 and complex128 only.
+            ``torch.float8_e4m3fn``: this function takes ``torch.float16``,
+            ``torch.bfloat16``, ``torch.float32``, ``torch.float64``,
+            ``torch.complex32``, ``torch.complex64`` and ``torch.complex128``
+            only.
         RuntimeError: on CUDA and MPS, if :math:`M` is larger than 1024.
 
     Example::
@@ -281,14 +283,15 @@ def lfilter(
             ``unroll_factor`` is below 1.
         TypeError: with the ``'ssm'`` backend, if ``unroll_factor`` is not an
             integer.
-        NotImplementedError: with ``backend="ssm"`` and
-            ``unroll_factor=None``, if no native kernel takes the input, such
-            as :math:`M > 128` (64 complex) on CUDA and MPS; with
-            ``backend="torchlpc"``, for ``form="tdf2"``, or for an :attr:`x` of
-            a float8 dtype such as float8_e4m3fn: the backend takes
-            float16, bfloat16, float32, float64, complex32, complex64 and
-            complex128 only.
-        RuntimeError: with ``backend="torchlpc"``, on CUDA and MPS, if the order
+        NotImplementedError: with ``backend='ssm'`` and ``unroll_factor=None``,
+            if no native kernel takes the input, such as :math:`M > 128` (64
+            complex) on CUDA and MPS; with ``backend='torchlpc'``, for
+            ``form='tdf2'``, or for an :attr:`x` of a float8 dtype such as
+            ``torch.float8_e4m3fn``: the backend takes ``torch.float16``,
+            ``torch.bfloat16``, ``torch.float32``, ``torch.float64``,
+            ``torch.complex32``, ``torch.complex64`` and ``torch.complex128``
+            only.
+        RuntimeError: with ``backend='torchlpc'``, on CUDA and MPS, if the order
             of :attr:`a` is larger than 1024.
 
     Example::

@@ -652,10 +652,10 @@ def unique_roots(
         tol (float, optional): the distance within which two roots are
             considered equal. Default: 1e-3.
         rtype (str, optional): the unique root of a group: its largest root
-            (``"max"`` or ``"maximum"``), its smallest (``"min"`` or
-            ``"minimum"``), or the mean of its roots (``"avg"`` or
-            ``"mean"``). Complex roots are compared by their real parts, then
-            by their imaginary parts. Default: ``"min"``.
+            (``'max'`` or ``'maximum'``), its smallest (``'min'`` or
+            ``'minimum'``), or the mean of its roots (``'avg'`` or
+            ``'mean'``). Complex roots are compared by their real parts, then
+            by their imaginary parts. Default: ``'min'``.
 
     Returns:
         the unique roots, of :attr:`p`'s dtype, their multiplicities, of dtype
@@ -744,7 +744,7 @@ def residuez(
         tol (float, optional): the distance within which two poles are
             considered equal, as in :func:`unique_roots`. Default: 1e-3.
         rtype (str, optional): how to choose the pole of a group of equal poles,
-            as in :func:`unique_roots`. Default: ``"avg"``.
+            as in :func:`unique_roots`. Default: ``'avg'``.
         delayed_form (bool, optional): if ``True``, expand into the delayed
             form, as :func:`lfilter`'s ``delayed_form`` does. Default:
             ``False``, the form SciPy returns.
@@ -864,7 +864,7 @@ def invresz(
         tol (float, optional): the distance within which two adjacent poles
             are considered equal. Default: 1e-3.
         rtype (str, optional): how to choose the pole of a group of equal poles,
-            as in :func:`unique_roots`. Default: ``"avg"``.
+            as in :func:`unique_roots`. Default: ``'avg'``.
         delayed_form (bool, optional): if ``True``, multiply out the delayed
             form, as in :func:`residuez`. Default: ``False``.
 
@@ -1671,11 +1671,11 @@ def zpk2sos(
         Unlike :func:`scipy.signal.zpk2sos`, this function takes batches, which
         it returns as flat sections and a batch index; it reads a zero at
         ``inf`` as the factor :math:`z^{-1}`, where SciPy returns infinite or
-        NaN coefficients; with ``pairing="keep_odd"`` it also pairs the roots
+        NaN coefficients; with ``pairing='keep_odd'`` it also pairs the roots
         that SciPy fails to pair.
 
     Note:
-        ``pairing="optimal"``, which SciPy lacks, solves every choice of
+        ``pairing='optimal'``, which SciPy lacks, solves every choice of
         sections for the :math:`Q` complex zero pairs at once,
         :math:`\binom{K}{Q}` of them: its time and memory grow quickly with the
         order when the zeros mix real ones and complex pairs.
@@ -2698,19 +2698,18 @@ def sos2pfe(
             plus 1. Default: ``None``, one cascade of all the sections.
 
     Returns:
-        five items, the residues :math:`r`, complex of
-        :attr:`sos`'s precision and of shape :math:`(m_1 + \dots + m_U)`, the
-        number of terms of all the filters, at most two per section; the poles
-        :math:`p`, of the same dtype and of shape :math:`(U)`; the direct gain
-        :math:`g`, of :attr:`sos`'s dtype and of shape :math:`()`, or
-        :math:`(B)` with :attr:`batch_index`; the batch index, the filter each
-        pole belongs to, int64 and of shape :math:`(U)`, which is ``None``
-        when :attr:`batch_index` is not given; and the multiplicities
-        :math:`m_i`, int64 and of shape :math:`(U)`. The
-        poles are in the order of the filters, and in a filter, in the order of
-        their first appearance, the sections' poles one section after the other,
-        a section's pole of larger magnitude first; :math:`r` lists each pole's
-        residues in a row, by ascending power.
+        five items, the residues :math:`r`, complex of :attr:`sos`'s precision
+        and of shape :math:`(m_1 + \dots + m_U)`, the number of terms of all the
+        filters, at most two per section; the poles :math:`p`, of the same dtype
+        and of shape :math:`(U)`; the direct gain :math:`g`, of :attr:`sos`'s
+        dtype and of shape :math:`()`, or :math:`(B)` with :attr:`batch_index`;
+        the batch index, the filter each pole belongs to, ``torch.int64`` and of
+        shape :math:`(U)`, which is ``None`` when :attr:`batch_index` is not
+        given; and the multiplicities :math:`m_i`, ``torch.int64`` and of shape
+        :math:`(U)`. The poles are in the order of the filters, and in a filter,
+        in the order of their first appearance, the sections' poles one section
+        after the other, a section's pole of larger magnitude first; :math:`r`
+        lists each pole's residues in a row, by ascending power.
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it

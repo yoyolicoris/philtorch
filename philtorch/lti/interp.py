@@ -410,8 +410,8 @@ def resample(
     shape :math:`\beta` over :math:`Z` zero crossings per side, as in
     `A flexible sampling-rate conversion method`_ (Smith and Gossett, 1984). The
     filter also acts at equal rates, where it low-passes at :math:`\rho` times
-    the Nyquist frequency. ``float32`` accumulation may miss the precision
-    targets of ``"HQ"`` and ``"VHQ"``: use ``float64`` for them.
+    the Nyquist frequency. ``torch.float32`` accumulation may miss the precision
+    targets of ``'HQ'`` and ``'VHQ'``: use ``torch.float64`` for them.
 
     Derivatives of any order exist in :attr:`x`, and in :attr:`rolloff` and
     :attr:`beta` when they are 0-D tensors.
@@ -425,13 +425,13 @@ def resample(
             soxr's), with the parameters :math:`\rho`, :math:`\beta` and
             :math:`Z`:
 
-            - ``"LQ"``: 16-bit precision (:math:`\rho = 0.8381`,
+            - ``'LQ'``: 16-bit precision (:math:`\rho = 0.8381`,
               :math:`\beta \approx 10.32`, :math:`Z = 18`);
-            - ``"MQ"``: 16-bit precision (:math:`\rho = 0.9579`,
+            - ``'MQ'``: 16-bit precision (:math:`\rho = 0.9579`,
               :math:`\beta \approx 10.32`, :math:`Z = 76`);
-            - ``"HQ"``: 20-bit precision (:math:`\rho = 0.9569`,
+            - ``'HQ'``: 20-bit precision (:math:`\rho = 0.9569`,
               :math:`\beta \approx 12.97`, :math:`Z = 92`);
-            - ``"VHQ"``: 28-bit precision (:math:`\rho = 0.9557`,
+            - ``'VHQ'``: 28-bit precision (:math:`\rho = 0.9557`,
               :math:`\beta \approx 18.28`, :math:`Z = 126`);
             - ``None``: require explicit :attr:`rolloff`, :attr:`beta` and
               :attr:`num_zeros`.

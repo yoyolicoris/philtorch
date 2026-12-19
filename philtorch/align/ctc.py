@@ -141,13 +141,12 @@ def forced_align(
 
     Returns:
         A tuple of two tensors, each frame's label, :attr:`blank` included, an
-        int64 tensor of shape :math:`(B, T)`, and that label's log-probability
-        at the frame, its entry of :attr:`log_probs`, of shape
-        :math:`(B, T)`. For one sequence, both are of shape :math:`(T)`.
-        Frames past a sequence's length have the label -1 and the
-        log-probability 0, and so do all the frames of a target that no path
-        of its frames can read: it has no alignment. Neither tensor carries a
-        gradient.
+        ``torch.int64`` tensor of shape :math:`(B, T)`, and that label's
+        log-probability at the frame, its entry of :attr:`log_probs`, of shape
+        :math:`(B, T)`. For one sequence, both are of shape :math:`(T)`. Frames
+        past a sequence's length have the label -1 and the log-probability 0,
+        and so do all the frames of a target that no path of its frames can
+        read: it has no alignment. Neither tensor carries a gradient.
 
     Raises:
         ValueError: as :func:`ctc_loss` does for these arguments.

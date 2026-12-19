@@ -284,14 +284,14 @@ def newton_solve(
             :math:`(B', N')` for a scalar recurrence (see :attr:`init`), and
             ``func`` acts on each state separately and returns the shape of
             ``y_prev``.
-        x (Tensor or tuple of Tensor): the inputs, of shape
+        x (Tensor or tuple of Tensors): the inputs, of shape
             :math:`(B, N, \dots)`, with any number of trailing dimensions.
         init (Tensor): the initial state :math:`y[-1]`, of shape
             :math:`(B, M)`, or :math:`(B)` for a scalar recurrence, whose
             state is one number (:math:`M = 1`). Then ``y_prev`` has no
-            trailing dimension, :attr:`func` acts elementwise on it, and
+            trailing dimension, :attr:`func` acts element-wise on it, and
             :attr:`fprime` returns its derivative in the shape of ``y_prev``.
-        params (tuple of Tensor, optional): the parameters :math:`\theta`,
+        params (tuple of Tensors, optional): the parameters :math:`\theta`,
             passed to :attr:`func` and :attr:`fprime` as they are and shared
             by every batch element and step. Values that differ per batch
             element go in :attr:`x`, expanded over time if constant.
