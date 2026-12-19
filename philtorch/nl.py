@@ -267,9 +267,9 @@ def newton_solve(
     hold for the elements that converged, and are themselves differentiable.
 
     Batch elements are solved independently. One is done when it converges,
-    once :math:`|f(y[n - 1], x[n]; \theta) - y[n]| \le \text{atol} +
-    \text{rtol}\, |y[n]|` for every :math:`n`, or diverges, when its
-    residual is not finite. A ``RuntimeWarning`` reports the
+    once :math:`|f(y[n - 1], x[n]; \theta) - y[n]|` is at most
+    :math:`\text{atol} + \text{rtol}\, |y[n]|` for every :math:`n`, or
+    diverges, when its residual is not finite. A ``RuntimeWarning`` reports the
     elements that diverged or did not converge within :attr:`max_iter`
     steps; they return their last iterate.
 

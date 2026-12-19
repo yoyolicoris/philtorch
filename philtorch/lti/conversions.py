@@ -657,7 +657,8 @@ def unique_roots(
             by their imaginary parts. Default: ``'min'``.
 
     Returns:
-        the unique roots, of :attr:`p`'s dtype, their multiplicities, of dtype
+        A tuple of two tensors, or three for a 2-D :attr:`p`. They are the
+        unique roots, of :attr:`p`'s dtype, their multiplicities, of dtype
         ``torch.int64``, and, for a 2-D :attr:`p` only, the batch index of each
         group, the row of :attr:`p` it comes from, of dtype ``torch.int64``.
         Each is of shape :math:`(U)`, with :math:`U` the number of groups, and
@@ -1130,8 +1131,8 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
 
     Note:
         Unlike :func:`scipy.signal.zpk2tf`, which returns infinite coefficients
-        for a zero at ``inf``, this function returns those of its delay
-        :math:`z^{-1}`.
+        for a zero at ``inf``, this function takes the zero as the factor
+        :math:`z^{-1}`, a delay of one sample, and returns finite ones.
 
     Example::
 
@@ -1666,10 +1667,10 @@ def zpk2sos(
 
     Note:
         Unlike :func:`scipy.signal.zpk2sos`, this function takes batches, which
-        it returns as flat sections and a batch index; it gives a zero at
-        ``inf`` the finite coefficients of :math:`z^{-1}`, where SciPy returns
-        infinite or NaN ones; with ``pairing='keep_odd'`` it also pairs the
-        roots that SciPy fails to pair.
+        it returns as flat sections and a batch index; it takes a zero at
+        ``inf`` as the factor :math:`z^{-1}`, a delay of one sample, where SciPy
+        returns infinite or NaN coefficients; with ``pairing='keep_odd'`` it
+        also pairs the roots that SciPy fails to pair.
 
     Note:
         ``pairing='optimal'``, which SciPy lacks, solves every choice of

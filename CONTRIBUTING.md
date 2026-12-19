@@ -124,7 +124,7 @@ Write signals with brackets.
 | `H(z) = B(z) / A(z)` | transfer function, in powers of `z^{-1}` only |
 | `b_i`, `a_j`; `i`, `j` | numerator and denominator coefficients; the indices of their sums, and of an FIR sum: `y[n] = sum_{i=0}^{M} b_i x[n - i]` |
 | `M`, `M_b`, `M_a` | the order (of a recursion, a numerator, a denominator), or a matrix size |
-| `K`, `l` | the number of second-order sections, or HMM states, and a section's index `l`, up to `K` or `S` |
+| `K`, `l` | the number of second-order sections, or HMM states; a section's index `l`, up to `K` or, in a waveguide, `S` |
 | `g` | a direct gain |
 | `F(z)`, `f_i` | the FIR part of an expansion, and its coefficients |
 | `r_i`, `p_i`, `j_i` | residues, poles and powers of a partial fraction expansion, one per term |

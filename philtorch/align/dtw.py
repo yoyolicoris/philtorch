@@ -173,18 +173,16 @@ def dtw(
             at most this many cells off the straight line from :math:`(0, 0)`
             to :math:`(N_b - 1, M_b - 1)`, measured along the longer
             sequence, may be on a path. Where the line is steeper than the
-            band allows a step to follow, the band widens to keep a path.
-            Give it only with :attr:`x` and :attr:`y`, which skip the cells
-            outside it; with a :attr:`cost`, set the cost to ``inf`` outside it
-            instead. Default: ``None``, no band.
+            band allows a step to follow, the band widens to keep a path. The
+            cells outside it are skipped; to band a :attr:`cost`, set it to
+            ``inf`` outside the band instead. Default: ``None``, no band.
         checkpoint (int, optional): the spacing of the stored rows of the
             accumulated costs, which soft-DTW's gradient needs: every
             :attr:`checkpoint`-th row is stored, and the rows between are
-            recomputed in the backward pass. Give it only with :attr:`x` and
-            :attr:`y`. There are :math:`R = \min(N, M)` rows for the
-            symmetric and orthogonal steps, and
-            :math:`R = \min(M, N - M + 1)` for the asymmetric ones. The
-            memory holds about :math:`R` / :attr:`checkpoint` stored rows and
+            recomputed in the backward pass. There are :math:`R = \min(N, M)`
+            rows for the symmetric and orthogonal steps, and
+            :math:`R = \min(M, N - M + 1)` for the asymmetric ones. The memory
+            holds about :math:`R` / :attr:`checkpoint` stored rows and
             :attr:`checkpoint` recomputed ones, so it is least near
             :math:`\sqrt{R}`, and a smaller value takes more time. For long
             sequences, the spacing is rounded up to whole blocks of rows.
@@ -861,8 +859,7 @@ def soft_dtw_divergence(
             full lengths.
         **kwargs: keyword arguments of :func:`dtw`, passed to all three
             distances: ``step_pattern``, ``diagonal_weight``, ``band`` and
-            ``checkpoint``. ``band`` and ``checkpoint`` need :attr:`x` and
-            :attr:`y`.
+            ``checkpoint``.
 
     Returns:
         the divergences, of shape :math:`(B)`.

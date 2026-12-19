@@ -450,8 +450,7 @@ def resample(
 
     Returns:
         the resampled signals, of shape
-        :math:`(B, \lceil N \cdot \text{new\_freq} / \text{orig\_freq}
-        \rceil)`.
+        :math:`(B, \lceil N \cdot \text{new\_freq} / \text{orig\_freq} \rceil)`.
 
     Raises:
         ValueError: if :attr:`x` is not a 2-D floating-point tensor, if
