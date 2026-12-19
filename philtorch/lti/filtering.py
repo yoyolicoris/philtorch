@@ -16,6 +16,7 @@ from ..utils import (
     _check_inexact,
     _check_shared,
     _in_accumulation_dtype,
+    _positive_int,
     _squeeze_first_result,
     chain_functions,
 )
@@ -80,9 +81,7 @@ def comb_filter(
     """
     if a.dim() > 1:
         raise ValueError(f"a must be 0D or 1D, got {tuple(a.shape)}.")
-    delay = _as_int(delay, f"delay must be an integer, got {delay!r}.")
-    if delay < 1:
-        raise ValueError("Delay must be at least 1.")
+    delay = _positive_int(delay, "delay")
     _check_shared(a=a, zi=zi, x=x)
     # a counts as a coefficient of one value
     squeeze_first = _check_batching(False, a=a[..., None], x=x, zi=zi)

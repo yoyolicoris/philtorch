@@ -9,7 +9,7 @@ from torch import Tensor
 from torch.nn.functional import pad
 
 from .._triton import check_cuda_triton
-from ..utils import _accumulation_dtype, _as_index, _check_integer, _check_shared
+from ..utils import _accumulation_dtype, _check_integer, _check_shared, _positive_int
 
 StepPattern = Literal["symmetric", "asymmetric", "orthogonal"]
 
@@ -256,12 +256,9 @@ def dtw(
     if not gamma >= 0:
         raise ValueError(f"gamma must be non-negative, got {gamma}")
     if checkpoint is not None:
-        index = _as_index(checkpoint)
-        if index is None or index < 1 or x is None:
-            raise ValueError(
-                f"checkpoint must be a positive integer, with x and y, got {checkpoint!r}"
-            )
-        checkpoint = index
+        checkpoint = _positive_int(checkpoint, "checkpoint")
+        if x is None:
+            raise ValueError("checkpoint comes with x and y, not cost")
     _validate("dtw", cost, x, y, step_pattern, diagonal_weight, lengths, band)
     distance = _dtw(cost, x, y, gamma, step_pattern, diagonal_weight, lengths, band, checkpoint)[0]
     return _in_input_dtype(distance, cost, x)
@@ -762,8 +759,8 @@ def dtw_path(
         step_pattern (str, optional): as in :func:`dtw`. Default:
             ``'symmetric'``.
         diagonal_weight (float, optional): as in :func:`dtw`. Default: 1.
-        lengths (tuple of Tensors, optional): as in :func:`dtw`.
-            Default: ``None``.
+        lengths (tuple of Tensors, optional): as in :func:`dtw`. Default:
+            ``None``.
         band (float, optional): as in :func:`dtw`. Default: ``None``.
 
     Returns:

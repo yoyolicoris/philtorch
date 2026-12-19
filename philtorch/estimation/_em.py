@@ -5,7 +5,7 @@ from collections.abc import Callable
 import torch
 from torch import Tensor
 
-from ..utils import _as_int
+from ..utils import _positive_int
 
 
 def em(
@@ -54,9 +54,7 @@ def em(
         >>> bool(history[-1] > history[0])  # the log-likelihood rose
         True
     """
-    message = f"max_iter must be a positive integer, got {max_iter!r}"
-    if (max_iter := _as_int(max_iter, message)) < 1:
-        raise ValueError(message)
+    max_iter = _positive_int(max_iter, "max_iter")
     history = []
     for _ in range(max_iter):
         log_likelihood, params = step(*params)

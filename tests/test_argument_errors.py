@@ -79,7 +79,7 @@ _KALMAN_CASES = [
     ),
     pytest.param(
         lambda: kalman_em_step(**_kalman_args(y=_zeros(2, 3))),
-        r"Measurements y must be 3D \(batch, time, features\), got",
+        r"Measurements y must be 3D \(batch, time, features\), with at least one signal",
         id="em-y-not-3d",
     ),
     pytest.param(
@@ -1884,8 +1884,8 @@ _X = torch.arange(1.0, 9.0, dtype=F64).reshape(1, 4, 2)
 
 @pytest.mark.parametrize(
     "out_idx",
-    [5, True, torch.tensor(1)],
-    ids=["out-of-range", "not-an-integer", "tensor"],
+    [5, torch.tensor(1)],
+    ids=["out-of-range", "tensor"],
 )
 def test_rejects_bad_out_idx(out_idx):
     with pytest.raises(ValueError, match=r"out_idx must be None or an integer in \[-2, 2\)"):

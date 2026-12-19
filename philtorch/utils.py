@@ -270,6 +270,14 @@ def _as_int(value: Any, message: str, tensors: bool = False) -> int:
     return result
 
 
+def _positive_int(value: Any, name: str) -> int:
+    """Convert a positive integer to ``int``, as :func:`_as_int` reads it."""
+    message = f"{name} must be a positive integer, got {value!r}"
+    if (result := _as_int(value, message)) < 1:
+        raise ValueError(message)
+    return result
+
+
 def _check_out_idx(out_idx: Any, M: int) -> int | None:
     """A state_space's ``out_idx`` as ``int``, or ``None``.
 

@@ -1116,8 +1116,8 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
 
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
-            real or complex, with any :math:`M_b \ge 0`. A zero of a
-            floating-point or complex tensor may be ``inf``.
+            real or complex, with any :math:`M_b \ge 0`. A zero may be
+            ``inf``.
         p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`, real or
             complex, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`, real or

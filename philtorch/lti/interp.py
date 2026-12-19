@@ -15,7 +15,7 @@ from .._ops import (
     _resample_setup_context,
     _tap_columns,
 )
-from ..utils import _accumulation_dtype, _as_int, _check_inexact
+from ..utils import _accumulation_dtype, _check_inexact, _positive_int
 from .recur import linear_recurrence
 
 # (precision in bits, passband_end) of libsoxr 0.1.3's presets, as its
@@ -50,14 +50,6 @@ _QUALITY_PRESETS = {name: _kaiser_design(*recipe) for name, recipe in _QUALITY_R
 _MAX_KERNEL = 2**22
 
 _HAS_RESAMPLE_OP = hasattr(torch.ops.philtorch, "resample")
-
-
-def _positive_int(value: Any, name: str) -> int:
-    message = f"{name} must be a positive integer, got {value!r}"
-    result = _as_int(value, message)
-    if result < 1:
-        raise ValueError(message)
-    return result
 
 
 def _as_param(value: Any, name: str) -> float | Tensor:

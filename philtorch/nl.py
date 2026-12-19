@@ -10,7 +10,7 @@ from torch.autograd import Function
 
 from .lpv.recur import linear_recurrence
 from .lpv.ssm import state_space_recursion
-from .utils import _as_int, _check_shared
+from .utils import _as_int, _check_shared, _positive_int
 
 __all__ = ["newton_solve"]
 
@@ -364,9 +364,7 @@ def newton_solve(
         https://proceedings.iclr.cc/paper_files/paper/2026/file/
         57d8ebf4c2f050a6485f370d47656a9e-Paper-Conference.pdf
     """
-    message = f"max_iter must be a positive integer, got {max_iter!r}"
-    if (max_iter := _as_int(max_iter, message)) < 1:
-        raise ValueError(message)
+    max_iter = _positive_int(max_iter, "max_iter")
     message = f"max_halvings must be a non-negative integer, got {max_halvings!r}"
     if (max_halvings := _as_int(max_halvings, message)) < 0:
         raise ValueError(message)

@@ -28,8 +28,7 @@ def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
     Returns:
         the eigenvectors, of shape :math:`(*, M, M)`. Column :math:`k` is the
         eigenvector for ``eigenvalues[..., k]``. They are complex when
-        :attr:`A` or :attr:`eigenvalues` is, so a real :attr:`A` with complex
-        eigenvalues gives complex eigenvectors, and real otherwise.
+        :attr:`A` or :attr:`eigenvalues` is, and real otherwise.
 
     Raises:
         ValueError: if :attr:`A` is less than 2-D or not square,
@@ -291,12 +290,8 @@ def _confluent_vandermonde(p: Tensor, e: Tensor, rows: int) -> Tensor:
         for _ in range(int(e.max())):
             column = column.cumsum(0, dtype=p.dtype)
             table.append(column)
-        powers = F.pad(
-            p.unsqueeze(-2).expand(*p.shape[:-1], rows - 1, p.size(-1)),
-            (0, 0, 1, 0),
-            value=1,
-        )
-        return torch.stack(table)[e].mT * powers.cumprod(-2, dtype=p.dtype)
+        powers = p.unsqueeze(-2) ** torch.arange(rows, dtype=p.dtype, device=p.device)[:, None]
+        return torch.stack(table)[e].mT * powers
     n = torch.arange(1, rows, dtype=p.dtype.to_real(), device=p.device).unsqueeze(-1)
     ratios = p.unsqueeze(-2) * ((n + e.unsqueeze(-2)) / n)
     return torch.cumprod(F.pad(ratios, (0, 0, 1, 0), value=1), dim=-2)

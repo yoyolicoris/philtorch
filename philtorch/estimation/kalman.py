@@ -537,8 +537,6 @@ def kalman_em_step(
     .. _An Approach to Time Series Smoothing and Forecasting Using the EM
         Algorithm: https://doi.org/10.1111/j.1467-9892.1982.tb00349.x
     """
-    if y.dim() != 3:
-        raise ValueError(f"Measurements y must be 3D (batch, time, features), got {y.shape}")
     if not (
         A.dim() in (2, 3)
         and Q.dim() == A.dim()
@@ -552,9 +550,12 @@ def kalman_em_step(
             f"got shapes {tuple(A.shape)}, {tuple(Q.shape)}, {tuple(C.shape)}, {tuple(R.shape)}, "
             f"{tuple(m0.shape)}, {tuple(P0.shape)}"
         )
+    if y.dim() != 3 or y.size(0) < 1 or y.size(1) < 2:
+        raise ValueError(
+            "Measurements y must be 3D (batch, time, features), with at least one signal of "
+            f"two steps, got {tuple(y.shape)}"
+        )
     B, N, _ = y.shape
-    if B < 1 or N < 2:
-        raise ValueError(f"y must have at least one signal of two steps, got {tuple(y.shape)}")
     # A per-signal (B, M, M) would be read as per step when B == N - 1 (or N).
     per_A, per_C, per_m0 = A.dim() == 3, C.dim() == 3, m0.dim() == 2
     if per_A:
