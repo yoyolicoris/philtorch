@@ -103,7 +103,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy or NumPy function that changes a call or its output.
   It doesn't state a limitation that no argument avoids.
   It doesn't repeat Args, Returns, Raises, the main text or a package convention.
-  A docstring has at most one `Note:`, after Raises.
+  Each `Note:` makes one point, after Raises.
 - **Say it once.** State a point that functions share, such as an argument's layout or a precision caveat, on one of them, and refer to it from the others: "as in :func:`sosfilt`".
   Args don't restate what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
   They give what Raises can't: shapes, meaning and sharing.
@@ -124,7 +124,7 @@ Write signals with brackets.
 | `H(z) = B(z) / A(z)` | transfer function, in powers of `z^{-1}` only |
 | `b_i`, `a_j`; `i`, `j` | numerator and denominator coefficients; the indices of their sums, and of an FIR sum: `y[n] = sum_{i=0}^{M} b_i x[n - i]` |
 | `M`, `M_b`, `M_a` | the order (of a recursion, a numerator, a denominator), or a matrix size |
-| `K`, `l` | the number of second-order sections, or HMM states, and a second-order section's index, `l = 1, ..., K` |
+| `K`, `l` | the number of second-order sections, or HMM states; a section's index `l`, up to `K` or, in a waveguide, `S` |
 | `g` | a direct gain |
 | `F(z)`, `f_i` | the FIR part of an expansion, and its coefficients |
 | `r_i`, `p_i`, `j_i` | residues, poles and powers of a partial fraction expansion, one per term |
@@ -136,7 +136,7 @@ Write signals with brackets.
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of normalised lattice stage `m`; `c_j` for junction `j` of a normalised waveguide |
 | `S`, `j` | the number of waveguide sections and its junction index, `j = 0, ..., S`; in the SOS functions, the number of all the filters' sections; in `ctc_loss`, the target length |
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |
-| `g_i` | the gain of section `i` of a waveguide |
+| `g_l` | the gain of waveguide section `l` |
 | `D` | a delay in samples, or a feedthrough matrix |
 | `\mathbf{z}_i` | initial state `zi` |
 | `P_0`, `\hat{P}_n` | Kalman covariances |

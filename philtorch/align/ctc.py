@@ -74,10 +74,11 @@ def ctc_loss(
             theirs), if :attr:`targets` or a tensor of lengths is not of an
             integer dtype, if a length given as a tuple is not an integer, if
             a sequence's grid of states by frames,
-            :math:`(2S + 2)(T + 1)` cells with :math:`S` the padded targets'
-            width, exceeds :math:`2^{31} - 1` cells, or if :attr:`reduction`
-            is unknown. Lengths given as tensors are checked only in eager
-            mode: their values would break a :func:`torch.compile` graph.
+            :math:`(2S + 2)(T + 1)` cells, with :math:`S` the width of
+            :attr:`targets` (the longest target's length, if concatenated),
+            exceeds :math:`2^{31} - 1` cells, or if :attr:`reduction` is
+            unknown. Lengths given as tensors are checked only in eager mode:
+            their values would break a :func:`torch.compile` graph.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -139,12 +140,13 @@ def forced_align(
         blank (int, optional): as in :func:`ctc_loss`. Default: 0.
 
     Returns:
-        A tuple of two tensors, each frame's label, :attr:`blank` included, an
-        ``torch.int64`` tensor of shape :math:`(B, T)`, and its log-probability,
-        of shape :math:`(B, T)`; :math:`(T)` each for one sequence. Past each
-        sequence's frames, and for a target that no path of its frames can read,
-        the labels are -1 and the log-probabilities 0. Neither carries a
-        gradient.
+        A tuple of two tensors, each frame's label, :attr:`blank` included, a
+        ``torch.int64`` tensor of shape :math:`(B, T)`, and that label's
+        log-probability at the frame, its entry of :attr:`log_probs`, of shape
+        :math:`(B, T)`. For one sequence, both are of shape :math:`(T)`. Frames
+        past a sequence's length have the label -1 and the log-probability 0,
+        and so do all the frames of a target that no path of its frames can
+        read: it has no alignment. Neither tensor carries a gradient.
 
     Raises:
         ValueError: as :func:`ctc_loss` does for these arguments.
@@ -162,7 +164,7 @@ def forced_align(
         >>> # 40 frames, with targets of 10 and 8 labels
         >>> log_probs = torch.randn(2, 50, 20, device="cuda").log_softmax(-1)
         >>> targets = torch.randint(1, 20, (2, 10), device="cuda")
-        >>> labels, scores = forced_align(log_probs, targets, (50, 40), (10, 8))
+        >>> labels, log_p = forced_align(log_probs, targets, (50, 40), (10, 8))
     """
     log_probs, states, skip, frames, labels, unbatched = _prepare(
         "forced_align", log_probs, targets, input_lengths, target_lengths, blank

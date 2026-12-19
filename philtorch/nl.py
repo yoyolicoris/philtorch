@@ -267,9 +267,9 @@ def newton_solve(
     hold for the elements that converged, and are themselves differentiable.
 
     Batch elements are solved independently. One is done when it converges,
-    once :math:`|f(y[n - 1], x[n]; \theta) - y[n]| \le \text{atol} +
-    \text{rtol}\, |y[n]|` for every :math:`n`, or diverges, when its
-    residual is not finite. A ``RuntimeWarning`` reports the
+    once :math:`|f(y[n - 1], x[n]; \theta) - y[n]|` is at most
+    :math:`\text{atol} + \text{rtol}\, |y[n]|` for every :math:`n`, or
+    diverges, when its residual is not finite. A ``RuntimeWarning`` reports the
     elements that diverged or did not converge within :attr:`max_iter`
     steps; they return their last iterate.
 
@@ -280,26 +280,28 @@ def newton_solve(
             :math:`x[n]`: :attr:`x` (a tuple stays a tuple) cut to
             :math:`(B', N', \dots)`, the leading dimensions of ``y_prev``,
             with :math:`B' \le B` the batch elements not yet solved and
-            :math:`N' \le N`. For a 1-D :attr:`init`, it acts element-wise on
-            ``y_prev`` of any shape. Otherwise ``y_prev`` has shape
-            :math:`(*, M)`, with any leading dimensions (:math:`(B', N', M)`
-            here), and it acts on each sample separately and returns the shape
-            of ``y_prev``.
+            :math:`N' \le N`. ``y_prev`` has shape :math:`(B', N', M)`, or
+            :math:`(B', N')` for a scalar recurrence (see :attr:`init`), and
+            ``func`` acts on each state separately and returns the shape of
+            ``y_prev``.
         x (Tensor or tuple of Tensors): the inputs, of shape
             :math:`(B, N, \dots)`, with any number of trailing dimensions.
         init (Tensor): the initial state :math:`y[-1]`, of shape
-            :math:`(B, M)`, or :math:`(B)` for a scalar recurrence.
+            :math:`(B, M)`, or :math:`(B)` for a scalar recurrence, whose
+            state is one number (:math:`M = 1`). Then ``y_prev`` has no
+            trailing dimension, :attr:`func` acts element-wise on it, and
+            :attr:`fprime` returns its derivative in the shape of ``y_prev``.
         params (tuple of Tensors, optional): the parameters :math:`\theta`,
             passed to :attr:`func` and :attr:`fprime` as they are and shared
             by every batch element and step. Values that differ per batch
             element go in :attr:`x`, expanded over time if constant.
             Default: ``()``.
         fprime (Callable, optional): the Jacobian of :attr:`func` with
-            respect to ``y_prev``, called with the same arguments: of shape
-            :math:`(*)` for a 1-D :attr:`init`, otherwise
-            :math:`(*, M, M)` with entry :math:`(i, j)` equal to
-            :math:`\partial f_i / \partial y_j`. ``None`` differentiates
-            :attr:`func` with autograd. Default: ``None``.
+            respect to ``y_prev``, called with the same arguments. It returns
+            shape :math:`(B', N', M, M)`, with entry :math:`(i, j)` equal to
+            :math:`\partial f_i / \partial y_j` (see :attr:`init` for a scalar
+            recurrence). ``None`` differentiates :attr:`func` with autograd.
+            Default: ``None``.
         y0 (Tensor, optional): the initial guess of the trajectory, of the
             shape of the output. ``None`` repeats :attr:`init`.
             Default: ``None``.
@@ -312,7 +314,7 @@ def newton_solve(
             Default: ``None``.
         rtol (float, optional): the relative tolerance. ``None`` takes
             :math:`8 M \epsilon`, as the rounding error of :math:`f` grows
-            with the state size :math:`M` (1 for a 1-D :attr:`init`).
+            with the state size :math:`M`.
             Default: ``None``.
         **recur_kwargs: keyword arguments of the linear recurrences, such
             as ``unroll_factor``.
@@ -352,7 +354,8 @@ def newton_solve(
 
     .. _ParaRNN\: Unlocking Parallel Training of Nonlinear RNNs for Large
         Language Models:
-        https://proceedings.iclr.cc/paper_files/paper/2026/file/57d8ebf4c2f050a6485f370d47656a9e-Paper-Conference.pdf
+        https://proceedings.iclr.cc/paper_files/paper/2026/file/
+        57d8ebf4c2f050a6485f370d47656a9e-Paper-Conference.pdf
     """
     if max_iter <= 0:
         raise ValueError(f"max_iter must be positive, got {max_iter}")

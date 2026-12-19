@@ -299,6 +299,8 @@ def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
 
     Raises:
         ValueError: if :attr:`A` is not a batch of square matrices.
+        torch.linalg.LinAlgError: if :attr:`n` is negative and a matrix in
+            :attr:`A` is singular.
 
     Example::
 
