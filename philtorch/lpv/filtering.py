@@ -17,7 +17,13 @@ from ..lti.filtering import (
     _waveguide_model,
 )
 from ..mat import companion
-from ..utils import _check_batching, _check_shared, _squeeze_first_result, chain_functions
+from ..utils import (
+    _check_batching,
+    _check_inexact,
+    _check_shared,
+    _squeeze_first_result,
+    chain_functions,
+)
 from .ssm import state_space, state_space_recursion
 from .utils import diag_shift
 
@@ -61,9 +67,11 @@ def fir(
 
     Raises:
         ValueError: if :attr:`b`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, if they have the wrong number of dimensions, if a
-            batched argument has a batch size other than that of :attr:`x` (one
-            for an unbatched :attr:`x`), or if the other shapes do not match.
+            and a device, if they are not floating point or complex, if they
+            have the wrong number of dimensions, if a batched argument has a
+            batch size other than that of :attr:`x` (one for an unbatched
+            :attr:`x`), if :attr:`b` has no coefficients, or if the other
+            shapes do not match.
 
     Example::
 
@@ -77,8 +85,10 @@ def fir(
         >>> fir(b, x)
         tensor([[1., 3., 5.]])
     """
-    _check_shared(b=b, zi=zi, x=x)
+    _check_inexact(b=b, zi=zi, x=x)
     squeeze_first = _check_batching(True, b=b, x=x, zi=zi)
+    if b.size(-1) == 0:
+        raise ValueError("b must have at least one coefficient.")
     if zi is not None and zi.size(-1) != b.size(-1) - 1:
         raise ValueError(f"zi must have {b.size(-1) - 1} states, got {zi.size(-1)}.")
     x = torch.atleast_2d(x)
@@ -157,9 +167,10 @@ def allpole(
 
     Raises:
         ValueError: if :attr:`a`, :attr:`zi` and :attr:`x` don't share a dtype
-            and a device, if they have the wrong number of dimensions, if a
-            batched argument has a batch size other than that of :attr:`x` (one
-            for an unbatched :attr:`x`), or if the other shapes do not match.
+            and a device, if they are not floating point or complex, if they
+            have the wrong number of dimensions, if a batched argument has a
+            batch size other than that of :attr:`x` (one for an unbatched
+            :attr:`x`), or if the other shapes do not match.
         NotImplementedError: if :attr:`x` is of a float8 dtype such as
             ``torch.float8_e4m3fn``: this function takes ``torch.float16``,
             ``torch.bfloat16``, ``torch.float32``, ``torch.float64``,
@@ -175,7 +186,7 @@ def allpole(
         >>> allpole(a, torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
         tensor([[1.0000, 0.5000, 0.2500, 0.1250]])
     """
-    _check_shared(a=a, zi=zi, x=x)
+    _check_inexact(a=a, zi=zi, x=x)
     squeeze_first = _check_batching(True, a=a, x=x, zi=zi)
     if zi is not None and zi.size(-1) != a.size(-1):
         raise ValueError(f"zi must have {a.size(-1)} states, got {zi.size(-1)}.")
@@ -279,7 +290,9 @@ def lfilter(
             :attr:`zi` is given with ``'df1'`` or ``'tdf1'``, if a batched
             argument has a batch size other than that of :attr:`x` (one for an
             unbatched :attr:`x`), if :attr:`zi` has other than :math:`M` states,
-            if the numbers of steps differ, or, with the ``'ssm'`` backend, if
+            if the numbers of steps differ, if the inputs are not floating point
+            or complex (only the ``'ssm'`` backend takes integers, and only
+            with ``'tdf2'`` or a pure gain), or, with the ``'ssm'`` backend, if
             ``unroll_factor`` is below 1.
         TypeError: with the ``'ssm'`` backend, if ``unroll_factor`` is not an
             integer.
@@ -312,17 +325,17 @@ def lfilter(
     M = max(a.size(-1), b.size(-1) - 1)
     if zi is not None and zi.size(-1) != M:
         raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
+    if backend not in ("ssm", "torchlpc"):
+        raise ValueError(f"Unknown backend: {backend}. Supported backends are 'ssm', 'torchlpc'.")
+    if not (backend == "ssm" and (form == "tdf2" or M == 0)):
+        _check_inexact(x=x)
     x = torch.atleast_2d(x)
 
     match backend:
         case "ssm":
             y = _ssm_lfilter(b, a, x, zi=zi, form=form, **kwargs)
-        case "torchlpc":
+        case _:  # "torchlpc", the only other backend checked above
             y = _torchlpc_lfilter(b, a, x, zi=zi, form=form)
-        case _:
-            raise ValueError(
-                f"Unknown backend: {backend}. Supported backends are 'ssm', 'torchlpc'."
-            )
 
     return _squeeze_first_result(y, squeeze_first)
 

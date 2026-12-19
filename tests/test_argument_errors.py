@@ -9,7 +9,7 @@ import pytest
 import torch
 
 from philtorch import lpv, lti
-from philtorch.estimation import hmm_filter, kalman_filter
+from philtorch.estimation import hmm_em_step, hmm_filter, kalman_em_step, kalman_filter
 from philtorch.lpv.utils import diag_shift
 from philtorch.mat import (
     companion,
@@ -21,8 +21,10 @@ from philtorch.mat import (
 )
 from philtorch.nl import newton_solve
 from philtorch.poly import polydiv, polymul
+from philtorch.utils import chain_functions
 
 F64 = torch.float64
+I64 = torch.int64
 
 
 def _zeros(*shape):
@@ -59,6 +61,13 @@ _HMM_CASES = [
         "log_trans, log_init and log_emit must share a dtype",
         id="dtype",
     ),
+    pytest.param(
+        lambda: hmm_em_step(
+            *(torch.ones(*shape, dtype=I64) for shape in ((1, 3, 2), (2, 2), (2,)))
+        ),
+        "log_emit, log_trans and log_init must be floating point",
+        id="em-integer",
+    ),
 ]
 
 
@@ -67,6 +76,11 @@ _KALMAN_CASES = [
         lambda: kalman_filter(**_kalman_args(y=_zeros(2, 3))),
         "Measurements y must be 3D",
         id="y-not-3d",
+    ),
+    pytest.param(
+        lambda: kalman_em_step(**_kalman_args(y=_zeros(2, 3))),
+        r"Measurements y must be 3D \(batch, time, features\), with at least one signal",
+        id="em-y-not-3d",
     ),
     pytest.param(
         lambda: kalman_filter(**_kalman_args(A=_zeros(2, 3))),
@@ -82,6 +96,11 @@ _KALMAN_CASES = [
         lambda: kalman_filter(**_kalman_args(A=_eye(2).float())),
         "A, C, Q, R, m0, P0 and y must share a dtype and a device",
         id="dtype",
+    ),
+    pytest.param(
+        lambda: kalman_filter(**{k: v.long() for k, v in _kalman_args().items()}),
+        "A must be floating-point or complex, got torch.int64",
+        id="integer",
     ),
 ]
 
@@ -116,7 +135,22 @@ _LPV_FILTERING_CASES = [
         "b and x must share a dtype and a device",
         id="fir-b-dtype",
     ),
+    pytest.param(
+        lambda: lpv.fir(torch.ones(1, 4, 2, dtype=I64), torch.ones(1, 4, dtype=I64)),
+        "b must be floating-point or complex, got torch.int64",
+        id="fir-integer",
+    ),
+    pytest.param(
+        lambda: lpv.fir(_ones(4, 0), _ones(4)),
+        "b must have at least one coefficient",
+        id="fir-b-empty",
+    ),
     # allpole: a (B, T, M) or (T, M), x (B, T) or (T), zi (B, M) or (M).
+    pytest.param(
+        lambda: lpv.allpole(torch.zeros(1, 4, 1, dtype=I64), torch.ones(1, 4, dtype=I64)),
+        "a must be floating-point or complex, got torch.int64",
+        id="allpole-integer",
+    ),
     pytest.param(
         lambda: lpv.allpole(_zeros(1, 4, 1), _ones(1, 4), zi=_zeros(1, 2)),
         "zi must have 1 states, got 2",
@@ -138,8 +172,24 @@ _LPV_FILTERING_CASES = [
         "b, a and x must share a dtype and a device",
         id="lfilter-b-dtype",
     ),
+    pytest.param(  # only the "ssm" backend with "tdf2" or a pure gain takes integers
+        lambda: lpv.lfilter(
+            torch.ones(1, 4, 1, dtype=I64),
+            torch.zeros(1, 4, 1, dtype=I64),
+            torch.ones(1, 4, dtype=I64),
+            form="df2",
+        ),
+        "x must be floating-point or complex, got torch.int64",
+        id="lfilter-integer",
+    ),
     pytest.param(
-        lambda: lpv.lfilter(_ones(4, 2), _zeros(4, 1), _ones(4), backend="unknown"),
+        lambda: lpv.lfilter(  # integers, which only the backend and form could allow
+            torch.ones(4, 2, dtype=I64),
+            torch.zeros(4, 1, dtype=I64),
+            torch.ones(4, dtype=I64),
+            form="df2",
+            backend="unknown",
+        ),
         "Unknown backend",
         id="lpv-lfilter-backend",
     ),
@@ -476,6 +526,11 @@ _LTI_FILTERING_CASES = [
         "b, a and y must share a dtype and a device",
         id="lfiltic-y-dtype",
     ),
+    pytest.param(
+        lambda: lti.lfiltic(_ones(0), _zeros(1), _zeros(1)),
+        "b must have at least one coefficient",
+        id="lfiltic-b-empty",
+    ),
     # lfilter_zi(a, b): b for transpose=True, one dtype and device, floating-point or complex a;
     # the shapes are checked by _as_batch
     pytest.param(
@@ -490,11 +545,16 @@ _LTI_FILTERING_CASES = [
     ),
     pytest.param(
         lambda: lti.lfilter_zi(torch.zeros(1, dtype=torch.int64), torch.ones(2, dtype=torch.int64)),
-        "a must be floating-point or complex",
-        id="lfilter_zi-a-integer",
+        "b must be floating-point or complex",
+        id="lfilter_zi-integer",
     ),
     # fir(b, x, zi): b (B, M + 1) or (M + 1), x (B, T) or (T), zi (B, M) or (M);
     # utils._check_batching checks the shapes, and fir itself zi's number of states.
+    pytest.param(
+        lambda: lti.fir(_ones(0), _ones(1, 4)),
+        "b must have at least one coefficient",
+        id="fir-b-empty",
+    ),
     pytest.param(
         lambda: lti.fir(_ones(1, 2), _ones(1, 4), zi=_zeros(1, 2)),
         "zi must have 1 states, got 2",
@@ -748,6 +808,11 @@ _LTI_FILTERING_CASES = [
         "rtype must be one of",
         id="sos2pfe-rtype",
     ),
+    pytest.param(
+        lambda: lti.sos2pfe(torch.ones(1, 5, dtype=I64)),
+        "sos must be floating-point or complex",
+        id="sos2pfe-integer",
+    ),
     # pfefilt(r, p, g, x, zi, batch_index, multiplicity): flat arguments of one precision; a real g
     # takes a real x and real residues for real poles
     pytest.param(
@@ -933,6 +998,11 @@ _LTI_FILTERING_CASES = [
         "rtype must be one of",
         id="residuez-rtype",
     ),
+    pytest.param(
+        lambda: lti.residuez(torch.ones(3, dtype=I64), torch.ones(2, dtype=I64)),
+        "b must be floating-point or complex",
+        id="residuez-integer",
+    ),
     # invresz(r, p, k, tol, rtype, delayed_form): r, p and k 1D or 2D, of one precision
     pytest.param(
         lambda: lti.invresz(_ones(1, 1, 2), _ones(2), _ones(1)),
@@ -959,11 +1029,17 @@ _LTI_FILTERING_CASES = [
         "rtype must be one of",
         id="invresz-rtype",
     ),
-    # rc2poly(k): k floating-point or complex, a check the lattice conversions share
     pytest.param(
-        lambda: lti.rc2poly(torch.tensor([1, 2])),
-        "k must be floating-point or complex",
-        id="rc2poly-k-integer",
+        lambda: lti.invresz(*(torch.ones(2, dtype=I64) for _ in range(3))),
+        "r must be floating-point or complex",
+        id="invresz-integer",
+    ),
+    # poly2rc(a): a floating-point or complex, a check the lattice conversions without integers
+    # share
+    pytest.param(
+        lambda: lti.poly2rc(torch.tensor([1, 2])),
+        "a must be floating-point or complex",
+        id="poly2rc-a-integer",
     ),
     # rc2lar(k) and lar2rc(lar): real floating-point only
     pytest.param(
@@ -1019,6 +1095,11 @@ _LTI_FILTERING_CASES = [
         "v must have at least one coefficient",
         id="latc2ss-v-empty",
     ),
+    pytest.param(
+        lambda: lti.latc2ss(torch.ones(2, dtype=I64), torch.ones(3, dtype=I64), normalised=True),
+        "k must be floating-point or complex, got torch.int64",
+        id="latc2ss-normalised-integer",
+    ),
     # tf2zpk(b, a), tf2ss(b, a): b with a coefficient
     pytest.param(
         lambda: lti.tf2zpk(_ones(0), _ones(2)),
@@ -1039,8 +1120,13 @@ _LTI_FILTERING_CASES = [
     ),
     pytest.param(
         lambda: lti.zpk2tf(torch.ones(2, dtype=torch.int64), _ones(2), _ones(())),
+        "z, p and k must share a precision and a device",
+        id="zpk2tf-integer-with-float",
+    ),
+    pytest.param(
+        lambda: lti.zpk2sos(*(torch.ones(2, dtype=torch.int64) for _ in range(3))),
         "z must be floating-point or complex",
-        id="zpk2tf-integer",
+        id="zpk2sos-integer",
     ),
     # sos2zpk(sos, batch_index): sos2tf's checks of sos and batch_index, and sos floating-point
     # or complex
@@ -1263,7 +1349,7 @@ _LTI_FILTERING_CASES = [
             torch.zeros(1, dtype=torch.int64),
             torch.ones(16, dtype=torch.int64),
         ),
-        "a must be floating-point or complex",
+        "b must be floating-point or complex",
         id="filtfilt-x-integer",
     ),
     # sosfiltfilt shares these two checks, made by the helper both call
@@ -1288,13 +1374,23 @@ _LTI_FILTERING_CASES = [
 _LTI_INTERP_CASES = [
     pytest.param(
         lambda: lti.cubic_spline(_ones(1, 4), 0),
-        "integer >= 1",
+        "m must be a positive integer, got 0",
         id="m-zero",
     ),
     pytest.param(
         lambda: lti.cubic_spline(_ones(1, 4), 1.5),
-        "integer >= 1",
+        "m must be a positive integer, got 1.5",
         id="m-not-integer",
+    ),
+    pytest.param(  # m = 1 returns x
+        lambda: lti.cubic_spline(torch.ones(1, 4, dtype=I64), 1),
+        "x must be floating-point or complex",
+        id="cubic_spline-integer-m-1",
+    ),
+    pytest.param(
+        lambda: lti.interp.cspline(torch.ones(1, 4, dtype=I64)),
+        "x must be floating-point or complex",
+        id="cspline-integer",
     ),
     pytest.param(
         lambda: lti.cubic_spline(_ones(1, 2), 2),
@@ -1369,6 +1465,11 @@ _LTI_RECUR_CASES = [
         lambda: lti.linear_recurrence(_zeros(()), _zeros(1, 1), _ones(1, 4)),
         "Initial state init must be 1D or 0D",
         id="init-2d",
+    ),
+    pytest.param(
+        lambda: lti.linear_recurrence(_zeros(0), _zeros(3), _ones(3, 5)),
+        "State matrix a must be 1D with the same batch size as x",
+        id="a-empty-with-signals",
     ),
     # The sequential loop used to promote a's dtype.
     pytest.param(
@@ -1453,6 +1554,13 @@ _LTI_SSM_CASES = [
         id="diag-C-complex",
     ),
     pytest.param(
+        lambda: lti.diag_state_space(
+            torch.ones(1, 4, dtype=I64), L=torch.zeros(2, dtype=I64), V=torch.eye(2, dtype=I64)
+        ),
+        "x must be floating-point or complex with A, V or Vinv, got torch.int64",
+        id="diag-integer-V",
+    ),
+    pytest.param(
         lambda: lti.diag_state_space(_ones(1, 4), A=_eye(2), V=_eye(2)),
         "V and Vinv need L",
         id="diag-V-without-L",
@@ -1515,6 +1623,12 @@ _LTI_SSM_CASES = [
         "Last dimension of A must match last dimension of x",
         id="diag-3d-x-no-B-wrong-features",
     ),
+    # zi is (M) or (B, M), here (2) or (1, 2)
+    pytest.param(
+        lambda: lti.diag_state_space(_ones(1, 4), L=_zeros(2), zi=_zeros(1, 2, 2)),
+        "zi must be of shape",
+        id="diag-zi-3d",
+    ),
     # L a batch of 2 vectors of M = 3 eigenvalues.
     pytest.param(
         lambda: lti.diag_state_space(_ones(2, 4), L=_zeros(2, 3), V=_eye(3)),
@@ -1576,6 +1690,11 @@ _MAT_CASES = [
         id="companion-a-0d",
     ),
     pytest.param(
+        lambda: find_eigenvectors(_eye(2).float(), _zeros(2)),
+        "A and eigenvalues must share a precision and a device",
+        id="eigvecs-precision",
+    ),
+    pytest.param(
         lambda: matrix_power_accumulate(_zeros(2), 2),
         "at least 2 dimensions",
         id="power-A-1d",
@@ -1609,9 +1728,9 @@ _MAT_CASES = [
         id="confluent-poles-0d",
     ),
     pytest.param(
-        lambda: confluent_vandermonde(torch.tensor([1, 2]), torch.ones(2, dtype=torch.long)),
-        "poles must be floating or complex",
-        id="confluent-poles-dtype",
+        lambda: confluent_vandermonde(torch.tensor([True, False]), torch.ones(2, dtype=torch.long)),
+        "poles must be integer, floating-point or complex",
+        id="confluent-poles-bool",
     ),
     pytest.param(
         lambda: confluent_vandermonde(_zeros(2), torch.ones(2, dtype=torch.uint8)),
@@ -1651,6 +1770,21 @@ _NL_CASES = [
         "init must be a real floating-point tensor",
         id="newton_solve-init-integer",
     ),
+    pytest.param(
+        lambda: newton_solve(lambda y, x: torch.tanh(0.5 * y + x), (), _zeros(1)),
+        "x must be a Tensor or a non-empty tuple of Tensors, got",
+        id="newton_solve-x-empty-tuple",
+    ),
+    pytest.param(
+        lambda: newton_solve(lambda y, x: torch.tanh(0.5 * y + x), [_ones(1, 3)], _zeros(1)),
+        "x must be a Tensor or a non-empty tuple of Tensors, got",
+        id="newton_solve-x-list",
+    ),
+    pytest.param(
+        lambda: newton_solve(lambda y, x: torch.tanh(0.5 * y + x), _ones(1, 3), _zeros(1).float()),
+        "func must not return a dtype that promotes init's",
+        id="newton_solve-x-above-init-precision",
+    ),
 ]
 
 
@@ -1671,9 +1805,19 @@ _POLY_CASES = [
         id="v-0d",
     ),
     pytest.param(
+        lambda: polydiv(_ones(3), _ones(0)),
+        "v must have at least one coefficient",
+        id="v-empty",
+    ),
+    pytest.param(
         lambda: polymul(_ones(()), _ones(2)),
         "a and b must be at least 1D",
         id="polymul-a-0d",
+    ),
+    pytest.param(
+        lambda: polymul(_ones(0), _ones(2)),
+        "a and b must have at least one coefficient",
+        id="polymul-a-empty",
     ),
     pytest.param(
         lambda: polymul(_ones(3), _ones(())),
@@ -1694,6 +1838,15 @@ _POLY_CASES = [
         lambda: polymul(_ones(2), _ones(2).float()),
         "a and b must share a dtype and a device",
         id="polymul-dtype",
+    ),
+]
+
+
+_UTILS_CASES = [
+    pytest.param(
+        lambda: chain_functions(),
+        "chain_functions needs at least one callable",
+        id="chain_functions-empty",
     ),
 ]
 
@@ -1719,11 +1872,35 @@ def _group(name, cases):
         *_group("mat", _MAT_CASES),
         *_group("nl", _NL_CASES),
         *_group("poly", _POLY_CASES),
+        *_group("utils", _UTILS_CASES),
     ],
 )
 def test_rejects_bad_arguments(call, match):
     with pytest.raises(ValueError, match=match):
         call()
+
+
+# out_idx of lti.state_space, with 2 states and 4 steps: the other state-space functions
+# call the same check. Its range check runs before the recursion, and a negative index
+# counts from the end.
+_A = torch.tensor([[0.5, 0.1], [0.0, 0.25]], dtype=F64)
+_X = torch.arange(1.0, 9.0, dtype=F64).reshape(1, 4, 2)
+
+
+@pytest.mark.parametrize(
+    "out_idx",
+    [5, torch.tensor(1)],
+    ids=["out-of-range", "tensor"],
+)
+def test_rejects_bad_out_idx(out_idx):
+    with pytest.raises(ValueError, match=r"out_idx must be None or an integer in \[-2, 2\)"):
+        lti.state_space(_A, _X, out_idx=out_idx)
+
+
+def test_negative_out_idx_counts_from_the_end():
+    torch.testing.assert_close(
+        lti.state_space(_A, _X, out_idx=-1), lti.state_space(_A, _X, out_idx=1)
+    )
 
 
 # The check where it runs besides lti.lfilter's shortcuts and delay_state_space,

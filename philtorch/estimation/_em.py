@@ -5,6 +5,8 @@ from collections.abc import Callable
 import torch
 from torch import Tensor
 
+from ..utils import _positive_int
+
 
 def em(
     step: Callable[..., tuple[Tensor, tuple]],
@@ -35,7 +37,7 @@ def em(
         summed over the batch of the parameters that step started from.
 
     Raises:
-        ValueError: if :attr:`max_iter` is less than 1.
+        ValueError: if :attr:`max_iter` is not a positive integer.
 
     Example::
 
@@ -52,8 +54,7 @@ def em(
         >>> bool(history[-1] > history[0])  # the log-likelihood rose
         True
     """
-    if max_iter < 1:
-        raise ValueError(f"max_iter must be at least 1, got {max_iter}")
+    max_iter = _positive_int(max_iter, "max_iter")
     history = []
     for _ in range(max_iter):
         log_likelihood, params = step(*params)

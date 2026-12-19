@@ -10,7 +10,7 @@ from torch.autograd import Function
 
 from .lpv.recur import linear_recurrence
 from .lpv.ssm import state_space_recursion
-from .utils import _check_shared
+from .utils import _as_int, _check_shared, _positive_int
 
 __all__ = ["newton_solve"]
 
@@ -93,6 +93,11 @@ def _solve(options, init, x, params):
     iters = torch.zeros(B, dtype=torch.long, device=y.device)
     n_diverged = 0
     res = residual(0)
+    if res.dtype != init.dtype:
+        raise ValueError(
+            f"func must not return a dtype that promotes init's {init.dtype}, got "
+            f"{res.dtype}; check the dtype of x and params."
+        )
     converged = _converged(res, ys[:, 1:], atol, rtol)
     for i in range(max_iter + 1):  # pragma: no branch - the last pass breaks
         diverged = ~_finite(res)
@@ -327,15 +332,17 @@ def newton_solve(
         are not differentiable.
 
     Raises:
-        ValueError: if :attr:`max_iter` is not positive,
-            :attr:`max_halvings` is negative, :attr:`params` is not a tuple of
-            tensors, :attr:`init` is not 1-D or 2-D or not a real
-            floating-point tensor, a tensor of :attr:`x` has fewer than 2
+        ValueError: if :attr:`max_iter` is not a positive integer,
+            :attr:`max_halvings` is not a non-negative integer, :attr:`params`
+            is not a tuple of tensors, :attr:`init` is not 1-D or 2-D or not a
+            real floating-point tensor, :attr:`x` is not a tensor or a non-empty
+            tuple of tensors, a tensor of :attr:`x` has fewer than 2
             dimensions or a length :math:`N` of 0, the tensors of :attr:`x`
             differ in batch size or length, :attr:`init`'s batch size
             differs from :attr:`x`'s, :attr:`y0` is not of the shape of the
-            output, or :attr:`y0` and :attr:`init` don't share a dtype and a
-            device.
+            output, :attr:`y0` and :attr:`init` don't share a dtype and a
+            device, or :attr:`func` returns a dtype that promotes
+            :attr:`init`'s.
         NotImplementedError: if :attr:`recur_kwargs` leaves ``unroll_factor``
             at its default, ``None``, and no native kernel takes the input,
             such as :math:`M > 128` on CUDA and MPS.
@@ -357,16 +364,19 @@ def newton_solve(
         https://proceedings.iclr.cc/paper_files/paper/2026/file/
         57d8ebf4c2f050a6485f370d47656a9e-Paper-Conference.pdf
     """
-    if max_iter <= 0:
-        raise ValueError(f"max_iter must be positive, got {max_iter}")
-    if max_halvings < 0:
-        raise ValueError(f"max_halvings must be non-negative, got {max_halvings}")
+    max_iter = _positive_int(max_iter, "max_iter")
+    message = f"max_halvings must be a non-negative integer, got {max_halvings!r}"
+    if (max_halvings := _as_int(max_halvings, message)) < 0:
+        raise ValueError(message)
     if init.dim() not in (1, 2):
         raise ValueError(f"init must be 1-D (B,) or 2-D (B, M), got {init.dim()}-D")
     if not init.is_floating_point():
         raise ValueError(f"init must be a real floating-point tensor, got {init.dtype}.")
 
     x_tensors = x if isinstance(x, tuple) else (x,)
+    if not x_tensors or not all(isinstance(xi, Tensor) for xi in x_tensors):
+        got = tuple(type(xi).__name__ for xi in x) if isinstance(x, tuple) else type(x).__name__
+        raise ValueError(f"x must be a Tensor or a non-empty tuple of Tensors, got {got}")
     for xi in x_tensors:
         if xi.dim() < 2:
             raise ValueError(

@@ -23,6 +23,14 @@ def test_polydiv_matches_numpy(dividend: int, divisor: int):
         )
 
 
+def test_polymul_of_an_empty_batch_is_empty_and_in_the_graph():
+    a = torch.ones(0, 3, dtype=torch.double, requires_grad=True)
+    c = polymul(a, torch.ones(2, dtype=torch.double))
+    assert c.shape == (0, 4)
+    c.sum().backward()
+    assert a.grad.shape == (0, 3)
+
+
 @pytest.mark.parametrize("dtype", [torch.double, torch.cdouble])
 @pytest.mark.parametrize("shape_a, shape_b", [((3, 4), (3, 5)), ((4,), (6,)), ((1,), (3, 1))])
 def test_polymul_matches_numpy(shape_a, shape_b, dtype):

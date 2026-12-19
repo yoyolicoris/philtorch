@@ -9,7 +9,7 @@ from torch import Tensor
 from torch.nn.functional import pad
 
 from .._triton import check_cuda_triton
-from ..utils import _accumulation_dtype, _check_integer, _check_shared
+from ..utils import _accumulation_dtype, _check_integer, _check_shared, _positive_int
 
 StepPattern = Literal["symmetric", "asymmetric", "orthogonal"]
 
@@ -67,6 +67,16 @@ def _band_windows(
     return torch.stack([lo, hi], -1).int()
 
 
+def _check_lengths(lengths) -> None:
+    """Raise a ValueError unless ``lengths`` is None or a tuple of two tensors."""
+    if lengths is not None and not (
+        isinstance(lengths, tuple)
+        and len(lengths) == 2
+        and all(isinstance(t, Tensor) for t in lengths)
+    ):
+        raise ValueError("lengths must be None or a tuple of two integer tensors")
+
+
 def _check_features(name: str, cost: Tensor | None, x: Tensor | None, y: Tensor | None) -> None:
     """Check that there is either the cost or frames x and y, and the frames."""
     if (x is None) != (y is None):
@@ -74,6 +84,8 @@ def _check_features(name: str, cost: Tensor | None, x: Tensor | None, y: Tensor 
     if (cost is None) == (x is None):
         raise ValueError(f"{name} needs either the cost or x and y, not both or neither")
     if cost is not None:
+        if cost.is_complex():
+            raise ValueError(f"cost must be real, got {cost.dtype}")
         return
     if x.dim() != 3 or y.dim() != 3 or x.shape[::2] != y.shape[::2]:
         raise ValueError(
@@ -197,14 +209,14 @@ def dtw(
         ValueError: if not exactly one of :attr:`cost` and (:attr:`x`,
             :attr:`y`) is given, if :attr:`x` and :attr:`y` are not of
             shapes :math:`(B, N, F)` and :math:`(B, M, F)` and one floating
-            dtype, if :attr:`cost` is not of shape :math:`(B, N, M)`, if the
-            inputs are not on one CUDA device, if :math:`N` or :math:`M` is
-            0, if the accumulated costs stored for a pair (from a cost, or
-            for soft-DTW's gradient from frames) exceed :math:`2^{31} - 1`
-            cells, if :attr:`step_pattern` is unknown, if
+            dtype, if :attr:`cost` is not of shape :math:`(B, N, M)` or is
+            complex, if the inputs are not on one CUDA device, if :math:`N` or
+            :math:`M` is 0, if the accumulated costs stored for a pair (from a
+            cost, or for soft-DTW's gradient from frames) exceed
+            :math:`2^{31} - 1` cells, if :attr:`step_pattern` is unknown, if
             :attr:`diagonal_weight` is not positive, or not 1 with steps that
             have no weighted diagonal, if :attr:`gamma` or :attr:`band` is
-            negative, if :attr:`lengths` are not of shape
+            negative, if :attr:`lengths` is not a tuple of two tensors of shape
             :math:`(B)` of an integer dtype within :math:`1 \le N_b \le N`
             and :math:`1 \le M_b \le M`, if :attr:`band` comes with
             :attr:`cost`, or if :attr:`checkpoint` is not an integer of at
@@ -243,8 +255,10 @@ def dtw(
     """
     if not gamma >= 0:
         raise ValueError(f"gamma must be non-negative, got {gamma}")
-    if checkpoint is not None and (type(checkpoint) is not int or checkpoint < 1 or x is None):
-        raise ValueError(f"checkpoint must be a positive integer, with x and y, got {checkpoint!r}")
+    if checkpoint is not None:
+        checkpoint = _positive_int(checkpoint, "checkpoint")
+        if x is None:
+            raise ValueError("checkpoint comes with x and y, not cost")
     _validate("dtw", cost, x, y, step_pattern, diagonal_weight, lengths, band)
     distance = _dtw(cost, x, y, gamma, step_pattern, diagonal_weight, lengths, band, checkpoint)[0]
     return _in_input_dtype(distance, cost, x)
@@ -281,6 +295,7 @@ def _validate(
         raise ValueError(f"diagonal_weight must be positive, got {diagonal_weight}")
     if diagonal_weight != 1.0 and step_pattern != "symmetric":
         raise ValueError(f"diagonal_weight needs the symmetric steps, not {step_pattern!r}.")
+    _check_lengths(lengths)
     if lengths is not None:
         n_len, m_len = lengths
         _check_integer("lengths[0]", n_len)
@@ -908,6 +923,7 @@ def soft_dtw_divergence(
         inputs = (dict(cost=cost_xy), dict(cost=cost_xx), dict(cost=cost_yy))
     else:
         inputs = (dict(x=x, y=y), dict(x=x, y=x), dict(x=y, y=y))
+    _check_lengths(lengths)
     xx, yy = (None, None) if lengths is None else ((lengths[0],) * 2, (lengths[1],) * 2)
     d_xy, d_xx, d_yy = (
         dtw(gamma=gamma, lengths=ls, **kw, **kwargs) for kw, ls in zip(inputs, (lengths, xx, yy))

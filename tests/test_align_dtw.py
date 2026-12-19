@@ -206,6 +206,29 @@ def test_dtw_rejects_bad_arguments():
         soft_dtw_divergence(cost.float(), cost.float(), cost, 0.5)
 
 
+@pytest.mark.parametrize(
+    "lengths",
+    [(torch.tensor([3]),) * 3, (None, None), [torch.tensor([3])] * 2],
+    ids=["triple", "none-pair", "list"],
+)
+def test_dtw_lengths_must_be_a_pair_of_tensors(lengths):
+    cost = _cost(1, 3, 3, device="cpu")
+    with pytest.raises(ValueError, match="lengths must be None or a tuple"):
+        dtw(cost, lengths=lengths)
+
+
+def test_soft_dtw_divergence_lengths_must_be_a_pair_of_tensors():
+    cost = _cost(1, 3, 3, device="cpu")
+    with pytest.raises(ValueError, match="lengths must be None or a tuple"):
+        soft_dtw_divergence(cost, cost, cost, 0.5, lengths=(torch.tensor([3]),))
+
+
+def test_dtw_rejects_complex_cost():
+    cost = _cost(1, 3, 3, device="cpu")
+    with pytest.raises(ValueError, match="cost must be real"):
+        dtw(torch.complex(cost, cost))
+
+
 @pytest.mark.cuda
 @pytest.mark.parametrize("gamma", [0.0, 0.5])
 @pytest.mark.parametrize("step_pattern", STEP_PATTERNS)

@@ -6,7 +6,13 @@ import torch
 from torch import Tensor
 
 from .. import _recur, _ssm
-from ..utils import _COMPLEX, _accumulation_dtype, _check_shared
+from ..utils import (
+    _COMPLEX,
+    _accumulation_dtype,
+    _check_out_idx,
+    _check_shared,
+    _is_inexact,
+)
 from .recur import linear_recurrence
 
 
@@ -53,7 +59,8 @@ def state_space_recursion(
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if :attr:`A`, :attr:`zi`
             and :attr:`x` don't share a dtype and a device, if the shapes do
-            not match, or if :attr:`unroll_factor` is below 1.
+            not match, if :attr:`out_idx` is not an integer in
+            :math:`[-M, M)`, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
@@ -81,6 +88,7 @@ def state_space_recursion(
 
     batch_size = x.size(0)
     M = A.size(-1)
+    out_idx = _check_out_idx(out_idx, M)
 
     if zi.dim() != 2:
         raise ValueError(f"Initial conditions zi must be 2D, got {zi.shape}")
@@ -160,8 +168,9 @@ def state_space(
             :attr:`D`, :attr:`zi` and :attr:`x` don't share a dtype and a
             device, if :attr:`B`, :attr:`C` or :attr:`D` has an unsupported
             shape, if :attr:`D` gives a different number of outputs from
-            :attr:`C`, :attr:`out_idx` or the states, if the other shapes do
-            not match, or if :attr:`unroll_factor` is below 1.
+            :attr:`C`, :attr:`out_idx` or the states, if :attr:`out_idx` is
+            not an integer in :math:`[-M, M)`, if the other shapes do not
+            match, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
@@ -184,6 +193,7 @@ def state_space(
 
     batch_size = x.size(0)
     M = A.size(-1)
+    out_idx = _check_out_idx(out_idx, M)
     zi, return_zf = _ssm.initial_state(x, zi, M)
 
     Bx = _ssm_B(B, x, batch_size, M)
@@ -466,14 +476,17 @@ def diag_state_space(
             :attr:`A` is given, if :attr:`V` or :attr:`Vinv` is given without
             :attr:`L`, if :attr:`A` is given with :attr:`L`, if :attr:`A` is
             ``torch.bfloat16`` (PyTorch has no complex dtype of its precision to
-            compute the eigenvalues in), if both :attr:`C` and :attr:`out_idx`
-            are given, if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`, :attr:`zi`
-            and :attr:`x` don't share a dtype and a device, if :attr:`L`,
-            :attr:`V` and :attr:`Vinv` don't share a dtype and a device, or have
-            neither the dtype of :attr:`x` nor, with :attr:`V` or :attr:`Vinv`,
-            its complex dtype, if :attr:`D` gives a different number of outputs
-            from :attr:`C`, :attr:`out_idx` or the states, if the shapes do not
-            match, or if :attr:`unroll_factor` is below 1.
+            compute the eigenvalues in), if :attr:`A`, :attr:`V` or :attr:`Vinv`
+            is given and :attr:`x` is not floating point or complex, if both
+            :attr:`C` and :attr:`out_idx` are given, if :attr:`A`, :attr:`B`,
+            :attr:`C`, :attr:`D`, :attr:`zi` and :attr:`x` don't share a dtype
+            and a device, if :attr:`L`, :attr:`V` and :attr:`Vinv` don't share
+            a dtype and a device, or have neither the dtype of :attr:`x` nor,
+            with :attr:`V` or :attr:`Vinv`, its complex dtype, if :attr:`D`
+            gives a different number of outputs from :attr:`C`,
+            :attr:`out_idx` or the states, if :attr:`out_idx` is not an integer
+            in :math:`[-M, M)`, if the shapes do not match, or if
+            :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
@@ -504,6 +517,9 @@ def diag_state_space(
     _ssm.check_arguments(x, C, out_idx)
     _check_shared(A=A, B=B, C=C, D=D, zi=zi, x=x)
     _check_shared(L=L, V=V, Vinv=Vinv)
+    # The eigenvalues and the eigenvectors' solves need a floating-point or complex x.
+    if any(t is not None for t in (A, V, Vinv)) and not _is_inexact(x):
+        raise ValueError(f"x must be floating-point or complex with A, V or Vinv, got {x.dtype}")
     if L is not None:
         # L alone is the model; with V or Vinv, a real model's may be complex.
         _check_shared(precision=V is not None or Vinv is not None, L=L, x=x)
@@ -523,12 +539,9 @@ def diag_state_space(
                 "A can't be bfloat16: PyTorch has no complex dtype of its precision "
                 "to compute the eigenvalues in."
             )
-        # torch.linalg.eig on CUDA overwrites a transposed input, such as A.mT, in place
-        # (pytorch/pytorch#202629, seen in torch 2.13 to 2.15); .contiguous() copies a view.
-        L, V = torch.linalg.eig(A.contiguous().to(_accumulation_dtype(A.dtype)))
+        M = A.size(-1)
         # _COMPLEX maps the real dtypes only: a complex A keeps its dtype.
         dtype = _COMPLEX.get(A.dtype, A.dtype)
-        M = A.size(-1)
     elif A is not None:
         raise ValueError("A takes no L: its eigendecomposition gives the eigenvalues.")
     else:
@@ -568,10 +581,21 @@ def diag_state_space(
             case _:
                 raise ValueError(f"L must be a vector or a batch of vectors, got {L.shape}")
 
+    out_idx = _check_out_idx(out_idx, M)
+    if zi is not None and tuple(zi.shape) not in ((M,), (batch_size, M)):
+        raise ValueError(
+            f"zi must be of shape ({M},) or ({batch_size}, {M}), got {tuple(zi.shape)}"
+        )
+
     if B is None and x.dim() == 3 and x.size(-1) != M:
         raise ValueError(
             f"Last dimension of A must match last dimension of x, got A: {M}, x: {x.size(-1)}"
         )
+
+    if L is None:
+        # torch.linalg.eig on CUDA overwrites a transposed input, such as A.mT, in place
+        # (pytorch/pytorch#202629, seen in torch 2.13 to 2.15); .contiguous() copies a view.
+        L, V = torch.linalg.eig(A.contiguous().to(_accumulation_dtype(A.dtype)))
 
     # With neither V nor Vinv, A = diag(L) and V = I.
     identity = V is None and Vinv is None
@@ -611,8 +635,7 @@ def diag_state_space(
         return e
 
     route = (
-        (zi is None or tuple(zi.shape) in ((M,), (batch_size, M)))
-        and unroll_factor is None
+        unroll_factor is None
         and x.dim() == 2
         # pfefilt takes floating-point and complex dtypes other than bfloat16
         and (x.is_floating_point() or x.is_complex())

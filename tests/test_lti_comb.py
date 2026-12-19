@@ -65,7 +65,7 @@ def test_delay_one_returns_final_state():
 
 
 def test_delay_zero_raises():
-    with pytest.raises(ValueError, match="at least 1"):
+    with pytest.raises(ValueError, match="delay must be a positive integer"):
         comb_filter(torch.tensor(0.4), 0, torch.randn(2, 10))
 
 
