@@ -848,10 +848,20 @@ def invresz(
 ) -> tuple[Tensor, Tensor]:
     r"""Convert a partial fraction expansion to transfer function coefficients.
 
-    This is the inverse of :func:`residuez`: it multiplies out the expansion of
-    :math:`H(z)` given there, with the residues :math:`r_i`, the poles
-    :math:`p_i`, and the direct term :math:`k`, which holds the coefficients of
-    :math:`F(z)` in ascending powers of :math:`z^{-1}`.
+    This is the inverse of :func:`residuez`: it multiplies out
+
+    .. math::
+        H(z) = F(z) + \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
+
+    or, with ``delayed_form=True``,
+
+    .. math::
+        H(z) = F(z)
+             + z^{-M_k} \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
+
+    where :math:`F(z) = k_0 + k_1 z^{-1} + \cdots + k_{M_k-1} z^{-(M_k-1)}` is
+    the FIR part, of :math:`M_k` coefficients, and equal poles are adjacent,
+    with the powers :math:`j_i = 1, 2, \dots` in a row.
 
     Args:
         r (Tensor): the residues, of shape :math:`(M)` or :math:`(B, M)`. A
@@ -866,7 +876,7 @@ def invresz(
         rtype (str, optional): how to choose the pole of a group of equal poles,
             as in :func:`unique_roots`. Default: ``'avg'``.
         delayed_form (bool, optional): if ``True``, multiply out the delayed
-            form, as in :func:`residuez`. Default: ``False``.
+            form above. Default: ``False``.
 
     Returns:
         the numerator :math:`b`, of shape :math:`(M + M_k)` or

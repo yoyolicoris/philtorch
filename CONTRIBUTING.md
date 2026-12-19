@@ -134,7 +134,7 @@ Write signals with brackets.
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of lattice stage `m` |
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder; in `polydiv` and `polymul`, the second polynomial's degree |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of normalised lattice stage `m`; `c_j` for junction `j` of a normalised waveguide |
-| `S`, `j` | the number of waveguide sections and its junction index, `j = 0, ..., S`; in the SOS functions, the number of all the filters' sections; in `ctc_loss` and `forced_align`, the target length |
+| `S`, `j` | the number of waveguide sections and its junction index, `j = 0, ..., S`; in the SOS functions, the number of all the filters' sections; in `ctc_loss`, the target length |
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |
 | `g_l` | the gain of waveguide section `l` |
 | `D` | a delay in samples, or a feedthrough matrix |

@@ -862,13 +862,13 @@ def waveguide(
         L'_j &= k_j R_j + c_j L_{j+1}.
 
     Its waves, and so :attr:`x` and the outputs, are normalised: a pressure
-    divided by the square root of an impedance, or a volume velocity
-    multiplied by it. The caller scales the inputs and undoes it on the
-    outputs, with the impedance of the section a wave travels in, or of
-    section :math:`l = j`, left of junction :math:`j`, for the wave variable
-    there, and of section 1 at junction 0. At an inner junction with
-    :math:`|k_j| = 1`, the gradient with respect to :math:`k_j` can be
-    infinite or NaN: pass such a fixed :math:`k_j` as a constant.
+    divided by the square root of an impedance, or a volume velocity multiplied
+    by it. The caller scales the inputs and undoes it on the outputs, with the
+    impedance of the section a wave travels in, or of the section left of
+    junction :math:`j`, section :math:`l = j`, for the wave variable there, and
+    of section 1 at junction 0. At an inner junction with :math:`|k_j| = 1`, the
+    gradient with respect to :math:`k_j` can be infinite or NaN: pass such a
+    fixed :math:`k_j` as a constant.
 
     The filter runs as the model of :func:`philtorch.lti.state_space` with the
     matrices of :func:`wg2ss`, which also lays out the state. As in
