@@ -381,11 +381,11 @@ def wg2ss(
     :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
     the section gains, half a sample is the scattering of the junctions of one
     parity, followed by :math:`G`. The subscripts e and o mark the even and
-    the odd junctions: :math:`S_\text{e}` scatters at the even ones and
-    :math:`S_\text{o}` at the odd ones. For an even :math:`S`,
+    the odd junctions: :math:`K_\text{e}` scatters at the even ones and
+    :math:`K_\text{o}` at the odd ones. For an even :math:`S`,
 
     .. math::
-        S_\text{e} = \begin{bmatrix}
+        K_\text{e} = \begin{bmatrix}
             -k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
             0 & k_2 & 1 - k_2 & \cdots & 0 & 0 & 0 \\
             0 & 1 + k_2 & -k_2 & \cdots & 0 & 0 & 0 \\
@@ -396,7 +396,7 @@ def wg2ss(
         \end{bmatrix},
 
     .. math::
-        S_\text{o} = \begin{bmatrix}
+        K_\text{o} = \begin{bmatrix}
             k_1 & 1 - k_1 & 0 & \cdots & 0 & 0 \\
             1 + k_1 & -k_1 & 0 & \cdots & 0 & 0 \\
             0 & 0 & k_3 & \cdots & 0 & 0 \\
@@ -405,16 +405,16 @@ def wg2ss(
             0 & 0 & 0 & \cdots & 1 + k_{S-1} & -k_{S-1}
         \end{bmatrix};
 
-    for an odd :math:`S`, :math:`S_\text{o}` ends with :math:`k_S` and
-    :math:`S_\text{e}` with the block of junction :math:`S - 1`. These shapes
+    for an odd :math:`S`, :math:`K_\text{o}` ends with :math:`k_S` and
+    :math:`K_\text{e}` with the block of junction :math:`S - 1`. These shapes
     hold from :math:`S = 3`; with fewer sections only the blocks of the
-    junctions that exist remain: :math:`S_\text{e} = [-k_0]` and
-    :math:`S_\text{o} = [k_1]` for :math:`S = 1`, and
-    :math:`S_\text{e} = \operatorname{diag}(-k_0, k_2)` with
-    :math:`S_\text{o}` the block of junction 1 for :math:`S = 2`. With
+    junctions that exist remain: :math:`K_\text{e} = [-k_0]` and
+    :math:`K_\text{o} = [k_1]` for :math:`S = 1`, and
+    :math:`K_\text{e} = \operatorname{diag}(-k_0, k_2)` with
+    :math:`K_\text{o}` the block of junction 1 for :math:`S = 2`. With
     ``normalised=True``, :math:`c_j = \sqrt{1 - k_j^2}` replaces
-    :math:`1 + k_j` and :math:`1 - k_j` in :math:`S_\text{e}` and
-    :math:`S_\text{o}`.
+    :math:`1 + k_j` and :math:`1 - k_j` in :math:`K_\text{e}` and
+    :math:`K_\text{o}`.
 
     The odd junctions scatter half a sample after the even ones, so the inputs
     and outputs come in two parts. :math:`U_\text{e}` and :math:`U_\text{o}`
@@ -425,9 +425,9 @@ def wg2ss(
     entries are 0. Then
 
     .. math::
-        A = G S_\text{o} G S_\text{e}, \qquad
-        B = G S_\text{o} G U_\text{e} + G U_\text{o}, \qquad
-        C = Y_\text{e} + Y_\text{o} G S_\text{e}, \qquad
+        A = G K_\text{o} G K_\text{e}, \qquad
+        B = G K_\text{o} G U_\text{e} + G U_\text{o}, \qquad
+        C = Y_\text{e} + Y_\text{o} G K_\text{e}, \qquad
         D = Y_\text{o} G U_\text{e}.
 
     :math:`U_\text{e}` and :math:`U_\text{o}` have a column per input, in the
