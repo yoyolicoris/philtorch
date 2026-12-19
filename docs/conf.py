@@ -99,13 +99,23 @@ html_show_sourcelink = False
 # -- Short type names --------------------------------------------------------
 
 
-# The docstrings name types as PyTorch's do, e.g. "Tensor" or "Sequence[int]".
-# napoleon_type_aliases covers only plain type names; "Sequence[int]" is one
-# target, so resolve it through intersphinx too.
+# The docstrings name types as PyTorch's do, e.g. "Tensor", "tuple of Tensors"
+# or "Sequence[int]". napoleon_type_aliases covers only plain type names, and
+# would also rename the plurals; resolve "Sequence[int]" and the plurals
+# through intersphinx too, keeping their text.
+_PLURAL_TYPES = {"Tensors": "torch.Tensor", "ints": "int"}
+
+
 def _resolve_type_alias(app, env, node, contnode):
-    if node.get("refdomain") != "py" or not node.get("reftarget", "").startswith("Sequence["):
+    if node.get("refdomain") != "py":
         return None
-    node["reftarget"] = "collections.abc.Sequence"
+    target = node.get("reftarget", "")
+    if target.startswith("Sequence["):
+        node["reftarget"] = "collections.abc.Sequence"
+    elif target in _PLURAL_TYPES:
+        node["reftarget"] = _PLURAL_TYPES[target]
+    else:
+        return None
     return missing_reference(app, env, node, contnode)
 
 

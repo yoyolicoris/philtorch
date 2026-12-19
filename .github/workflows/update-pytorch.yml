@@ -1,5 +1,14 @@
 name: Update for PyTorch releases
 
+# The impact job's summary needs a Copilot token: Copilot CLI can't use
+# GITHUB_TOKEN, as the repository belongs to a user. Create a fine-grained
+# personal access token at github.com/settings/personal-access-tokens/new,
+# owned by your personal account and with the "Copilot Requests" account
+# permission, and store it as the repository secret COPILOT_GITHUB_TOKEN.
+# Each run counts against that account's Copilot plan, about one request per
+# PyTorch minor release. The repository variable COPILOT_MODEL picks the model
+# (default auto).
+
 on:
   schedule:
     # Mondays: wheels reach PyPI before the release notes are published, so a

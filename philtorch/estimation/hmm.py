@@ -375,10 +375,11 @@ def _predicted_and_backward(
 def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[Tensor, Tensor]:
     r"""Filter a hidden Markov model: log-likelihood and filtered posteriors.
 
-    For a hidden Markov model with states :math:`z[0], \dots, z[N - 1]` and
-    measurements :math:`y[0], \dots, y[N - 1]`, where :math:`y[n]` is emitted
-    from :math:`z[n]` and :math:`N - 1` transitions move :math:`z[n]` to
-    :math:`z[n + 1]`, this returns :math:`\log p(y[0], \dots, y[N - 1])` and
+    For a hidden Markov model with :math:`K` states, a state sequence
+    :math:`z[0], \dots, z[N - 1]` and measurements :math:`y[0], \dots,
+    y[N - 1]`, where :math:`y[n]` is emitted from :math:`z[n]` and
+    :math:`N - 1` transitions move :math:`z[n]` to :math:`z[n + 1]`, this
+    returns :math:`\log p(y[0], \dots, y[N - 1])` and
     :math:`\log p(z[n] \mid y[0], \dots, y[n])`: the forward algorithm,
     computed in parallel over time as in `Temporal Parallelization of
     Inference in Hidden Markov Models`_ (Hassan et al., 2021).
@@ -390,11 +391,6 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
     automatic differentiation is not supported. The posteriors are normalised
     as in `A Fix for Softmax and Cross-Entropy`_ (Barron et al., 2026), so that
     their gradients keep a near-certain state's share.
-
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
 
     Args:
         log_emit (Tensor): :math:`\log p(y[n] \mid z[n] = k)`, of shape
@@ -408,16 +404,21 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
             :math:`(B, K)`.
 
     Returns:
-        the log-likelihood, of shape :math:`(B)`, and the filtered
-        log-probabilities, of shape :math:`(B, N, K)`. If no state can emit
-        some :math:`y[n]`, the log-likelihood is ``-inf``, and so are the
-        log-probabilities from step :math:`n` on. With :math:`N = 0`, the
+        A tuple of two tensors, the log-likelihood, of shape :math:`(B)`, and
+        the filtered log-probabilities, of shape :math:`(B, N, K)`. If no state
+        can emit some :math:`y[n]`, the log-likelihood is ``-inf``, and so are
+        the log-probabilities from step :math:`n` on. With :math:`N = 0`, the
         log-likelihood is 0 and the log-probabilities are empty.
 
     Raises:
-        ValueError: if the inputs are not CUDA tensors, have unsupported
-            shapes or do not share a dtype and a device.
+        ValueError: if the inputs aren't CUDA tensors, have unsupported
+            shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
+
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
 
     Example::
 
@@ -456,20 +457,15 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
 def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[Tensor, Tensor]:
     r"""Smooth a hidden Markov model: forward-backward state posteriors.
 
-    For the model of :func:`hmm_filter`, this returns the log-likelihood and
-    :math:`\log p(z[n] \mid y[0], \dots, y[N - 1])`, computed in parallel
-    over time as in `Temporal Parallelization of Inference in Hidden Markov
-    Models`_ (Hassan et al., 2021). It is differentiable as
-    :func:`hmm_filter` is. The pairwise posteriors
+    For the model of :func:`hmm_filter`, with :math:`K` states, this returns
+    the log-likelihood and :math:`\log p(z[n] \mid y[0], \dots, y[N - 1])`,
+    computed in parallel over time as in `Temporal Parallelization of
+    Inference in Hidden Markov Models`_ (Hassan et al., 2021). It is
+    differentiable as :func:`hmm_filter` is. The pairwise posteriors
     :math:`p(z[n] = i, z[n + 1] = j \mid y[0], \dots, y[N - 1])` are the
     gradient of the summed log-likelihood with respect to a :attr:`log_trans`
     of shape :math:`(B, N - 1, K, K)`, from which :func:`hmm_em_step` takes
     its counts.
-
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
 
     Args:
         log_emit (Tensor): as in :func:`hmm_filter`.
@@ -477,14 +473,20 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
         log_init (Tensor): as in :func:`hmm_filter`.
 
     Returns:
-        the log-likelihood, of shape :math:`(B)`, and the posterior
-        log-probabilities, of shape :math:`(B, N, K)`. If no state can emit
-        some :math:`y[n]`, all of them are ``-inf``. With :math:`N = 0`, the
-        log-likelihood is 0 and the log-probabilities are empty.
+        A tuple of two tensors, the log-likelihood, of shape :math:`(B)`, and
+        the posterior log-probabilities, of shape :math:`(B, N, K)`. If no state
+        can emit some :math:`y[n]`, all of them are ``-inf``. With
+        :math:`N = 0`, the log-likelihood is 0 and the log-probabilities are
+        empty.
 
     Raises:
         ValueError: as :func:`hmm_filter` does for these arguments.
         RuntimeError: if Triton is not installed.
+
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
 
     Example::
 
@@ -529,26 +531,26 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
     decoded path: one for its first state's prior and for each of its emissions
     and transitions; its higher derivatives are zero.
 
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
-
     Args:
         log_emit (Tensor): as in :func:`hmm_filter`.
         log_trans (Tensor): as in :func:`hmm_filter`.
         log_init (Tensor): as in :func:`hmm_filter`.
 
     Returns:
-        the best joint log-probability
+        A tuple of two tensors, the best joint log-probability
         :math:`\max \log p(z[0], \dots, z[N - 1], y[0], \dots, y[N - 1])`,
         of shape :math:`(B)`, and the states :math:`z[0], \dots, z[N - 1]`
-        of that path, an int64 tensor of shape :math:`(B, N)`. With
+        of that path, a ``torch.int64`` tensor of shape :math:`(B, N)`. With
         :math:`N = 0`, the score is 0 and the path is empty.
 
     Raises:
         ValueError: as :func:`hmm_filter` does for these arguments.
         RuntimeError: if Triton is not installed.
+
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
 
     Example::
 
@@ -577,25 +579,22 @@ def hmm_em_step(
 ) -> tuple[Tensor, tuple[Tensor, Tensor], Tensor]:
     r"""Re-estimate a hidden Markov model's transitions by one Baum-Welch step.
 
-    For the model of :func:`hmm_filter`, this is one step of
-    expectation-maximisation (the Baum-Welch algorithm) of the transitions and
-    the initial distribution. Shared parameters are fitted to all signals
-    together, per-signal ones to each signal alone. The expected transition
-    counts and initial states are the gradients of the log-likelihood with
-    respect to :attr:`log_trans` and :attr:`log_init`. The M-step normalises
-    them; a state that is never left keeps its row of :attr:`log_trans`.
+    For the model of :func:`hmm_filter`, with :math:`K` states, this is one
+    step of expectation-maximisation (the Baum-Welch algorithm) of the
+    transitions and the initial distribution. Shared parameters are fitted to
+    all signals together, per-signal ones to each signal alone. The expected
+    transition counts and initial-state counts are the gradients of the
+    log-likelihood with respect to :attr:`log_trans` and :attr:`log_init`. The
+    M-step normalises them; a state that is never left keeps its row of
+    :attr:`log_trans`.
 
     The emissions belong to the caller: the state posteriors, the gradient
-    with respect to :attr:`log_emit`, are returned to re-estimate their model.
+    with respect to :attr:`log_emit`, are returned to re-estimate the
+    emission model.
     The results are differentiable to any order in reverse mode, as those
     of :func:`hmm_filter` are. To iterate, pass the step to
     :func:`em`, e.g. ``em(lambda t, i: hmm_em_step(log_emit, t, i)[:2],
     (log_trans, log_init))``.
-
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
 
     Args:
         log_emit (Tensor): :math:`\log p(y[n] \mid z[n] = k)`, of shape
@@ -607,16 +606,21 @@ def hmm_em_step(
             :math:`(K)`, or per signal, :math:`(B, K)`.
 
     Returns:
-        the log-likelihood of the given parameters, of shape :math:`(B)`; the
-        new :attr:`log_trans` and :attr:`log_init`, of the shapes given, as a
-        tuple; and the posterior probabilities
+        A tuple of three items, the log-likelihood of the given parameters, of
+        shape :math:`(B)`; the new :attr:`log_trans` and :attr:`log_init`, of
+        the shapes given, as a tuple; and the posterior probabilities
         :math:`p(z[n] = k \mid y[0], \dots, y[N - 1])`, of shape
         :math:`(B, N, K)`.
 
     Raises:
-        ValueError: if the inputs are not CUDA tensors, have unsupported
-            shapes or do not share a dtype and a device.
+        ValueError: if the inputs aren't CUDA tensors, have unsupported
+            shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
+
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
 
     Example::
 

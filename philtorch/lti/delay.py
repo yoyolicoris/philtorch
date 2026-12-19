@@ -157,7 +157,7 @@ def delay_state_space(
     :attr:`absorption_zi`, and :math:`\Gamma` for the filters of all lines,
     with transfer function
     :math:`\Gamma(z) = \operatorname{diag}(\gamma_i(z))`.
-    :attr:`absorption_position` places the filters. With ``"delay"``, the
+    :attr:`absorption_position` places the filters. With ``'delay'``, the
     default, the filtered output replaces :math:`\mathbf{s}` on the right of
     both equations, so :math:`A`, :math:`C` and :attr:`out_idx` all see it:
 
@@ -168,7 +168,7 @@ def delay_state_space(
     .. image:: /figures/delay_state_space_delay.svg
         :alt: The filters after the delay lines, seen by A and C.
 
-    With ``"matrix"``, only the feedback path is filtered, after :math:`A`, and
+    With ``'matrix'``, only the feedback path is filtered, after :math:`A`, and
     :math:`\mathbf{y}` is as without filters:
 
     .. math::
@@ -177,8 +177,8 @@ def delay_state_space(
     .. image:: /figures/delay_state_space_matrix.svg
         :alt: The filters after A, on the feedback path only.
 
-    With ``"feedback"``, as in `Optimizing tiny colorless feedback delay
-    networks`_ (Dal Santo et al., 2025), the recursion is that of ``"delay"``,
+    With ``'feedback'``, as in `Optimizing tiny colorless feedback delay
+    networks`_ (Dal Santo et al., 2025), the recursion is that of ``'delay'``,
     but :math:`\mathbf{y}` is as without filters:
 
     .. math::
@@ -196,9 +196,9 @@ def delay_state_space(
         x (Tensor): inputs, of shape :math:`(\text{batch}, N)` or
             :math:`(\text{batch}, N, F)`: :math:`\text{batch}` signals of
             :math:`N` samples, each sample a scalar or :math:`F` features.
-        delays (int, Sequence[int], or Tensor): the positive integer delay
-            lengths of the :math:`M` lines, as Python, NumPy or integer tensor
-            values; a scalar gives a single delay line.
+        delays (int, tuple of ints or Tensor): the positive integer delay
+            lengths :math:`m_i` of the :math:`M` lines, as Python, NumPy or
+            integer tensor values; a scalar gives a single delay line.
         B (Tensor, optional): see :func:`state_space`. Default: ``None``: a
             2-D :attr:`x` enters the first delay line, and a 3-D one needs
             :math:`F = M`.
@@ -206,7 +206,7 @@ def delay_state_space(
             which outputs every delay line.
         D (Tensor, optional): see :func:`state_space`. Default: ``None``, no
             feedthrough.
-        zi (Sequence[Tensor], optional): the first outputs of each delay line,
+        zi (tuple of Tensors, optional): the first outputs of each delay line,
             :math:`s_i[0], \dots, s_i[m_i - 1]`, as one queue per line, of
             shape :math:`(m_i)` or :math:`(\text{batch}, m_i)`. Default:
             ``None``, all zero.
@@ -218,35 +218,27 @@ def delay_state_space(
             :attr:`C`. Default: ``None``.
         absorption (Tensor, optional): the per-line filters :math:`\gamma_i`,
             as sections of shape :math:`(M, K, 5)` or
-            :math:`(\text{batch}, M, K, 5)`, :math:`K \ge 1`, one cascade of
-            :math:`K` sections per line, each section a row
-            :math:`b_0, b_1, b_2, a_1, a_2`, without :math:`a_0 = 1`, as in
-            :func:`sosfilt`, or as gains of shape :math:`(M)` or
-            :math:`(\text{batch}, M)`, one per line. The number of dimensions
-            tells them apart. It must have the dtype and device of :attr:`x`.
-            Default: ``None``, no filters.
+            :math:`(\text{batch}, M, K, 5)`, one cascade of :math:`K` sections
+            per line, each section a row :math:`b_0, b_1, b_2, a_1, a_2`,
+            without :math:`a_0 = 1`, as in :func:`sosfilt`, or as gains of
+            shape :math:`(M)` or :math:`(\text{batch}, M)`, one per line. The
+            number of dimensions tells them apart. Default: ``None``, no
+            filters.
         absorption_zi (Tensor, optional): the initial states of the cascades,
             as the ``zi`` of :func:`sosfilt` for each line, of shape
-            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`. It must have
-            the dtype and device of :attr:`x`, and be ``None`` for gains, which
-            have no state. Needs :attr:`absorption`. Default: ``None``, all
-            zero.
+            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`. Gains have
+            no state. Default: ``None``, all zero.
         absorption_position (str, optional): where the filters are:
-            ``"delay"``, ``"matrix"`` or ``"feedback"``, as above. A value
-            other than ``"delay"`` needs :attr:`absorption`. Default:
-            ``"delay"``.
-        unroll_factor (int, optional): the ``unroll_factor`` of the filters'
-            recursion, which runs on blocks of at most :attr:`block_size`
-            samples (see :func:`state_space`). With ``None``, it runs native
-            kernels. With an integer :math:`\ge 1`, it runs PyTorch ops on any
-            device, as a sequential loop when the integer is 1 or at least
-            :attr:`block_size`. Gains ignore it. Needs :attr:`absorption`.
-            Default: ``None``.
+            ``'delay'``, ``'matrix'`` or ``'feedback'``, as above. Default:
+            ``'delay'``.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`,
+            for the filters' recursion, which runs on blocks of at most
+            :attr:`block_size` samples. Gains ignore it. Default: ``None``.
 
     Returns:
         the outputs, of shape :math:`(\text{batch}, N)` with :attr:`out_idx` or
-        a :math:`(M)` or :math:`(\text{batch}, M)` :attr:`C`,
-        :math:`(\text{batch}, N, P)` with :math:`P` outputs, or
+        a :attr:`C` of shape :math:`(M)` or :math:`(\text{batch}, M)`,
+        :math:`(\text{batch}, N, P)` with a :attr:`C` of :math:`P` rows, or
         :math:`(\text{batch}, N, M)` without :attr:`C`. With :attr:`zi`, the
         pair ``(y, zf)``, where ``zf`` is a tuple of the next outputs of each
         delay line, :math:`s_i[N], \dots, s_i[N + m_i - 1]`, one queue per
@@ -270,18 +262,18 @@ def delay_state_space(
             that :func:`state_space` rejects, or if :attr:`D` gives a
             different number of outputs from :attr:`C`, :attr:`out_idx` or
             the states; if both :attr:`C` and :attr:`out_idx` are given; if
-            :attr:`absorption` does not have 1 to 4 dimensions, its lines or
-            batch size do not match :math:`M` or that of :attr:`x`, its
-            sections do not have 5 coefficients, or it has no section; if
-            :attr:`absorption_zi` is not of shape :math:`(M, K, 2)` or
-            :math:`(\text{batch}, M, K, 2)`, or is given with gains; if
-            :attr:`absorption_zi`, :attr:`unroll_factor` or an
-            :attr:`absorption_position` other than ``"delay"`` is given
+            :attr:`absorption` does not have 1 to 4 dimensions, its lines do
+            not match :math:`M`, its sections do not have 5 coefficients, or
+            it has no section; if :attr:`absorption_zi` is not of shape
+            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`, or is given
+            with gains; if :attr:`absorption_zi`, :attr:`unroll_factor` or an
+            :attr:`absorption_position` other than ``'delay'`` is given
             without :attr:`absorption`; if :attr:`unroll_factor` is below 1;
-            if :attr:`absorption_position` is not ``"delay"``, ``"matrix"``
-            or ``"feedback"``; or if :attr:`A`, :attr:`B`, :attr:`C`,
-            :attr:`D`, a queue in :attr:`zi`, :attr:`absorption` or
-            :attr:`absorption_zi` differ from :attr:`x` in dtype or device.
+            if :attr:`absorption_position` is not ``'delay'``, ``'matrix'``
+            or ``'feedback'``; if two batched arguments have different batch
+            sizes; or if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`,
+            :attr:`x`, a queue in :attr:`zi`, :attr:`absorption` and
+            :attr:`absorption_zi` don't share a dtype and a device.
         TypeError: if a queue in :attr:`zi`, :attr:`absorption` or
             :attr:`absorption_zi` is not a tensor, or :attr:`unroll_factor`
             is not an integer.

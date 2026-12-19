@@ -1,11 +1,4 @@
-"""Conversions between the forms of time-invariant filters.
-
-The coefficients follow :mod:`scipy.signal`'s functions of the same names, with
-the differences noted in each docstring, except the lattice conversions
-(:func:`rc2poly`, :func:`poly2rc`, :func:`latc2tf`, :func:`tf2latc` and
-:func:`latc2ss`), which follow MATLAB's sign convention, with the differences
-noted in each docstring.
-"""
+"""Conversions between the forms of time-invariant filters."""
 
 import math
 from collections.abc import Sequence
@@ -226,12 +219,11 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
             :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`, :math:`l` being its
             place in its cascade, as in :func:`~philtorch.lti.sosfilt`.
         batch_index (Tensor, optional): the filter each section belongs to,
-            of shape :math:`(S)`, int32 or int64 on :attr:`sos`'s device and
-            not negative. Sections with the same value are multiplied in the
-            order they are listed; they need not be consecutive. The filters
-            are numbered 0 to :math:`B - 1`, :math:`B` being the largest value
-            plus 1; the filters past it, being 1, are left out. Default:
-            ``None``, one cascade of all the sections.
+            of shape :math:`(S)`. Sections with the same value are multiplied
+            in the order they are listed; they need not be consecutive. The
+            filters are numbered 0 to :math:`B - 1`, :math:`B` being the
+            largest value plus 1. Default: ``None``, one cascade of all the
+            sections.
 
     Returns:
         the numerator :math:`b`, of shape :math:`(2K + 1)`, and the
@@ -243,8 +235,8 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
             it has no section, or :attr:`batch_index` is not of shape
-            :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device, or
-            negative.
+            :math:`(S)`, not ``torch.int32`` or ``torch.int64``, not on
+            :attr:`sos`'s device, or negative.
 
     Example::
 
@@ -300,12 +292,12 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     Returns:
         the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of
         :func:`~philtorch.lti.state_space`, of :attr:`sos`'s dtype, for a
-        scalar input and output: of shapes :math:`(2K, 2K)`, :math:`(2K)`,
-        :math:`(2K)` and :math:`()`, or with :attr:`batch_index`
+        scalar input and output. With :attr:`batch_index` they are of shapes
         :math:`(\text{batch}, 2K, 2K)`, :math:`(\text{batch}, 2K)`,
         :math:`(\text{batch}, 2K)` and :math:`(\text{batch})`,
         :math:`\text{batch}` being the largest value of :attr:`batch_index`
-        plus 1.
+        plus 1, and without it of shapes :math:`(2K, 2K)`, :math:`(2K)`,
+        :math:`(2K)` and :math:`()`.
 
     Raises:
         ValueError: if :attr:`sos` or :attr:`batch_index` is invalid, as in
@@ -314,6 +306,7 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     Example::
 
         >>> from philtorch.lti import sos2ss, sosfilt, state_space
+        >>> # (1 + z^-1) / (1 - 0.5 z^-1), then (1 - z^-1) / (1 + 0.5 z^-1)
         >>> sos = torch.tensor([[1.0, 1.0, 0.0, -0.5, 0.0],
         ...                     [1.0, -1.0, 0.0, 0.5, 0.0]])
         >>> A, B, C, D = sos2ss(sos)
@@ -375,9 +368,11 @@ def wg2ss(
     junctions and the arguments. The state :math:`\mathbf{h}[n]` holds the
     :math:`S` waves that arrive at the even junctions at step :math:`n`, one
     per section, :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`i - 1` is
-    the wave in section :math:`i`. The input :math:`\mathbf{x}[n]` has an
-    entry per input index, and the output :math:`\mathbf{y}[n]` one per
-    output index.
+    the wave in section :math:`i`. The input :math:`\mathbf{x}[n]` has
+    :math:`F` entries, one per index of :attr:`right_in_idx` and
+    :attr:`left_in_idx`, and the output :math:`\mathbf{y}[n]` has :math:`P`,
+    one per index of :attr:`out_idx`, :attr:`right_out_idx` and
+    :attr:`left_out_idx`, or :math:`S + 1` by default.
 
     Below, the rows and columns of the matrices are numbered by section,
     :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
@@ -414,8 +409,17 @@ def wg2ss(
     :math:`K_\text{o} = [k_1]` for :math:`S = 1`, and
     :math:`K_\text{e} = \operatorname{diag}(-k_0, k_2)` with
     :math:`K_\text{o}` the block of junction 1 for :math:`S = 2`. With
-    ``normalised=True``, :math:`\sqrt{1 - k_j^2}` replaces :math:`1 + k_j` and
-    :math:`1 - k_j` in :math:`K_\text{e}` and :math:`K_\text{o}`. Then
+    ``normalised=True``, :math:`c_j = \sqrt{1 - k_j^2}` replaces
+    :math:`1 + k_j` and :math:`1 - k_j` in :math:`K_\text{e}` and
+    :math:`K_\text{o}`.
+
+    The odd junctions scatter half a sample after the even ones, so the inputs
+    and outputs come in two parts. :math:`U_\text{e}` and :math:`U_\text{o}`
+    are the matrices of shape :math:`(S, F)` that put the inputs at the even
+    and at the odd junctions into the state, and :math:`Y_\text{e}` and
+    :math:`Y_\text{o}` the matrices of shape :math:`(P, S)` that read the
+    outputs at the even and at the odd junctions from it; all their other
+    entries are 0. Then
 
     .. math::
         A = G K_\text{o} G K_\text{e}, \qquad
@@ -423,22 +427,16 @@ def wg2ss(
         C = Y_\text{e} + Y_\text{o} G K_\text{e}, \qquad
         D = Y_\text{o} G U_\text{e}.
 
-    :math:`U` places the inputs in the state and :math:`Y` reads the outputs
-    from it. The odd junctions scatter half a sample after the even ones, so
-    each comes in two parts: the inputs and outputs at even junctions go in
-    :math:`U_\text{e}` and :math:`Y_\text{e}`, those at odd junctions in
-    :math:`U_\text{o}` and :math:`Y_\text{o}`, and all other entries are 0.
+    :math:`U_\text{e}` and :math:`U_\text{o}` have a column per input, in the
+    order of :attr:`right_in_idx` and then :attr:`left_in_idx`. The column of
+    an input at junction :math:`j` has a single 1, in the row of the section
+    its wave enters: row :math:`j + 1` for :math:`R'_j` and row :math:`j` for
+    :math:`L'_j`.
 
-    :math:`U_\text{e}` and :math:`U_\text{o}`, of shape :math:`(S, F)`, have a
-    column per input, in the order of :attr:`right_in_idx` and then
-    :attr:`left_in_idx`. An input at junction :math:`j` has a single 1, in
-    the row of the section its wave enters: row :math:`j + 1` for
-    :math:`R'_j` and row :math:`j` for :math:`L'_j`.
-
-    :math:`Y_\text{e}` and :math:`Y_\text{o}`, of shape :math:`(P, S)`, have a
-    row per output, in the order of :attr:`out_idx`, :attr:`right_out_idx`
-    and :attr:`left_out_idx`. An output at junction :math:`j` has these
-    entries in the columns of sections :math:`j` and :math:`j + 1`:
+    :math:`Y_\text{e}` and :math:`Y_\text{o}` have a row per output, in the
+    order of :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`.
+    An output at junction :math:`j` has these entries in the columns of
+    sections :math:`j` and :math:`j + 1`:
 
     .. list-table::
         :header-rows: 1
@@ -449,8 +447,7 @@ def wg2ss(
           - column :math:`j + 1`
         * - wave variable (:attr:`out_idx`)
           - :math:`1 + k_j`
-          - :math:`1 - k_j`, or :math:`\sqrt{1 - k_j^2}` with
-            ``normalised=True``
+          - :math:`1 - k_j`, or :math:`c_j` with ``normalised=True``
         * - :math:`R_j` (:attr:`right_out_idx`)
           - 1
           - 0
@@ -459,8 +456,9 @@ def wg2ss(
           - 1
 
     At junction 0 there is no column 0, and at junction :math:`S` no column
-    :math:`S + 1`: those entries are left out. The wave variable at junction
-    0 is read from section 1, so its entry is :math:`1 - k_0` in both forms.
+    :math:`S + 1`: those entries are left out. :math:`c_j` is defined at the
+    inner junctions, :math:`j = 1, \dots, S - 1`; the wave variable at
+    junction 0 is read from section 1 with :math:`1 - k_0` in both forms.
 
     Args:
         k (Tensor): reflection coefficients, of shape
@@ -487,27 +485,25 @@ def wg2ss(
         :attr:`k`'s dtype, of shapes :math:`(\text{batch}, S, S)`,
         :math:`(\text{batch}, S, F)`, :math:`(\text{batch}, P, S)` and
         :math:`(\text{batch}, P, F)`, or without the batch dimension when
-        :attr:`k` and :attr:`gain` are unbatched. :math:`F` is the total
-        number of entries of :attr:`right_in_idx` and :attr:`left_in_idx`, and
-        :math:`P` that of :attr:`out_idx`, :attr:`right_out_idx` and
-        :attr:`left_out_idx`, or :math:`S + 1` by default. :math:`D` is
-        ``None`` when there is no input index, :math:`F = 0`, as
+        :attr:`k` and :attr:`gain` are unbatched. :math:`D` is ``None`` when
+        there is no input index, :math:`F = 0`, as
         :func:`~philtorch.lti.state_space` takes for no feedthrough; then
         :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`.
 
     Raises:
-        ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,
-            is not 1-D or 2-D, or has fewer than 2 junctions; if :attr:`gain`
-            doesn't share a dtype and a device with :attr:`k`, is not 1-D or
-            2-D, or has other than :math:`S` entries per signal; if
-            :attr:`k` and :attr:`gain` are both batched, with different batch
-            sizes; or if an index is not a 1-D integer tensor on :attr:`k`'s
-            device, or is out of range.
+        ValueError: if :attr:`k` is not ``torch.float16``, ``torch.bfloat16``,
+            ``torch.float32`` or ``torch.float64``, is not 1-D or 2-D, or has
+            fewer than 2 junctions; if :attr:`k` and :attr:`gain` don't share a
+            dtype and a device, :attr:`gain` is not 1-D or 2-D, or has other
+            than :math:`S` entries per signal; if two batched arguments have
+            different batch sizes; or if an index is not a 1-D integer tensor on
+            :attr:`k`'s device, or is out of range.
 
     Example::
 
         >>> from philtorch.lti import wg2ss
-        >>> k = torch.zeros(3)  # 2 sections, no reflection
+        >>> # S = 2 sections, k_0 = k_1 = k_2 = 0
+        >>> k = torch.zeros(3)
         >>> A, B, C, D = wg2ss(
         ...     k, right_in_idx=torch.tensor([0]),
         ...     right_out_idx=torch.tensor([2]),
@@ -641,23 +637,25 @@ def unique_roots(
 
     Roots within a distance :attr:`tol` of each other, directly or through a
     chain of such roots, are one group, whatever their order. Each group gives
-    one unique root, chosen by :attr:`rtype`.
+    one unique root, its largest, smallest or mean root as :attr:`rtype` says,
+    and a multiplicity, the number of roots in the group.
 
     Args:
-        p (Tensor): the roots, floating-point or complex, of shape
-            :math:`(M)` or :math:`(B, M)`.
+        p (Tensor): the roots, of shape :math:`(M)` or :math:`(B, M)`.
         tol (float, optional): the distance within which two roots are
-            considered equal. Default: ``1e-3``.
-        rtype (str, optional): how to choose the root of a group: ``"max"`` or
-            ``"maximum"``, ``"min"`` or ``"minimum"``, or ``"avg"`` or
-            ``"mean"``. Complex roots are compared by their real parts, then
-            by their imaginary parts. Default: ``"min"``.
+            considered equal. Default: 1e-3.
+        rtype (str, optional): the unique root of a group: its largest root
+            (``'max'`` or ``'maximum'``) or its smallest (``'min'`` or
+            ``'minimum'``), complex roots being compared by their real parts,
+            then by their imaginary parts, or the mean of its roots
+            (``'avg'`` or ``'mean'``). Default: ``'min'``.
 
     Returns:
         the unique roots, of :attr:`p`'s dtype, and their multiplicities, of
         dtype ``torch.int64``, both of shape :math:`(U)`, where :math:`U` is
         the number of groups, and for a 2-D :attr:`p` also the batch index of
-        each, of shape :math:`(U)` and dtype ``torch.int64``. The groups are in
+        each, of shape :math:`(U)` and dtype ``torch.int64``, so two tensors
+        or three. The groups are in
         the order of their first roots, one row of :attr:`p` after the other,
         so the output is flat, not padded: use the batch indices in scatter
         operations such as :meth:`torch.Tensor.index_add`. All are empty,
@@ -704,8 +702,7 @@ def residuez(
     For
 
     .. math::
-        H(z) = \frac{B(z)}{A(z)}
-             = \frac{b_0 + b_1 z^{-1} + \cdots + b_{L-1} z^{-(L-1)}}
+        H(z) = \frac{b_0 + b_1 z^{-1} + \cdots + b_{M_b} z^{-M_b}}
                     {1 + a_1 z^{-1} + \cdots + a_M z^{-M}},
 
     this returns the residues :math:`r_i`, the poles :math:`p_i` and the direct
@@ -717,29 +714,31 @@ def residuez(
     as SciPy does, or, with ``delayed_form=True``, of
 
     .. math::
-        H(z) = F(z) + z^{-D} \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
+        H(z) = F(z)
+             + z^{-M_k} \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
 
-    where :math:`F(z) = k_0 + k_1 z^{-1} + \cdots + k_{D-1} z^{-(D-1)}` is the
-    FIR part, :math:`D = \max(L - M, 0)`. The two agree when :math:`L \le M`.
+    where :math:`F(z) = k_0 + k_1 z^{-1} + \cdots + k_{M_k-1} z^{-(M_k-1)}` is
+    the FIR part, of :math:`M_k = \max(M_b + 1 - M, 0)` coefficients. The two
+    forms agree when :math:`M_b < M`.
     A pole of multiplicity :math:`m` is listed :math:`m` times in a row, with
-    the powers :math:`j_i = 1, \dots, m`. The poles are the roots of the
-    denominator, sorted by magnitude, ascending, then by angle in
-    :math:`(-\pi, \pi]`, and grouped by :func:`unique_roots`.
+    the powers :math:`j_i = 1, \dots, m`. The poles are the roots of
+    :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, sorted by magnitude, ascending,
+    then by angle in :math:`(-\pi, \pi]`, and grouped by :func:`unique_roots`.
 
     The roots of :attr:`a` are ill-conditioned at high orders, and so is the
     expansion. For a filter given as sections, use :func:`sos2pfe`, whose poles
     are the sections' own.
 
     Args:
-        b (Tensor): numerator coefficients, of shape :math:`(L)` or
-            :math:`(B, L)`.
+        b (Tensor): numerator coefficients, of shape :math:`(M_b + 1)` or
+            :math:`(B, M_b + 1)`.
         a (Tensor): denominator coefficients without the leading 1, of shape
-            :math:`(M)` or :math:`(B, M)`. Batched :attr:`b` and :attr:`a`
-            have the same batch size.
+            :math:`(M)` or :math:`(B, M)`. An unbatched one of :attr:`b` and
+            :attr:`a` is shared by the batch.
         tol (float, optional): the distance within which two poles are
-            considered equal, as in :func:`unique_roots`. Default: ``1e-3``.
+            considered equal, as in :func:`unique_roots`. Default: 1e-3.
         rtype (str, optional): how to choose the pole of a group of equal poles,
-            as in :func:`unique_roots`. Default: ``"avg"``.
+            as in :func:`unique_roots`. Default: ``'avg'``.
         delayed_form (bool, optional): if ``True``, delay the fractions until
             the direct term has ended, as :func:`lfilter`'s ``delayed_form``
             does. Default: ``False``.
@@ -747,25 +746,26 @@ def residuez(
     Returns:
         the residues :math:`r` and the poles :math:`p`, both complex and of
         shape :math:`(M)` or :math:`(B, M)`, and the direct term :math:`k`,
-        complex when :attr:`b` or :attr:`a` is, and of shape
-        :math:`(\max(L - M, 0))` or :math:`(B, \max(L - M, 0))`, empty when
-        the numerator's degree is below the denominator's. The outputs are
-        batched when :attr:`b` or :attr:`a` is.
+        complex when :attr:`b` or :attr:`a` is, and of shape :math:`(M_k)` or
+        :math:`(B, M_k)`, empty when the numerator's degree is below the
+        denominator's. The outputs are batched when :attr:`b` or :attr:`a` is.
 
     Raises:
-        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, their batch
-            sizes, precisions or devices differ (real and complex inputs of
-            one precision mix), :attr:`rtype` is unknown, or, without
-            ``delayed_form``, :math:`L > M` and :math:`a_M = 0` for any filter.
+        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, if
+            :attr:`b` and :attr:`a` differ in precision or device (real and
+            complex inputs of one precision mix), if two batched arguments
+            have different batch sizes, :attr:`rtype` is unknown, or, without
+            ``delayed_form``, :math:`M_b \ge M` and :math:`a_M = 0` for any
+            filter.
         torch.linalg.LinAlgError: if a pole at 0 is repeated, or, without
-            ``delayed_form``, :math:`p_i^D` underflows for a pole, which
+            ``delayed_form``, :math:`p_i^{M_k}` underflows for a pole, which
             ``delayed_form=True`` avoids.
 
     Note:
         Unlike :func:`scipy.signal.residuez`, no zero coefficients are
-        trimmed, so the output shapes follow from the input shapes: where
-        SciPy trims a pole at 0 from :attr:`a` when :math:`L > M`, this raises
-        an error, unless ``delayed_form=True``.
+        trimmed, so the output shapes follow from the input shapes: SciPy
+        trims a pole at 0 from :attr:`a`, while this keeps it, and raises an
+        error when :math:`M_b \ge M` unless ``delayed_form=True``.
 
     Example::
 
@@ -850,40 +850,42 @@ def invresz(
     or, with ``delayed_form=True``,
 
     .. math::
-        H(z) = F(z) + z^{-D} \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
+        H(z) = F(z)
+             + z^{-M_k} \sum_{i=1}^{M} \frac{r_i}{(1 - p_i z^{-1})^{j_i}},
 
-    where :math:`F(z) = k_0 + k_1 z^{-1} + \cdots + k_{D-1} z^{-(D-1)}` is the
-    FIR part, and equal poles are adjacent, with the powers
-    :math:`j_i = 1, 2, \dots` in a row.
+    where :math:`F(z) = k_0 + k_1 z^{-1} + \cdots + k_{M_k-1} z^{-(M_k-1)}` is
+    the FIR part, of :math:`M_k` coefficients, and equal poles are adjacent,
+    with the powers :math:`j_i = 1, 2, \dots` in a row.
 
     Args:
         r (Tensor): the residues, of shape :math:`(M)` or :math:`(B, M)`. A
             repeated pole's residues go by ascending power.
         p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`. Equal
             poles must be adjacent.
-        k (Tensor): the direct term, of shape :math:`(D)` or
-            :math:`(B, D)`, possibly empty. Batched :attr:`r`, :attr:`p` and
-            :attr:`k` have the same batch size, and an unbatched one is shared
-            by the batch.
+        k (Tensor): the direct term, of shape :math:`(M_k)` or
+            :math:`(B, M_k)`, possibly empty. An unbatched one of :attr:`r`,
+            :attr:`p` and :attr:`k` is shared by the batch.
         tol (float, optional): the distance within which two adjacent poles
-            are considered equal. Default: ``1e-3``.
+            are considered equal. Default: 1e-3.
         rtype (str, optional): how to choose the pole of a group of equal poles,
-            as in :func:`unique_roots`. Default: ``"avg"``.
+            as in :func:`unique_roots`. Default: ``'avg'``.
         delayed_form (bool, optional): if ``True``, the fractions are delayed
             until the direct term has ended, as in :func:`residuez`.
             Default: ``False``.
 
     Returns:
-        the numerator :math:`b`, of shape :math:`(M + D)` or :math:`(B, M + D)`,
+        the numerator :math:`b`, of shape :math:`(M + M_k)` or
+        :math:`(B, M + M_k)`,
         and the denominator :math:`a` without its leading 1, of shape
         :math:`(M)` or :math:`(B, M)`, both complex and in ascending powers of
         :math:`z^{-1}`. The outputs are batched when any input is.
 
     Raises:
         ValueError: if :attr:`r`, :attr:`p` or :attr:`k` is not 1-D or 2-D,
-            their batch sizes, precisions or devices differ (real and complex
-            inputs of one precision mix), :attr:`r` and :attr:`p` differ in
-            length, or :attr:`rtype` is unknown.
+            if :attr:`r`, :attr:`p` and :attr:`k` differ in precision or
+            device (real and complex inputs of one precision mix), if two
+            batched arguments have different batch sizes, :attr:`r` and
+            :attr:`p` differ in length, or :attr:`rtype` is unknown.
 
     Note:
         Unlike :func:`scipy.signal.invresz`, no zero coefficients are
@@ -1003,13 +1005,14 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
                  {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
     where :math:`D` is the number of leading zero coefficients of :attr:`b`,
-    :math:`b_0 = \cdots = b_{D-1} = 0`, each of which gives a zero at
-    infinity, listed as ``inf`` after the finite zeros
+    capped at :math:`M_b`: :math:`b_0 = \cdots = b_{D-1} = 0`. Each of them
+    gives a zero at infinity, listed as ``inf`` after the finite zeros
     :math:`z_1, \dots, z_{M_b - D}`. The gain :math:`k = b_D` is the first
-    coefficient that is not zero; with all of :attr:`b` zero, :math:`k = 0`
-    and the :math:`M_b` zeros are at infinity. The finite zeros are the roots
-    of :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and the poles
-    those of :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, in no particular order.
+    coefficient that is not zero; with all of :attr:`b` zero, :math:`D = M_b`,
+    :math:`k = b_{M_b} = 0` and the :math:`M_b` zeros are at infinity. The
+    finite zeros are the roots of :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and
+    the poles those of :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, in no
+    particular order.
 
     The roots of high-order polynomials are ill-conditioned, and the
     gradients with respect to :attr:`b` and :attr:`a` are not finite at a
@@ -1033,15 +1036,14 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
-            floating-point or complex, their dtypes or devices differ, or both
-            are batched with different batch sizes; if :attr:`b` has no
-            coefficient.
+        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D or not
+            floating-point or complex, if :attr:`b` and :attr:`a` don't share
+            a dtype and a device, if two batched arguments have different
+            batch sizes, or if :attr:`b` has no coefficient.
 
     Note:
-        Unlike :func:`scipy.signal.tf2zpk`, :attr:`a` has no leading 1, and
-        the leading zeros of :attr:`b` are zeros at infinity, where SciPy
-        trims them, so that :math:`z` always has :math:`M_b` entries.
+        Unlike :func:`scipy.signal.tf2zpk`, the leading zero coefficients of
+        :attr:`b` are zeros at infinity, which SciPy trims.
 
     Example::
 
@@ -1108,8 +1110,7 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
 
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
-            real or complex, with any :math:`M_b \ge 0`. A zero may be
-            ``inf``.
+            real or complex, with any :math:`M_b \ge 0`.
         p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`, real or
             complex, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`, real or
@@ -1128,12 +1129,13 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
-            not 0-D or 1-D, any is not floating-point or complex, their
-            precisions or devices differ, or their batch sizes differ.
+            not 0-D or 1-D, any is not floating-point or complex, if
+            :attr:`z`, :attr:`p` and :attr:`k` differ in precision or device,
+            or if two batched arguments have different batch sizes.
 
     Note:
-        Unlike :func:`scipy.signal.zpk2tf`, :attr:`a` has no leading 1, and
-        a zero at ``inf`` is the factor :math:`z^{-1}`.
+        Unlike :func:`scipy.signal.zpk2tf`, a zero may be ``inf``: it is the
+        factor :math:`z^{-1}`.
 
     Example::
 
@@ -1606,7 +1608,7 @@ def zpk2sos(
     :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`; with no roots,
     the one section is the gain alone, :math:`b_{10} = k`.
 
-    With ``"nearest"`` and ``"keep_odd"``, the roots are paired to keep the
+    With ``'nearest'`` and ``'keep_odd'``, the roots are paired to keep the
     peak gain of each section low, as :func:`scipy.signal.zpk2sos` does.
     Working back from the last section, each takes the remaining pole whose
     magnitude is closest to 1, with its conjugate or a second real pole, and
@@ -1614,7 +1616,7 @@ def zpk2sos(
     comes with its conjugate. A zero at infinity is taken as farther than any
     other.
 
-    With ``"optimal"``, the poles are grouped alike, each complex pair in one
+    With ``'optimal'``, the poles are grouped alike, each complex pair in one
     section and the real poles two by two in order of closeness to the unit
     circle, and the zeros are placed to minimise the sum over the sections of
     the distance from a section's two zeros to its two poles, matched the
@@ -1633,19 +1635,19 @@ def zpk2sos(
             conjugate pairs.
         p (Tensor): the poles, as :attr:`z`, of shape :math:`(M)` or
             :math:`(B, M)`.
-        k (Tensor): the gain, real, of shape :math:`()` or :math:`(B)`. An
-            unbatched :attr:`z`, :attr:`p` or :attr:`k` is shared by the
-            batch.
-        pairing (str, optional): ``"nearest"``, ``"keep_odd"`` or
-            ``"optimal"``, how to pair the roots, as above. When
-            :math:`\max(M_b, M)` is odd, ``"nearest"`` and ``"optimal"`` add
+        k (Tensor): the gain, of shape :math:`()` or :math:`(B)`. An
+            unbatched one of :attr:`z`, :attr:`p` and :attr:`k` is shared by
+            the batch.
+        pairing (str, optional): ``'nearest'``, ``'keep_odd'`` or
+            ``'optimal'``, how to pair the roots, as above. When
+            :math:`\max(M_b, M)` is odd, ``'nearest'`` and ``'optimal'`` add
             one more pole and zero at the origin and pair them like the other
-            roots; ``"keep_odd"`` keeps one section of first order, with
+            roots; ``'keep_odd'`` keeps one section of first order, with
             :math:`b_{l2} = a_{l2} = 0`, and gives a section of two poles a
             complex pair of zeros when one real zero is left, so that the real
-            zero goes to the first-order section. ``"nearest"`` and
-            ``"keep_odd"`` are the same when it is even. Default:
-            ``"nearest"``.
+            zero goes to the first-order section. ``'nearest'`` and
+            ``'keep_odd'`` are the same when it is even. Default:
+            ``'nearest'``.
 
     Returns:
         the sections, of shape :math:`(K, 5)` and the real dtype of the inputs'
@@ -1659,19 +1661,19 @@ def zpk2sos(
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
-            not 0-D or 1-D, their batch sizes differ, one is neither
-            floating-point nor complex, their precisions or devices differ,
+            not 0-D or 1-D, if two batched arguments have different batch
+            sizes, if one is neither floating-point nor complex, if
+            :attr:`z`, :attr:`p` and :attr:`k` differ in precision or device,
             :attr:`k` is complex, :attr:`pairing` is unknown, or a complex
             root has no conjugate, up to rounding.
 
     Note:
-        Unlike :func:`scipy.signal.zpk2sos`, this function returns sections of
-        five columns, without :math:`a_{l0} = 1`, takes batches, which it
-        returns as flat sections and a batch index, with
-        ``pairing="keep_odd"`` also pairs the roots that SciPy fails to pair,
-        and offers ``pairing="optimal"``, which solves every choice of
-        sections for the :math:`c` complex zero pairs at once,
-        :math:`\binom{K}{c}` of them: its time and memory grow quickly with
+        Unlike :func:`scipy.signal.zpk2sos`, this function takes batches,
+        which it returns as flat sections and a batch index; with
+        ``pairing='keep_odd'`` it also pairs the roots that SciPy fails to pair,
+        and offers ``pairing='optimal'``, which solves every choice of
+        sections for the :math:`Q` complex zero pairs at once,
+        :math:`\binom{K}{Q}` of them: its time and memory grow quickly with
         the order when the zeros mix real ones and complex pairs.
 
     Example::
@@ -1738,11 +1740,11 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
         b (Tensor): numerator coefficients, of shape
             :math:`(M_b + 1)` or :math:`(B, M_b + 1)` for :math:`B` filters.
         a (Tensor): denominator coefficients without the leading 1,
-            of shape :math:`(M)` or :math:`(B, M)`. If only one of :attr:`b`
-            and :attr:`a` is batched, the other is shared by its batch.
-        pairing (str, optional): ``"nearest"``, ``"keep_odd"`` or
-            ``"optimal"``, how to pair the roots, as in :func:`zpk2sos`.
-            Default: ``"nearest"``.
+            of shape :math:`(M)` or :math:`(B, M)`. An unbatched one of
+            :attr:`b` and :attr:`a` is shared by the batch.
+        pairing (str, optional): ``'nearest'``, ``'keep_odd'`` or
+            ``'optimal'``, how to pair the roots, as in :func:`zpk2sos`.
+            Default: ``'nearest'``.
 
     Returns:
         the sections, as in :func:`zpk2sos`, of shape :math:`(K, 5)` and
@@ -1757,10 +1759,9 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
             :func:`tf2zpk`, or :attr:`pairing` is unknown.
 
     Note:
-        Unlike :func:`scipy.signal.tf2sos`, :attr:`a` has no leading 1, the
-        sections are those of :func:`zpk2sos`, and the leading zero
-        coefficients of :attr:`b`, which delay the filter, are kept as zeros
-        at infinity instead of trimmed.
+        Unlike :func:`scipy.signal.tf2sos`, this function keeps the leading
+        zero coefficients of :attr:`b`, which delay the filter, as zeros at
+        infinity instead of trimming them.
 
     Example::
 
@@ -1790,7 +1791,7 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     :func:`~philtorch.lti.lfilter` runs as direct form II, in the convention of
     :func:`~philtorch.lti.state_space`. With :math:`M' = \max(M, M_b)`,
     :math:`b_i = 0` for :math:`i > M_b` and :math:`a_j = 0` for :math:`j > M`,
-    its terms are
+    its matrices are
 
     .. math::
         A = \begin{bmatrix}
@@ -1812,24 +1813,24 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
             shape :math:`(M_b + 1)` or :math:`(\text{batch}, M_b + 1)`, with
             any :math:`M_b \ge 0`.
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
-            the leading 1, of shape :math:`(M)` or :math:`(\text{batch}, M)`.
-            :math:`M` may be 0. An unbatched :attr:`b` or :attr:`a` is
-            shared by the batch.
+            the leading 1, of shape :math:`(M)` or :math:`(\text{batch}, M)`,
+            with any :math:`M \ge 0`. An unbatched one of :attr:`b` and
+            :attr:`a` is shared by the batch.
 
     Returns:
-        the terms :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
-        :attr:`b`'s dtype, of shapes :math:`(\text{batch}, M', M')`,
-        :math:`(\text{batch}, M')`, :math:`(\text{batch}, M')` and
-        :math:`(\text{batch})`, or without the batch dimension when :attr:`b`
-        and :attr:`a` are unbatched. :math:`A`, :math:`B` and :math:`C` are
-        empty when :math:`M' = 0`, where the filter is the gain
-        :math:`D = b_0`.
+        the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
+        :attr:`b`'s dtype, for a scalar input and output: of shapes
+        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, or without the
+        batch dimension when :attr:`b` and :attr:`a` are unbatched.
+        :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`,
+        where the filter is the gain :math:`D = b_0`.
 
     Raises:
-        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
-            floating-point or complex, their dtypes or devices differ, or both
-            are batched with different batch sizes; if :attr:`b` has no
-            coefficient.
+        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D or not
+            floating-point or complex, if :attr:`b` and :attr:`a` don't share
+            a dtype and a device, if two batched arguments have different
+            batch sizes, or if :attr:`b` has no coefficient.
 
     Note:
         Unlike :func:`scipy.signal.tf2ss`, which raises an error when
@@ -1915,7 +1916,7 @@ def ss2tf(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor]:
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
-            :math:`(\text{batch}, M, M)`. :math:`M` may be 0.
+            :math:`(\text{batch}, M, M)`, with any :math:`M \ge 0`.
         B (Tensor): input vectors, of shape :math:`(M)` or
             :math:`(\text{batch}, M)`.
         C (Tensor): output vectors, of shape :math:`(M)` or
@@ -1936,9 +1937,10 @@ def ss2tf(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor]:
     Raises:
         ValueError: if :attr:`A` is not 2-D or 3-D and square, :attr:`B` or
             :attr:`C` is not 1-D or 2-D of length :math:`M`, :attr:`D` is not
-            0-D or 1-D, the batched ones have different batch sizes, or the
-            arguments are not floating-point or complex, or differ in dtype
-            or device.
+            0-D or 1-D, if two batched arguments have different batch sizes,
+            if an argument is not floating-point or complex, or if
+            :attr:`A`, :attr:`B`, :attr:`C` and :attr:`D` don't share a dtype
+            and a device.
 
     Note:
         Unlike :func:`scipy.signal.ss2tf`, which takes several inputs and
@@ -1990,9 +1992,10 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
             by the batch.
 
     Returns:
-        the terms :math:`A`, :math:`B`, :math:`C` and :math:`D` of
-        :func:`~philtorch.lti.state_space`, as :func:`tf2ss` returns them, of
-        shapes :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of
+        :func:`~philtorch.lti.state_space`, as :func:`tf2ss` returns them, for
+        a scalar input and output: of shapes
+        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
         :math:`(\text{batch}, M')` and :math:`(\text{batch})`, with
         :math:`M' = \max(M, M_b)`, or without the batch dimension when
         :attr:`z`, :attr:`p` and :attr:`k` are unbatched. They are real when
@@ -2052,7 +2055,7 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
-            :math:`(\text{batch}, M, M)`. :math:`M` may be 0.
+            :math:`(\text{batch}, M, M)`, with any :math:`M \ge 0`.
         B (Tensor): input vectors, of shape :math:`(M)` or
             :math:`(\text{batch}, M)`.
         C (Tensor): output vectors, of shape :math:`(M)` or
@@ -2223,10 +2226,6 @@ def rc2poly(k: Tensor) -> Tensor:
         ValueError: if :attr:`k` is not 1-D or 2-D, or is not floating-point
             or complex.
 
-    Note:
-        This is MATLAB's ``rc2poly``, without the leading 1 that MATLAB
-        returns.
-
     Example::
 
         >>> from philtorch.lti import rc2poly
@@ -2255,7 +2254,9 @@ def poly2rc(a: Tensor) -> Tensor:
     It returns the reflection coefficients :math:`k_1, \dots, k_M` of the
     lattices whose polynomial is :math:`A_M(z)`, the denominator of the
     feedback lattice of :func:`latcfilt` and the transfer function of the FIR
-    lattice of :func:`latcfir`.
+    lattice of :func:`latcfir`. Where some :math:`|k_m| = 1` with
+    :math:`m \ge 2`, the recursion divides by zero and the result has
+    infinite or NaN coefficients.
 
     Args:
         a (Tensor): denominator coefficients :math:`a_1, \dots, a_M` without
@@ -2268,10 +2269,6 @@ def poly2rc(a: Tensor) -> Tensor:
     Raises:
         ValueError: if :attr:`a` is not 1-D or 2-D, or is not floating-point
             or complex.
-
-    Note:
-        Unlike MATLAB's ``poly2rc``, this raises no error when some
-        :math:`|k_m| = 1`: the result then has infinite or NaN coefficients.
 
     Example::
 
@@ -2290,7 +2287,7 @@ def rc2lar(k: Tensor) -> Tensor:
     r"""Convert reflection coefficients to log area ratios.
 
     The reflection coefficients :math:`k` are those that :func:`rc2poly`
-    takes. Their log area ratios are, elementwise,
+    takes. Their log area ratios are, element-wise,
 
     .. math::
         \lambda = 2 \operatorname{atanh}(k) = \ln \frac{1 + k}{1 - k}.
@@ -2325,15 +2322,15 @@ def rc2lar(k: Tensor) -> Tensor:
 def lar2rc(lar: Tensor) -> Tensor:
     r"""Convert log area ratios to reflection coefficients.
 
-    The log area ratios :math:`\lambda` give, elementwise, the reflection
+    The log area ratios :math:`\lambda` give, element-wise, the reflection
     coefficients that :func:`rc2poly` takes:
 
     .. math::
         k = \tanh\frac{\lambda}{2}.
 
-    Every finite :math:`\lambda` gives :math:`|k| < 1`, though :math:`k`
-    rounds to :math:`\pm 1` for :math:`|\lambda|` above about 18 in float32
-    and 38 in float64. :func:`rc2lar` is the inverse.
+    Every finite :math:`\lambda` gives :math:`|k| < 1`, though :math:`k` rounds
+    to :math:`\pm 1` for :math:`|\lambda|` above about 18 in ``torch.float32``
+    and 38 in ``torch.float64``. :func:`rc2lar` is the inverse.
 
     Args:
         lar (Tensor): log area ratios :math:`\lambda`, of any shape.
@@ -2374,7 +2371,9 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     ladder coefficients set the numerator, as its :math:`b` do. With
     :math:`M_b > M`, :attr:`k` is extended with zeros to :math:`M_b` stages,
     each a pure delay, and the denominator remains :math:`A_M(z)`. The
-    all-pole lattice with gain :math:`g` is :math:`v = (g)`.
+    all-pole lattice with gain :math:`g` is :math:`v = (g)`. The FIR lattice,
+    which has no feedback, is converted by :func:`rc2poly` and
+    :func:`poly2rc`.
 
     The structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973). :func:`tf2latc` is the inverse.
@@ -2396,22 +2395,17 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
         :math:`M = 0`.
 
     Raises:
-        ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D, is not
-            floating-point or complex, their dtypes or devices differ, or both
-            are batched with different batch sizes; if :attr:`v` has no
-            coefficient.
-
-    Note:
-        Unlike MATLAB's ``latc2tf``, which chooses the FIR or the all-pole
-        lattice by an option, :attr:`v` is always given, and every structure
-        with feedback is a lattice-ladder. The FIR lattice's conversions are
-        :func:`rc2poly` and :func:`poly2rc`.
+        ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D or not
+            floating-point or complex, if :attr:`k` and :attr:`v` don't share
+            a dtype and a device, if two batched arguments have different
+            batch sizes, or if :attr:`v` has no coefficient.
 
     Example::
 
         >>> from philtorch.lti import latc2tf
+        >>> # M = 3 stages and a ladder of M_b = 3:
+        >>> # (1 + 2 z^-1 + 2 z^-2 + z^-3) / A_3(z)
         >>> k = torch.tensor([1 / 4, 1 / 2, 1 / 3])
-        >>> # the lattice-ladder with these ladder coefficients
         >>> v = torch.tensor([-0.2695, 0.8281, 1.4583, 1.0])
         >>> b, a = latc2tf(k, v)
         >>> b
@@ -2451,7 +2445,7 @@ def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
     The all-pole lattice of :math:`g / A(z)` has :math:`b = (g)`. For the FIR
     lattice of an FIR filter :attr:`b`, which has no feedback, use
     ``poly2rc(b[1:] / b[0])`` for its reflection coefficients, and multiply
-    its output by ``b[0]``.
+    its output by ``b[0]``. For :math:`|k_m| = 1`, see :func:`poly2rc`.
 
     Args:
         b (Tensor): numerator coefficients :math:`b_0, \dots, b_{M_b}`, of
@@ -2468,16 +2462,10 @@ def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
         :math:`k` is empty when :math:`\max(M, M_b) = 0`.
 
     Raises:
-        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D, is not
-            floating-point or complex, their dtypes or devices differ, or both
-            are batched with different batch sizes; if :attr:`b` has no
-            coefficient.
-
-    Note:
-        Unlike MATLAB's ``tf2latc``, which chooses the FIR or the all-pole
-        lattice by an option or a numerator of 1, :attr:`a` is always given,
-        and every structure with feedback is a lattice-ladder. For
-        :math:`|k_m| = 1`, see :func:`poly2rc`.
+        ValueError: if :attr:`b` or :attr:`a` is not 1-D or 2-D or not
+            floating-point or complex, if :attr:`b` and :attr:`a` don't share
+            a dtype and a device, if two batched arguments have different
+            batch sizes, or if :attr:`b` has no coefficient.
 
     Example::
 
@@ -2579,7 +2567,8 @@ def latc2ss(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_1, \dots, k_M`, of shape
-            :math:`(M)` or :math:`(\text{batch}, M)`. :math:`M` may be 0.
+            :math:`(M)` or :math:`(\text{batch}, M)`, with any
+            :math:`M \ge 0`.
         v (Tensor): ladder coefficients :math:`v_0, \dots, v_{M_b}`, of shape
             :math:`(M_b + 1)` or :math:`(\text{batch}, M_b + 1)`, with any
             :math:`M_b \ge 0`. An unbatched one of :attr:`k` and :attr:`v`
@@ -2597,10 +2586,10 @@ def latc2ss(
         where the filter is the gain :math:`D = v_0`.
 
     Raises:
-        ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D, is not
-            floating-point or complex, their dtypes or devices differ, or both
-            are batched with different batch sizes; if :attr:`v` has no
-            coefficient.
+        ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D or not
+            floating-point or complex, if :attr:`k` and :attr:`v` don't share
+            a dtype and a device, if two batched arguments have different
+            batch sizes, or if :attr:`v` has no coefficient.
 
     Example::
 
@@ -2644,24 +2633,27 @@ def sos2pfe(
             \frac{b_{l0} + b_{l1} z^{-1} + b_{l2} z^{-2}}
                  {1 + a_{l1} z^{-1} + a_{l2} z^{-2}},
 
-    this returns the residues :math:`r_{ij}`, the poles :math:`p_i` with their
-    multiplicities :math:`m_i`, and the direct gain
-    :math:`g = \prod_{l=1}^{K} b_{l0}` of the expansion
+    this returns the residues :math:`r_{ij}`, the poles :math:`p_i`, the direct
+    gain :math:`g = \prod_{l=1}^{K} b_{l0}`, the filter each pole belongs to
+    and the multiplicities :math:`m_i` of the expansion
 
     .. math::
         H(z) = g + \sum_{i=1}^{U} \sum_{j=1}^{m_i}
             \frac{r_{ij} z^{-j}}{(1 - p_i z^{-1})^{j}},
 
     as :func:`~philtorch.lti.pfefilt` takes it, with :math:`U` poles and
-    :math:`M = m_1 + \dots + m_U` terms. Each term is delayed by its power
+    :math:`m_1 + \dots + m_U` terms. Each term is delayed by its power
     :math:`j`, so that the powers of a pole at 0 are the taps
     :math:`r_{ij} z^{-j}` of an FIR filter.
-    For simple poles, this is the delayed form of the partial fraction
-    expansion in `Introduction to Digital Filters with Audio Applications`_
+    For simple poles, this is the delayed form of the expansion in
+    `Introduction to Digital Filters with Audio Applications`_
     (Smith, 2007), with the FIR part :math:`F(z) = g`. A real :attr:`sos`
     lists one pole of each conjugate pair, that of positive imaginary part,
     which stands for both in :func:`~philtorch.lti.pfefilt`, and its real
-    poles have real residues. A complex :attr:`sos` lists every pole.
+    poles have real residues. A complex :attr:`sos` lists every pole. For
+    simple poles, up to their order and the conjugates a real :attr:`sos`
+    leaves out, the expansion is that of :func:`residuez` with
+    ``delayed_form=True`` on :func:`sos2tf`'s output.
 
     Poles within :attr:`tol` of each other, directly or through a chain of
     such poles, are one group, listed as one pole whose multiplicity is the
@@ -2688,46 +2680,38 @@ def sos2pfe(
         tol (float, optional): the distance within which two poles are
             considered equal. ``None`` means :math:`10 \sqrt{\epsilon}`,
             :math:`\epsilon` being the machine epsilon of :attr:`sos`'s
-            precision, or float32's for float16 and bfloat16, enough to merge
-            a double root that rounding splits.
-            Default: ``None``.
+            precision, or ``torch.float32``'s for ``torch.float16`` and
+            ``torch.bfloat16``, enough to merge a double root that rounding
+            splits. Default: ``None``.
         rtype (str, optional): how to choose the pole of a group of equal poles,
             as in :func:`unique_roots`, up to the conjugate symmetry of a real
-            :attr:`sos`. Default: ``"avg"``.
+            :attr:`sos`. Default: ``'avg'``.
         batch_index (Tensor, optional): the filter each section belongs to,
-            of shape :math:`(S)`, int32 or int64 on :attr:`sos`'s device and
-            not negative, as in :func:`sos2tf`: sections with the same value
-            form one cascade, in the order they are listed. The filters are
-            numbered 0 to :math:`B - 1`, :math:`B` being the largest value
+            of shape :math:`(S)`, as in :func:`sos2tf`: sections with the same
+            value form one cascade, in the order they are listed. The filters
+            are numbered 0 to :math:`B - 1`, :math:`B` being the largest value
             plus 1. Default: ``None``, one cascade of all the sections.
 
     Returns:
-        the residues :math:`r`, in ``sos.dtype.to_complex()`` (complex64 for
-        float32) and of shape :math:`(M)`, :math:`M` being the number of terms
-        of all the filters: at most two per section, a real :attr:`sos` listing
-        one term for a conjugate pair; the poles :math:`p`, of the same dtype
-        and of shape :math:`(U)`; the direct gain :math:`g`, of :attr:`sos`'s
-        dtype and of shape :math:`()`, or :math:`(B)` with :attr:`batch_index`;
-        the batch index, the filter each pole belongs to, int64 and of shape
+        five items, the residues :math:`r`, complex of :attr:`sos`'s precision
+        and of shape :math:`(m_1 + \dots + m_U)`, the number of terms of all the
+        filters: at most two per section, a real :attr:`sos` listing one term
+        for a conjugate pair; the poles :math:`p`, of the same dtype and of
+        shape :math:`(U)`; the direct gain :math:`g`, of :attr:`sos`'s dtype and
+        of shape :math:`()`, or :math:`(B)` with :attr:`batch_index`; the batch
+        index, the filter each pole belongs to, ``torch.int64`` and of shape
         :math:`(U)`, which is ``None`` when :attr:`batch_index` is not given;
-        and the multiplicities :math:`m_i`, int64 and of shape :math:`(U)`. The
-        poles are in the order of the filters, and in a filter, in the order of
-        their first appearance, the sections' poles one section after the other,
-        a section's pole of larger magnitude first; :math:`r` lists each pole's
-        residues in a row, by ascending power.
+        and the multiplicities :math:`m_i`, ``torch.int64`` and of shape
+        :math:`(U)`. The poles are in the order of the filters, and in a filter,
+        in the order of their first appearance, the sections' poles one section
+        after the other, a section's pole of larger magnitude first; :math:`r`
+        lists each pole's residues in a row, by ascending power.
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it
-            has no section, :attr:`rtype` is unknown, or :attr:`batch_index`
-            is not of shape :math:`(S)`, not int32 or int64, not on
-            :attr:`sos`'s device, or negative.
-
-    Note:
-        For simple poles, the expansion is that of :func:`residuez` with
-        ``delayed_form=True`` on :func:`sos2tf`'s output, up to the order of
-        the poles and, for a real :attr:`sos`, the conjugates it leaves out;
-        :func:`residuez` can't hold a repeated pole at 0, as an FIR
-        section has.
+            has no section, :attr:`rtype` is unknown, or :attr:`batch_index` is
+            not of shape :math:`(S)`, not ``torch.int32`` or ``torch.int64``,
+            not on :attr:`sos`'s device, or negative.
 
     Example::
 
@@ -2876,18 +2860,18 @@ def cascade_ss(
     splits into theirs.
 
     Args:
-        A (tuple or list of Tensor): the state matrices :math:`A_l`, one for
+        A (tuple or list of Tensors): the state matrices :math:`A_l`, one for
             each model in cascade order, of shape :math:`(M_l, M_l)`, or
             :math:`(\text{batch}, M_l, M_l)` if batched. The first one decides
             whether the cascade is batched, which every other tensor must
             follow.
-        B (tuple or list of Tensor): the input matrices :math:`B_l`, of shape
+        B (tuple or list of Tensors): the input matrices :math:`B_l`, of shape
             :math:`(M_l)` for a scalar input or :math:`(M_l, F_l)`, with a
             leading dimension of size :math:`\text{batch}` if batched.
-        C (tuple or list of Tensor): the output matrices :math:`C_l`, of shape
+        C (tuple or list of Tensors): the output matrices :math:`C_l`, of shape
             :math:`(M_l)` for a scalar output or :math:`(P_l, M_l)`, with a
             leading dimension of size :math:`\text{batch}` if batched.
-        D (tuple or list of Tensor): the feedthrough matrices :math:`D_l`, of
+        D (tuple or list of Tensors): the feedthrough matrices :math:`D_l`, of
             shape :math:`()` for a scalar input and output, :math:`(P_l)` for
             a scalar input only, :math:`(F_l)` for a scalar output only, or
             :math:`(P_l, F_l)`, with a leading dimension of size
@@ -2918,7 +2902,7 @@ def cascade_ss(
     Example::
 
         >>> from philtorch.lti import cascade_ss, state_space
-        >>> # Two integrators in cascade: y[n + 1] = y[n] + x[n] for each.
+        >>> # two models of z^-1 / (1 - z^-1) in cascade
         >>> one, zero = torch.tensor([[1.0]]), torch.tensor(0.0)
         >>> ss = cascade_ss([one] * 2, [one[0]] * 2, [one[0]] * 2, [zero] * 2)
         >>> x = torch.tensor([[1.0, 0.0, 0.0, 0.0, 0.0]])

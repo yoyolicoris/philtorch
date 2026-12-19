@@ -258,8 +258,8 @@ class KalmanFilterResult(NamedTuple):
     means: Tensor
     #: Filtered covariances, of shape :math:`(B, N, M, M)`.
     covs: Tensor
-    #: Each signal's log marginal likelihood :math:`\log p(\mathbf{y})`, of
-    #: shape :math:`(B)`.
+    #: Each signal's log-likelihood :math:`\log p(\mathbf{y})`, of shape
+    #: :math:`(B)`.
     log_likelihood: Tensor
 
 
@@ -272,10 +272,10 @@ class KalmanSmootherResult(NamedTuple):
     covs: Tensor
     #: Lag-one cross-covariances
     #: :math:`\mathrm{Cov}(\mathbf{x}[n + 1], \mathbf{x}[n] \mid \mathbf{y})`,
-    #: of shape :math:`(B, N - 1, M, M)`.
+    #: of shape :math:`(B, N - 1, M, M)`, empty when :math:`N = 1`.
     cross_covs: Tensor
-    #: Each signal's log marginal likelihood :math:`\log p(\mathbf{y})`, of
-    #: shape :math:`(B)`.
+    #: Each signal's log-likelihood :math:`\log p(\mathbf{y})`, of shape
+    #: :math:`(B)`.
     log_likelihood: Tensor
 
 
@@ -298,15 +298,15 @@ def kalman_filter(
     :attr:`Q` have the :math:`N - 1` transitions between them.
 
     This returns the mean and covariance of each state given the
-    measurements up to it, and the log marginal likelihood
+    measurements up to it, and the log-likelihood
 
     .. math::
-        \log p(\mathbf{y}[0], \dots, \mathbf{y}[N - 1]) = \sum_n \log
+        \log p(\mathbf{y}[0], \dots, \mathbf{y}[N - 1]) = \sum_{n=0}^{N-1} \log
         \mathcal{N}\big(\mathbf{y}[n];\ C[n] \hat{\mathbf{x}}_n,\
         C[n] \hat{P}_n C[n]^H + R[n]\big),
 
-    with :math:`\hat{\mathbf{x}}_n` and :math:`\hat{P}_n` the moments of
-    :math:`\mathbf{x}[n]` predicted from the earlier measurements. The
+    where :math:`\hat{\mathbf{x}}_n` and :math:`\hat{P}_n` are the moments
+    of :math:`\mathbf{x}[n]` predicted from the earlier measurements. The
     log-likelihood is differentiable, for fitting the model's matrices by
     gradient ascent, including matrices predicted by a network. These are the
     results of the sequential Kalman filter, computed in parallel over time
@@ -345,8 +345,8 @@ def kalman_filter(
     :math:`\mathbf{x}[0]` after one prediction step. Given the :math:`N`
     transitions :math:`A'[n]`, :math:`Q'[n]` into the measured states, the
     first from the prior's state, pass :math:`A'[0] \mathbf{m}_0` as
-    :attr:`m0`, :math:`A'[0] P_0 A'[0]^H + Q'[0]` as :attr:`P0`, and the other
-    :math:`N - 1` as :attr:`A` and :attr:`Q`.
+    :attr:`m0`, :math:`A'[0] P_0 A'[0]^H + Q'[0]` as :attr:`P0`, and
+    the other :math:`N - 1` as :attr:`A` and :attr:`Q`.
 
     Args:
         y (Tensor): measurements :math:`\mathbf{y}[n]`, of shape
@@ -373,7 +373,7 @@ def kalman_filter(
         A named tuple ``(means, covs, log_likelihood)`` of the filtered means,
         of shape :math:`(B, N, M)`, the filtered covariances, of shape
         :math:`(B, N, M, M)`, and the log-likelihood, of shape :math:`(B)`,
-        real for complex inputs (float64 for complex128).
+        real for complex inputs (``torch.float64`` for ``torch.complex128``).
 
     Raises:
         ValueError: if :attr:`y` is not 3-D, :attr:`A` is not square, a
@@ -395,8 +395,8 @@ def kalman_filter(
 
     .. _Temporal Parallelization of Bayesian Smoothers:
         https://doi.org/10.1109/TAC.2020.2976316
-    .. _On The Performance of Prefix-Sum Parallel Kalman Filters and Smoothers on GPUs:
-        https://arxiv.org/abs/2511.10363
+    .. _On The Performance of Prefix-Sum Parallel Kalman Filters and
+        Smoothers on GPUs: https://arxiv.org/abs/2511.10363
     """
     A, C, Q, R, m0, P0 = _parse(y, A, C, Q, R, m0, P0)
     means, covs = _filter(y, A, C, Q, R, m0, P0)
@@ -439,8 +439,8 @@ def kalman_smoother(
         smoothed means and covariances, of shapes :math:`(B, N, M)` and
         :math:`(B, N, M, M)`, the cross-covariances, of shape
         :math:`(B, N - 1, M, M)`, empty when :math:`N = 1`, and the
-        log-likelihood, of shape :math:`(B)`, real for complex inputs (float64
-        for complex128).
+        log-likelihood, of shape :math:`(B)`, real for complex inputs
+        (``torch.float64`` for ``torch.complex128``).
 
     Raises:
         ValueError: as :func:`kalman_filter` does for these arguments.
@@ -458,8 +458,8 @@ def kalman_smoother(
 
     .. _Temporal Parallelization of Bayesian Smoothers:
         https://doi.org/10.1109/TAC.2020.2976316
-    .. _On The Performance of Prefix-Sum Parallel Kalman Filters and Smoothers on GPUs:
-        https://arxiv.org/abs/2511.10363
+    .. _On The Performance of Prefix-Sum Parallel Kalman Filters and
+        Smoothers on GPUs: https://arxiv.org/abs/2511.10363
     """
     A, C, Q, R, m0, P0 = _parse(y, A, C, Q, R, m0, P0)
     filtered_means, filtered_covs = _filter(y, A, C, Q, R, m0, P0)
@@ -505,9 +505,10 @@ def kalman_em_step(
             :math:`(B, M, M)`.
 
     Returns:
-        the log-likelihood of the given parameters, of shape :math:`(B)`, real
-        for complex inputs (float64 for complex128), and the new
-        ``(A, C, Q, R, m0, P0)``, each in the layout it was given.
+        A tuple of two items, the log-likelihood of the given parameters, of
+        shape :math:`(B)`, real for complex inputs (``torch.float64`` for
+        ``torch.complex128``), and the new ``(A, C, Q, R, m0, P0)``, each in the
+        layout it was given.
 
     Raises:
         ValueError: if :attr:`y` has no signal or fewer than two steps, or a
@@ -533,8 +534,8 @@ def kalman_em_step(
         >>> kalman_em_step(y, *params)[0]  # the next step's is higher
         tensor([-6.7385], dtype=torch.float64)
 
-    .. _An Approach to Time Series Smoothing and Forecasting Using the EM Algorithm:
-        https://doi.org/10.1111/j.1467-9892.1982.tb00349.x
+    .. _An Approach to Time Series Smoothing and Forecasting Using the EM
+        Algorithm: https://doi.org/10.1111/j.1467-9892.1982.tb00349.x
     """
     if not (
         A.dim() in (2, 3)

@@ -33,7 +33,7 @@ def state_space_recursion(
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
             :math:`(\text{batch}, M, M)`.
-        zi (Tensor): the initial state :math:`\mathbf{h}[0]`, of shape
+        zi (Tensor): the initial state :math:`\mathbf{z}_i`, of shape
             :math:`(\text{batch}, M)`.
         x (Tensor): inputs, of shape :math:`(\text{batch}, N, M)` or
             :math:`(\text{batch}, N)`.
@@ -140,10 +140,10 @@ def state_space(
             without :attr:`C`; when two readings still fit, such as
             :math:`P = \text{batch}`, the batched one wins.
             Default: ``None``, no feedthrough.
-        zi (Tensor, optional): the initial state, of shape
+        zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, of shape
             :math:`(\text{batch}, M)` or :math:`(M)`. Default: ``None``, all
             zero.
-        unroll_factor (int, optional): see :func:`state_space_recursion`.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
         out_idx (int, optional): output only this state, instead of using
             :attr:`C`. Default: ``None``.
@@ -151,8 +151,8 @@ def state_space(
     Returns:
         the outputs, of shape :math:`(\text{batch}, N)`,
         :math:`(\text{batch}, N, P)`, or :math:`(\text{batch}, N, M)` without
-        :attr:`C`, and with :attr:`zi`, the final state :math:`\mathbf{h}[N]`,
-        of shape :math:`(\text{batch}, M)`.
+        :attr:`C`. With :attr:`zi`, a tuple of the outputs and the final state
+        :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, M)`.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if both :attr:`C` and
@@ -166,10 +166,6 @@ def state_space(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
-
-    Note:
-        This computes what :func:`scipy.signal.dlsim` does with ``x0=zi``,
-        without the time vector or the state sequence.
 
     Example::
 
@@ -438,16 +434,6 @@ def diag_state_space(
     - :attr:`L` with both :attr:`V` and :attr:`Vinv`: used as given.
     - :attr:`L` alone: :math:`A` is diagonal and :math:`V = I`.
 
-    Note:
-        With :attr:`zi`, one input (a 2-D :attr:`x`) and one output
-        (:attr:`C` of shape :math:`(M)` or :math:`(\text{batch}, M)`, or
-        :attr:`out_idx`), the rounding error of the gradients grows with
-        :math:`|\hat{h}_i[0] / \hat{B}_i|`, where
-        :math:`\hat{\mathbf{h}}[0] = V^{-1} \text{zi}`: large for a state that
-        the input barely drives (a small :math:`\hat{B}_i`) but :attr:`zi`
-        starts away from zero. The outputs and the final state keep their
-        precision.
-
     Args:
         x (Tensor): inputs, of shape :math:`(\text{batch}, N, F)` or
             :math:`(\text{batch}, N)`.
@@ -467,31 +453,40 @@ def diag_state_space(
         D (Tensor, optional): see :func:`state_space`. Default: ``None``.
         zi (Tensor, optional): see :func:`state_space`. Default: ``None``.
         out_idx (int, optional): see :func:`state_space`. Default: ``None``.
-        unroll_factor (int, optional): see :func:`linear_recurrence`.
+        unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
     Returns:
-        the outputs, and with :attr:`zi` the final state, as in
-        :func:`state_space`, in the dtype of :attr:`x`: real for a real
-        :attr:`x`, even with complex eigenvalues.
+        the outputs, and with :attr:`zi` the tuple of the outputs and the final
+        state, of the shapes of :func:`state_space`, in the dtype of
+        :attr:`x`: real for a real :attr:`x`, even with complex eigenvalues.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if neither :attr:`L` nor
             :attr:`A` is given, if :attr:`V` or :attr:`Vinv` is given without
             :attr:`L`, if :attr:`A` is given with :attr:`L`, if :attr:`A` is
-            bfloat16 (PyTorch has no complex dtype of its precision to compute
-            the eigenvalues in), if both :attr:`C` and :attr:`out_idx` are
-            given, if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D` and
-            :attr:`zi` don't have the dtype and device of :attr:`x`, if
-            :attr:`L`, :attr:`V` and :attr:`Vinv` don't share a dtype and a
-            device, or have neither the dtype of :attr:`x` nor, with
-            :attr:`V` or :attr:`Vinv`, its complex dtype, if :attr:`D` gives
-            a different number of outputs from :attr:`C`, :attr:`out_idx` or
-            the states, if the shapes do not match, or if
-            :attr:`unroll_factor` is below 1.
+            ``torch.bfloat16`` (PyTorch has no complex dtype of its precision to
+            compute the eigenvalues in), if both :attr:`C` and :attr:`out_idx`
+            are given, if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`, :attr:`zi`
+            and :attr:`x` don't share a dtype and a device, if :attr:`L`,
+            :attr:`V` and :attr:`Vinv` don't share a dtype and a device, or have
+            neither the dtype of :attr:`x` nor, with :attr:`V` or :attr:`Vinv`,
+            its complex dtype, if :attr:`D` gives a different number of outputs
+            from :attr:`C`, :attr:`out_idx` or the states, if the shapes do not
+            match, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
+
+    Note:
+        With :attr:`zi`, one input (a 2-D :attr:`x`) and one output
+        (:attr:`C` of shape :math:`(M)` or :math:`(\text{batch}, M)`, or
+        :attr:`out_idx`), the rounding error of the gradients grows with
+        :math:`|\hat{h}_i[0] / \hat{B}_i|`, where
+        :math:`\hat{\mathbf{h}}[0] = V^{-1} \mathbf{z}_i`: large for a state
+        that the input barely drives (a small :math:`\hat{B}_i`) but
+        :attr:`zi` starts away from zero. The outputs and the final state keep
+        their precision.
 
     Example::
 

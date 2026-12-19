@@ -323,7 +323,7 @@ def test_newton_solve_invalid_arguments():
 
     with pytest.raises(ValueError, match="at least 2 dimensions"):
         newton_solve(step_fn, torch.zeros(4), torch.zeros(4))
-    with pytest.raises(ValueError, match="Sequence length T"):
+    with pytest.raises(ValueError, match="Sequence length N"):
         newton_solve(step_fn, torch.zeros(2, 0), torch.zeros(2))
     with pytest.raises(ValueError, match="matching"):
         newton_solve(step_fn, (torch.zeros(2, 4), torch.zeros(2, 5)), torch.zeros(2))

@@ -99,7 +99,8 @@ def dtw(
     r"""Compute the DTW or soft-DTW distance between pairs of sequences.
 
     For a cost matrix :math:`c[n, m]` of matching frame :math:`n` of one
-    sequence with frame :math:`m` of another, the accumulated costs
+    sequence, of :math:`N` frames, with frame :math:`m` of another, of
+    :math:`M` frames, the accumulated costs
 
     .. math::
         D[n, m] = \min_\gamma\big(D[n - 1, m] + c[n, m],\
@@ -109,7 +110,8 @@ def dtw(
     the cost of the cheapest monotonic path from the first pair of frames to
     the last. With :math:`\gamma = 0`, :math:`\min_\gamma` is the minimum (DTW);
     with :math:`\gamma > 0` it is the soft minimum
-    :math:`-\gamma \log \sum_i e^{-x_i / \gamma}`, and the distance is
+    :math:`-\gamma \log \sum_i e^{-v_i / \gamma}` of its arguments
+    :math:`v_i`, and the distance is
     :math:`-\gamma \log` of the sum of :math:`e^{-\text{cost} / \gamma}` over
     all paths: soft-DTW, from `Soft-DTW: a Differentiable Loss Function for
     Time-Series`_ (Cuturi and Blondel, 2017).
@@ -131,11 +133,6 @@ def dtw(
     any tensor, from any differentiable function of the sequences, such as the
     squared Euclidean distances between their frames.
 
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
-
     Args:
         cost (Tensor, optional): the costs :math:`c[n, m]`, of shape
             :math:`(B, N, M)`. Give either it or both :attr:`x` and :attr:`y`.
@@ -150,12 +147,12 @@ def dtw(
         y (Tensor, optional): the second sequences' frames, of shape
             :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
         step_pattern (str, optional): the steps a path may take, as (row,
-            column) increments: ``"symmetric"`` for (1, 0), (0, 1) and (1, 1);
-            ``"asymmetric"`` for (1, 0) and (1, 1) only, so that every frame of
+            column) increments: ``'symmetric'`` for (1, 0), (0, 1) and (1, 1);
+            ``'asymmetric'`` for (1, 0) and (1, 1) only, so that every frame of
             the first sequence matches exactly one frame of the second (a
-            pair with :math:`N_b < M_b` has no path); ``"orthogonal"`` for
+            pair with :math:`N_b < M_b` has no path); ``'orthogonal'`` for
             (1, 0) and (0, 1) only, so that every path has :math:`N + M - 1`
-            cells. Default: ``"symmetric"``.
+            cells. Default: ``'symmetric'``.
         diagonal_weight (float, optional): :math:`w > 0`, the weight of a
             diagonal step's cost in the symmetric steps. 1 favours diagonal
             paths, which sum fewer costs; 2 weighs each step's cost by how far
@@ -165,7 +162,7 @@ def dtw(
             (Sakoe and Chiba, 1978), "symmetric2" in `Computing and
             Visualizing Dynamic Time Warping Alignments in R: The dtw
             Package`_ (Giorgino, 2009). Default: 1.
-        lengths (tuple of Tensor, optional): each pair's lengths
+        lengths (tuple of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, two integer tensors of shape :math:`(B)`, for
             batches of sequences padded to :math:`N` and :math:`M`; the
             distance is then :math:`D[N_b - 1, M_b - 1]`. Padding costs don't
@@ -217,9 +214,13 @@ def dtw(
             :func:`torch.compile` graph.
         RuntimeError: if Triton is not installed.
 
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
+
     Example::
 
-        >>> import torch
         >>> from philtorch.align import dtw
         >>> # soft-DTW, gamma = 0.1, of c[n, m] = |x[n] - y[m]|^2
         >>> x = torch.randn(4, 100, 3, device="cuda")  # (B, N, F), 3-D frames
@@ -234,12 +235,12 @@ def dtw(
 
     .. _Dynamic Programming Algorithm Optimization for Spoken Word Recognition:
         https://doi.org/10.1109/TASSP.1978.1163055
-    .. _Computing and Visualizing Dynamic Time Warping Alignments in R\: The dtw Package:
-        https://doi.org/10.18637/jss.v031.i07
+    .. _Computing and Visualizing Dynamic Time Warping Alignments in R\: The
+        dtw Package: https://doi.org/10.18637/jss.v031.i07
     .. _Soft-DTW\: a Differentiable Loss Function for Time-Series:
         https://proceedings.mlr.press/v70/cuturi17a.html
-    .. _Parallelizing Dynamic Time Warping Algorithm Using Prefix Computations on GPU:
-        https://doi.org/10.1109/HPCC.and.EUC.2013.50
+    .. _Parallelizing Dynamic Time Warping Algorithm Using Prefix Computations
+        on GPU: https://doi.org/10.1109/HPCC.and.EUC.2013.50
     """
     if not gamma >= 0:
         raise ValueError(f"gamma must be non-negative, got {gamma}")
@@ -737,35 +738,35 @@ def dtw_path(
     Alternatives to Dynamic Time Warping for Aligning Long Sequences`_ (Yang
     et al., 2022).
 
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
-
     Args:
         cost (Tensor, optional): as in :func:`dtw`. Default: ``None``.
         x (Tensor, optional): as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): as in :func:`dtw`. Default: ``None``.
         step_pattern (str, optional): as in :func:`dtw`. Default:
-            ``"symmetric"``.
+            ``'symmetric'``.
         diagonal_weight (float, optional): as in :func:`dtw`. Default: 1.
-        lengths (tuple of Tensor, optional): as in :func:`dtw`. Default:
+        lengths (tuple of Tensors, optional): as in :func:`dtw`. Default:
             ``None``.
         band (float, optional): as in :func:`dtw`. Default: ``None``.
 
     Returns:
-        the distances, of shape :math:`(B)`, of the dtype that :func:`dtw`
-        gives, ``inf`` for a pair with no path, and the paths, an int64 tensor
-        of shape :math:`(B, N + M - 1, 2)` of the cells in order, padded with
-        -1 past each pair's path, all -1 for a pair with none.
+        A tuple of two tensors, the distances, of shape :math:`(B)`, of the
+        dtype that :func:`dtw` gives, ``inf`` for a pair with no path, and the
+        paths, a ``torch.int64`` tensor of shape :math:`(B, N + M - 1, 2)` of
+        the cells in order, padded with -1 past each pair's path, all -1 for a
+        pair with none.
 
     Raises:
         ValueError: as :func:`dtw` does for these arguments.
         RuntimeError: if Triton is not installed.
 
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
+
     Example::
 
-        >>> import torch
         >>> from philtorch.align import dtw_path
         >>> x = torch.tensor([[0.0, 1.0, 2.0]], device="cuda")
         >>> y = torch.tensor([[0.0, 0.0, 1.0, 2.0]], device="cuda")
@@ -783,8 +784,8 @@ def dtw_path(
 
     .. _Exact, Parallelizable Dynamic Time Warping Alignment with Linear Memory:
         https://doi.org/10.5281/zenodo.4245470
-    .. _A Study of Parallelizable Alternatives to Dynamic Time Warping for Aligning Long Sequences:
-        https://doi.org/10.1109/TASLP.2022.3180673
+    .. _A Study of Parallelizable Alternatives to Dynamic Time Warping for
+        Aligning Long Sequences: https://doi.org/10.1109/TASLP.2022.3180673
     """
     B, N, M = _validate("dtw_path", cost, x, y, step_pattern, diagonal_weight, lengths, band)
     distance, g, D, walk = _dtw(
@@ -824,18 +825,20 @@ def soft_dtw_divergence(
 ) -> Tensor:
     r"""Compute the soft-DTW divergence between pairs of sequences.
 
+    For a first sequence :math:`\mathbf{x}` of :math:`N` frames and a second
+    :math:`\mathbf{y}` of :math:`M` frames, given as :attr:`x` and :attr:`y`
+    or by their costs, the divergence is
+
     .. math::
-        \mathrm{SDTW}_\gamma(x, y) - \tfrac{1}{2}\big(\mathrm{SDTW}_\gamma(x, x)
-        + \mathrm{SDTW}_\gamma(y, y)\big),
+        \mathrm{SDTW}_\gamma(\mathbf{x}, \mathbf{y}) - \tfrac{1}{2}\big(
+        \mathrm{SDTW}_\gamma(\mathbf{x}, \mathbf{x})
+        + \mathrm{SDTW}_\gamma(\mathbf{y}, \mathbf{y})\big),
 
-    from `Differentiable Divergences Between Time Series`_ (Blondel et al.,
-    2021). Unlike soft-DTW itself, it is zero for identical sequences, and
-    with the squared Euclidean cost it is non-negative.
-
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
+    with :math:`\mathrm{SDTW}_\gamma` the soft-DTW distance of :func:`dtw`.
+    This is the divergence of `Differentiable Divergences Between Time
+    Series`_ (Blondel et al., 2021). Unlike soft-DTW itself, it is zero for
+    identical sequences, and with the squared Euclidean cost it is
+    non-negative.
 
     Args:
         cost_xy (Tensor, optional): costs between the sequences, of shape
@@ -844,14 +847,15 @@ def soft_dtw_divergence(
             themselves, of shape :math:`(B, N, N)`. Default: ``None``.
         cost_yy (Tensor, optional): costs of the second sequences with
             themselves, of shape :math:`(B, M, M)`. Default: ``None``.
-        gamma (float): the soft-min temperature :math:`\gamma`, positive.
+        gamma (float): the soft-min temperature :math:`\gamma`. Required,
+            though the signature gives it the default ``None``.
         x (Tensor, optional): the first sequences' frames, of shape
             :math:`(B, N, F)`. Give either the three costs or both :attr:`x`
             and :attr:`y`, from which they are the squared Euclidean
             distances, as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
             :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
-        lengths (tuple of Tensor, optional): each pair's lengths
+        lengths (tuple of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, as in :func:`dtw`. Default: ``None``, the
             full lengths.
         **kwargs: the other keyword arguments of :func:`dtw`.
@@ -860,16 +864,21 @@ def soft_dtw_divergence(
         the divergences, of shape :math:`(B)`.
 
     Raises:
-        ValueError: if :attr:`gamma` is missing or not positive, if not either
+        ValueError: if :attr:`gamma` is ``None`` or not positive, if not either
             all three costs or both :attr:`x` and :attr:`y` are given, if
             :attr:`cost_xx` and :attr:`cost_yy` are not of shapes
             :math:`(B, N, N)` and :math:`(B, M, M)`, if the three costs
-            don't share a dtype and a device, or as :func:`dtw` does.
+            don't share a dtype and a device, or as :func:`dtw` does for the
+            other arguments.
         RuntimeError: if Triton is not installed.
+
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
 
     Example::
 
-        >>> import torch
         >>> from philtorch.align import soft_dtw_divergence
         >>> x = torch.randn(4, 100, 3, device="cuda")  # (B, N, F), 3-D frames
         >>> y = torch.randn(4, 80, 3, device="cuda", requires_grad=True)

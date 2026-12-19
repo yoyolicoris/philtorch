@@ -40,35 +40,30 @@ def ctc_loss(
     instead that plus the probabilities, which agree once composed with a
     ``log_softmax``.
 
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
-
     Args:
         log_probs (Tensor): :math:`\log p(k \mid t)`, of shape
             :math:`(B, T, C)`, or :math:`(T, C)` for one sequence, such as a
             ``log_softmax`` over the classes.
-        targets (Tensor): the labels, an integer tensor of shape
-            :math:`(B, S)`, padded past each target's length, or of shape
-            :math:`(\sum_b S_b)`, the targets concatenated; :math:`(S)` for
-            one sequence. Not :attr:`blank`.
-        input_lengths (Tensor or tuple of int): each sequence's number of
+        targets (Tensor): the labels, of shape :math:`(B, S)`, padded past
+            each target's length, or of shape :math:`(\sum_b S_b)`, the
+            targets concatenated; :math:`(S)` for one sequence. Not
+            :attr:`blank`.
+        input_lengths (Tensor or tuple of ints): each sequence's number of
             frames, of shape :math:`(B)`, or :math:`()` for one sequence.
-        target_lengths (Tensor or tuple of int): each target's number of
+        target_lengths (Tensor or tuple of ints): each target's number of
             labels, of shape :math:`(B)`, or :math:`()` for one sequence.
             With concatenated targets, a tensor's values size the padded
             targets, which breaks a :func:`torch.compile` graph.
         blank (int, optional): the blank class. Default: 0.
-        reduction (str, optional): ``"none"`` for the losses, ``"mean"`` for
+        reduction (str, optional): ``'none'`` for the losses, ``'mean'`` for
             the mean over the batch of the losses divided by their target
-            lengths, or ``"sum"``. Default: ``"mean"``.
+            lengths, or ``'sum'``. Default: ``'mean'``.
         zero_infinity (bool, optional): if ``True``, zeroes the infinite
             losses, of targets that no path of their frames can read; their
             gradients are zero either way. Default: ``False``.
 
     Returns:
-        the losses, of shape :math:`(B)` with ``reduction="none"``
+        the losses, of shape :math:`(B)` with ``reduction='none'``
         (:math:`()` for one sequence), else a scalar.
 
     Raises:
@@ -81,14 +76,17 @@ def ctc_loss(
             a sequence's grid of states by frames,
             :math:`(2S + 2)(T + 1)` cells with :math:`S` the padded targets'
             width, exceeds :math:`2^{31} - 1` cells, or if :attr:`reduction`
-            is unknown. Lengths given as
-            tensors are checked only in eager mode: their values would break
-            a :func:`torch.compile` graph.
+            is unknown. Lengths given as tensors are checked only in eager
+            mode: their values would break a :func:`torch.compile` graph.
         RuntimeError: if Triton is not installed.
+
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
 
     Example::
 
-        >>> import torch
         >>> from philtorch.align import ctc_loss
         >>> # B = 4 sequences of T = 100 frames over C = 20 classes, with
         >>> # targets of S = 30 labels, none of them the blank 0
@@ -133,32 +131,32 @@ def forced_align(
     most probable one (CTC Viterbi decoding). Under ties, a frame stays in
     its state rather than advances, and advances rather than skips a blank.
 
-    Note:
-        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
-        tensors, and Triton must be installed, as it is with PyTorch's CUDA
-        builds for Linux.
-
     Args:
         log_probs (Tensor): as in :func:`ctc_loss`.
         targets (Tensor): as in :func:`ctc_loss`.
-        input_lengths (Tensor or tuple of int): as in :func:`ctc_loss`.
-        target_lengths (Tensor or tuple of int): as in :func:`ctc_loss`.
+        input_lengths (Tensor or tuple of ints): as in :func:`ctc_loss`.
+        target_lengths (Tensor or tuple of ints): as in :func:`ctc_loss`.
         blank (int, optional): as in :func:`ctc_loss`. Default: 0.
 
     Returns:
-        each frame's label, :attr:`blank` included, an int64 tensor of shape
-        :math:`(B, T)`, and its log-probability, of shape :math:`(B, T)`;
-        :math:`(T)` each for one sequence. Past each sequence's frames, and for
-        a target that no path of its frames can read, the labels are -1 and the
-        log-probabilities 0. Neither carries a gradient.
+        A tuple of two tensors, each frame's label, :attr:`blank` included, an
+        ``torch.int64`` tensor of shape :math:`(B, T)`, and its log-probability,
+        of shape :math:`(B, T)`; :math:`(T)` each for one sequence. Past each
+        sequence's frames, and for a target that no path of its frames can read,
+        the labels are -1 and the log-probabilities 0. Neither carries a
+        gradient.
 
     Raises:
         ValueError: as :func:`ctc_loss` does for these arguments.
         RuntimeError: if Triton is not installed.
 
+    Note:
+        Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
+        tensors, and Triton must be installed, as it is with PyTorch's CUDA
+        builds for Linux.
+
     Example::
 
-        >>> import torch
         >>> from philtorch.align import forced_align
         >>> # B = 2 sequences of T = 50 frames over C = 20 classes, of 50 and
         >>> # 40 frames, with targets of 10 and 8 labels

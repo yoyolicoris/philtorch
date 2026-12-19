@@ -1,7 +1,6 @@
 """Filters and state-space models with time-invariant coefficients.
 
-The filtering functions follow :mod:`scipy.signal` where they share a name,
-with the differences noted in each docstring.
+The filtering functions follow :mod:`scipy.signal` where they share a name.
 """
 
 from .conversions import (

@@ -177,7 +177,7 @@ def _lpc_fake(x, A, zi):
 
 
 def _resample_fake(x, table, q, out_len):
-    torch._check(x.ndim == 2, lambda: f"x must be 2D (B, T), got {x.ndim}D")
+    torch._check(x.ndim == 2, lambda: f"x must be 2D (B, N), got {x.ndim}D")
     return x.new_empty((x.shape[0], out_len))
 
 
