@@ -366,65 +366,65 @@ def wg2ss(
     The matrices are those of the model of :func:`~philtorch.lti.state_space`
     that runs :func:`~philtorch.lti.waveguide`, which defines the waves, the
     junctions and the arguments. The state :math:`\mathbf{h}[n]` holds the
-    :math:`K` waves that arrive at the even junctions at step :math:`n`, one
+    :math:`S` waves that arrive at the even junctions at step :math:`n`, one
     per section, :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`i - 1` is
     the wave in section :math:`i`. The input :math:`\mathbf{x}[n]` has
     :math:`F` entries, one per index of :attr:`right_in_idx` and
     :attr:`left_in_idx`, and the output :math:`\mathbf{y}[n]` has :math:`P`,
     one per index of :attr:`out_idx`, :attr:`right_out_idx` and
-    :attr:`left_out_idx`, or :math:`K + 1` by default.
+    :attr:`left_out_idx`, or :math:`S + 1` by default.
 
     Below, the rows and columns of the matrices are numbered by section,
-    :math:`1, \dots, K`. With :math:`G = \operatorname{diag}(g_1, \dots, g_K)`
+    :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
     the section gains, half a sample is the scattering of the junctions of one
     parity, followed by :math:`G`. The subscripts e and o mark the even and
-    the odd junctions: :math:`J_\text{e}` scatters at the even ones and
-    :math:`J_\text{o}` at the odd ones. For an even :math:`K`,
+    the odd junctions: :math:`K_\text{e}` scatters at the even ones and
+    :math:`K_\text{o}` at the odd ones. For an even :math:`S`,
 
     .. math::
-        J_\text{e} = \begin{bmatrix}
+        K_\text{e} = \begin{bmatrix}
             -k_0 & 0 & 0 & \cdots & 0 & 0 & 0 \\
             0 & k_2 & 1 - k_2 & \cdots & 0 & 0 & 0 \\
             0 & 1 + k_2 & -k_2 & \cdots & 0 & 0 & 0 \\
             \vdots & \vdots & \vdots & \ddots & \vdots & \vdots & \vdots \\
-            0 & 0 & 0 & \cdots & k_{K-2} & 1 - k_{K-2} & 0 \\
-            0 & 0 & 0 & \cdots & 1 + k_{K-2} & -k_{K-2} & 0 \\
-            0 & 0 & 0 & \cdots & 0 & 0 & k_K
+            0 & 0 & 0 & \cdots & k_{S-2} & 1 - k_{S-2} & 0 \\
+            0 & 0 & 0 & \cdots & 1 + k_{S-2} & -k_{S-2} & 0 \\
+            0 & 0 & 0 & \cdots & 0 & 0 & k_S
         \end{bmatrix},
 
     .. math::
-        J_\text{o} = \begin{bmatrix}
+        K_\text{o} = \begin{bmatrix}
             k_1 & 1 - k_1 & 0 & \cdots & 0 & 0 \\
             1 + k_1 & -k_1 & 0 & \cdots & 0 & 0 \\
             0 & 0 & k_3 & \cdots & 0 & 0 \\
             \vdots & \vdots & \vdots & \ddots & \vdots & \vdots \\
-            0 & 0 & 0 & \cdots & k_{K-1} & 1 - k_{K-1} \\
-            0 & 0 & 0 & \cdots & 1 + k_{K-1} & -k_{K-1}
+            0 & 0 & 0 & \cdots & k_{S-1} & 1 - k_{S-1} \\
+            0 & 0 & 0 & \cdots & 1 + k_{S-1} & -k_{S-1}
         \end{bmatrix};
 
-    for an odd :math:`K`, :math:`J_\text{o}` ends with :math:`k_K` and
-    :math:`J_\text{e}` with the block of junction :math:`K - 1`. These shapes
-    hold from :math:`K = 3`; with fewer sections only the blocks of the
-    junctions that exist remain: :math:`J_\text{e} = [-k_0]` and
-    :math:`J_\text{o} = [k_1]` for :math:`K = 1`, and
-    :math:`J_\text{e} = \operatorname{diag}(-k_0, k_2)` with
-    :math:`J_\text{o}` the block of junction 1 for :math:`K = 2`. With
+    for an odd :math:`S`, :math:`K_\text{o}` ends with :math:`k_S` and
+    :math:`K_\text{e}` with the block of junction :math:`S - 1`. These shapes
+    hold from :math:`S = 3`; with fewer sections only the blocks of the
+    junctions that exist remain: :math:`K_\text{e} = [-k_0]` and
+    :math:`K_\text{o} = [k_1]` for :math:`S = 1`, and
+    :math:`K_\text{e} = \operatorname{diag}(-k_0, k_2)` with
+    :math:`K_\text{o}` the block of junction 1 for :math:`S = 2`. With
     ``normalised=True``, :math:`c_j = \sqrt{1 - k_j^2}` replaces
-    :math:`1 + k_j` and :math:`1 - k_j` in :math:`J_\text{e}` and
-    :math:`J_\text{o}`.
+    :math:`1 + k_j` and :math:`1 - k_j` in :math:`K_\text{e}` and
+    :math:`K_\text{o}`.
 
     The odd junctions scatter half a sample after the even ones, so the inputs
     and outputs come in two parts. :math:`U_\text{e}` and :math:`U_\text{o}`
-    are the matrices of shape :math:`(K, F)` that put the inputs at the even
+    are the matrices of shape :math:`(S, F)` that put the inputs at the even
     and at the odd junctions into the state, and :math:`Y_\text{e}` and
-    :math:`Y_\text{o}` the matrices of shape :math:`(P, K)` that read the
+    :math:`Y_\text{o}` the matrices of shape :math:`(P, S)` that read the
     outputs at the even and at the odd junctions from it; all their other
     entries are 0. Then
 
     .. math::
-        A = G J_\text{o} G J_\text{e}, \qquad
-        B = G J_\text{o} G U_\text{e} + G U_\text{o}, \qquad
-        C = Y_\text{e} + Y_\text{o} G J_\text{e}, \qquad
+        A = G K_\text{o} G K_\text{e}, \qquad
+        B = G K_\text{o} G U_\text{e} + G U_\text{o}, \qquad
+        C = Y_\text{e} + Y_\text{o} G K_\text{e}, \qquad
         D = Y_\text{o} G U_\text{e}.
 
     :math:`U_\text{e}` and :math:`U_\text{o}` have a column per input, in the
@@ -455,15 +455,15 @@ def wg2ss(
           - 0
           - 1
 
-    At junction 0 there is no column 0, and at junction :math:`K` no column
-    :math:`K + 1`: those entries are left out. :math:`c_j` is defined at the
-    inner junctions, :math:`j = 1, \dots, K - 1`; the wave variable at
+    At junction 0 there is no column 0, and at junction :math:`S` no column
+    :math:`S + 1`: those entries are left out. :math:`c_j` is defined at the
+    inner junctions, :math:`j = 1, \dots, S - 1`; the wave variable at
     junction 0 is read from section 1 with :math:`1 - k_0` in both forms.
 
     Args:
         k (Tensor): reflection coefficients, of shape
-            :math:`(\text{batch}, K + 1)`, or :math:`(K + 1)` to share them
-            across the batch, with :math:`K \ge 1`.
+            :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
+            across the batch, with :math:`S \ge 1`.
         right_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
             Default: ``None``, no input.
         left_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
@@ -482,19 +482,19 @@ def wg2ss(
 
     Returns:
         the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
-        :attr:`k`'s dtype, of shapes :math:`(\text{batch}, K, K)`,
-        :math:`(\text{batch}, K, F)`, :math:`(\text{batch}, P, K)` and
+        :attr:`k`'s dtype, of shapes :math:`(\text{batch}, S, S)`,
+        :math:`(\text{batch}, S, F)`, :math:`(\text{batch}, P, S)` and
         :math:`(\text{batch}, P, F)`, or without the batch dimension when
         :attr:`k` and :attr:`gain` are unbatched. :math:`D` is ``None`` when
         there is no input index, :math:`F = 0`, as
         :func:`~philtorch.lti.state_space` takes for no feedthrough; then
-        :math:`B` is empty, of shape :math:`(\text{batch}, K, 0)`.
+        :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`.
 
     Raises:
         ValueError: if :attr:`k` is not float16, bfloat16, float32 or float64,
             is not 1-D or 2-D, or has fewer than 2 junctions; if :attr:`k`
             and :attr:`gain` don't share a dtype and a device, :attr:`gain` is
-            not 1-D or 2-D, or has other than :math:`K` entries per signal; if
+            not 1-D or 2-D, or has other than :math:`S` entries per signal; if
             two batched arguments have different batch sizes; or if an index
             is not a 1-D integer tensor on :attr:`k`'s device, or is out of
             range.
@@ -502,7 +502,7 @@ def wg2ss(
     Example::
 
         >>> from philtorch.lti import wg2ss
-        >>> # K = 2 sections, k_0 = k_1 = k_2 = 0
+        >>> # S = 2 sections, k_0 = k_1 = k_2 = 0
         >>> k = torch.zeros(3)
         >>> A, B, C, D = wg2ss(
         ...     k, right_in_idx=torch.tensor([0]),

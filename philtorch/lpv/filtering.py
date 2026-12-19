@@ -519,8 +519,8 @@ def waveguide(
     :math:`k_j[n]` and the section gains :math:`g_i[n]` of step :math:`n`:
 
     .. image:: /figures/waveguide_lpv.svg
-        :alt: The waveguide: the junctions 0, 1, K - 1 and K, each a box of
-            its reflection coefficient k_j[n], joined by the sections 1 to K,
+        :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
+            its reflection coefficient k_j[n], joined by the sections 1 to S,
             which carry the right-going waves on the upper path and the
             left-going waves on the lower path, each through the gain g_i[n]
             and half a sample of delay.
@@ -549,8 +549,8 @@ def waveguide(
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
-            :math:`(\text{batch}, N, K + 1)`, with :math:`\text{batch}` the
-            number of signals and :math:`K \ge 1`, or :math:`(N, K + 1)` to
+            :math:`(\text{batch}, N, S + 1)`, with :math:`\text{batch}` the
+            number of signals and :math:`S \ge 1`, or :math:`(N, S + 1)` to
             share them across the signals. Step :math:`n` is along the
             second-to-last dimension and junction :math:`j` along the last.
         x (Tensor): input signals of :math:`N` steps, of shape
@@ -570,25 +570,25 @@ def waveguide(
         left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
             Default: ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i[n]` of the sections, of
-            shape :math:`(\text{batch}, N, K)` or :math:`(N, K)` to share them,
+            shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share them,
             with step :math:`n` along the second-to-last dimension and
-            :math:`g_1, \dots, g_K` along the last. Default: ``None``, all 1.
+            :math:`g_1, \dots, g_S` along the last. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, as in
-            :func:`philtorch.lti.waveguide`, of shape :math:`(\text{batch}, K)`
-            or :math:`(K)`. Default: ``None``, all zero.
+            :func:`philtorch.lti.waveguide`, of shape :math:`(\text{batch}, S)`
+            or :math:`(S)`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in
             :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
-        indices, or :math:`K + 1` by default. With :attr:`zi`, the tuple of
+        indices, or :math:`S + 1` by default. With :attr:`zi`, the tuple of
         :math:`\mathbf{y}` and the final state, of shape
-        :math:`(\text{batch}, K)`. Both have the dtype of :attr:`x`, and the
-        shapes :math:`(N, P)` and :math:`(K)` when :attr:`k` (of shape
-        :math:`(N, K + 1)`), :attr:`x`, :attr:`gain` and :attr:`zi` are all
+        :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
+        shapes :math:`(N, P)` and :math:`(S)` when :attr:`k` (of shape
+        :math:`(N, S + 1)`), :attr:`x`, :attr:`gain` and :attr:`zi` are all
         unbatched; a shared :attr:`zi` with batched signals still gives one
         final state per signal. :math:`\mathbf{y}` is empty when :math:`P = 0`.
 
@@ -602,11 +602,11 @@ def waveguide(
             junctions; an index is not a 1-D integer tensor on the device of
             :attr:`k` or is out of range; the number of columns of :attr:`x`
             differs from the number of input indices; :attr:`zi` has other than
-            :math:`K` entries per signal, or :attr:`gain` other than :math:`K`
+            :math:`S` entries per signal, or :attr:`gain` other than :math:`S`
             per step; or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
-            takes the input, such as :math:`K > 128` on CUDA and MPS.
+            takes the input, such as :math:`S > 128` on CUDA and MPS.
 
     Example::
 

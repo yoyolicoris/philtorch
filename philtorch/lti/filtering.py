@@ -804,9 +804,9 @@ def waveguide(
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with a digital waveguide.
 
-    The waveguide is a chain of :math:`K` sections, joined at the junctions
-    :math:`j = 0, \dots, K`. Section :math:`i` lies between junctions
-    :math:`i - 1` and :math:`i`, so junctions 0 and :math:`K` are the chain's
+    The waveguide is a chain of :math:`S` sections, joined at the junctions
+    :math:`j = 0, \dots, S`. Section :math:`i` lies between junctions
+    :math:`i - 1` and :math:`i`, so junctions 0 and :math:`S` are the chain's
     ends.
     Junction :math:`j` scatters the waves that arrive at it, :math:`R_j` from
     the left and :math:`L_{j+1}` from the right, into the waves that leave it,
@@ -815,8 +815,8 @@ def waveguide(
     junctions as :math:`R_{j+1} = g_{j+1} R'_j` and :math:`L_j = g_j L'_j`:
 
     .. image:: /figures/waveguide.svg
-        :alt: The waveguide: the junctions 0, 1, K - 1 and K, each a box of
-            its reflection coefficient k_j, joined by the sections 1 to K,
+        :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
+            its reflection coefficient k_j, joined by the sections 1 to S,
             which carry the right-going waves on the upper path and the
             left-going waves on the lower path, each through the gain g_i
             and half a sample of delay.
@@ -835,15 +835,15 @@ def waveguide(
         R'_j &= (1 + k_j) R_j - k_j L_{j+1}, \\
         L'_j &= k_j R_j + (1 - k_j) L_{j+1}.
 
-    Nothing arrives from beyond the ends, :math:`R_0 = L_{K+1} = 0`, so the
-    ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_K = k_K R_K`.
+    Nothing arrives from beyond the ends, :math:`R_0 = L_{S+1} = 0`, so the
+    ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_S = k_S R_S`.
 
     The waves are pressure waves or volume-velocity waves, whichever
     :math:`k_j` describe, the volume velocity being positive towards larger
     :math:`j`; the wave variable, the sum of the right- and left-going waves
     at a point, is the pressure or the volume velocity. In pressure waves,
-    :math:`k_0 = -1` and :math:`k_K = 1` close the ends and :math:`k_0 = 1`
-    and :math:`k_K = -1` open them; volume-velocity waves have the opposite
+    :math:`k_0 = -1` and :math:`k_S = 1` close the ends and :math:`k_0 = 1`
+    and :math:`k_S = -1` open them; volume-velocity waves have the opposite
     signs.
 
     With ``normalised=True``, the junctions are those of `Normalized
@@ -889,15 +889,15 @@ def waveguide(
       :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`, or
       :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``; at the
       ends, in both forms, :math:`(1 - k_0) L_1` at junction 0 and
-      :math:`(1 + k_K) R_K` at junction :math:`K`;
+      :math:`(1 + k_S) R_S` at junction :math:`S`;
     - :attr:`right_out_idx`: the arriving wave :math:`R_j`;
     - :attr:`left_out_idx`: the arriving wave :math:`L_{j+1}`.
 
     Args:
-        k (Tensor): reflection coefficients :math:`k_0, \dots, k_K`, of shape
-            :math:`(\text{batch}, K + 1)`, with :math:`\text{batch}` the number
-            of signals, or :math:`(K + 1)` to share them across the signals,
-            with :math:`K \ge 1`.
+        k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
+            :math:`(\text{batch}, S + 1)`, with :math:`\text{batch}` the number
+            of signals, or :math:`(S + 1)` to share them across the signals,
+            with :math:`S \ge 1`.
         x (Tensor): input signals of :math:`N` steps, of shape
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`. The first
             ``len(right_in_idx)`` columns feed :attr:`right_in_idx`, in order,
@@ -906,39 +906,39 @@ def waveguide(
             only sets :math:`N`, and the filter runs from :attr:`zi` alone.
             An unbatched :attr:`x` counts as a batch of one.
         right_in_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`K - 1` whose :math:`R'_j` receive inputs. Default:
+            :math:`S - 1` whose :math:`R'_j` receive inputs. Default:
             ``None``, no input.
-        left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`K`
+        left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
             whose :math:`L'_j` receive inputs. Default: ``None``, no input.
-        out_idx (Tensor, optional): the junctions :math:`0` to :math:`K` whose
+        out_idx (Tensor, optional): the junctions :math:`0` to :math:`S` whose
             wave variable is output. Default: ``None``: every junction when
             :attr:`right_out_idx` and :attr:`left_out_idx` are also ``None``,
             and none otherwise.
-        right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`K`
+        right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
             whose arriving :math:`R_j` is output. Default: ``None``, no
             output.
         left_out_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`K - 1` whose arriving :math:`L_{j+1}` is output. Default:
+            :math:`S - 1` whose arriving :math:`L_{j+1}` is output. Default:
             ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_i` of the sections, of
-            shape :math:`(\text{batch}, K)`, or :math:`(K)` to share them, with
-            :math:`g_1, \dots, g_K` along the last dimension. Default: ``None``,
+            shape :math:`(\text{batch}, S)`, or :math:`(S)` to share them, with
+            :math:`g_1, \dots, g_S` along the last dimension. Default: ``None``,
             all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, laid
-            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, K)` or
-            :math:`(K)`. Default: ``None``, all zero.
+            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, S)` or
+            :math:`(S)`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
     Returns:
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
-        indices, or :math:`K + 1` by default. With :attr:`zi`, the tuple of
+        indices, or :math:`S + 1` by default. With :attr:`zi`, the tuple of
         :math:`\mathbf{y}` and the final state, of shape
-        :math:`(\text{batch}, K)`. Both have the dtype of :attr:`x`, and the
-        shapes :math:`(N, P)` and :math:`(K)` when the given :attr:`k`,
+        :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
+        shapes :math:`(N, P)` and :math:`(S)` when the given :attr:`k`,
         :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
         :attr:`zi` with batched signals still gives one final state per
         signal. :math:`\mathbf{y}` is empty when :math:`P = 0`.
@@ -951,11 +951,11 @@ def waveguide(
             unbatched :attr:`x`; :attr:`k` has fewer than 2 junctions; an index
             is not a 1-D integer tensor on the device of :attr:`k` or is out of
             range; the number of columns of :attr:`x` differs from the number of
-            input indices; :attr:`gain` or :attr:`zi` has other than :math:`K`
+            input indices; :attr:`gain` or :attr:`zi` has other than :math:`S`
             entries per signal; or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
-            takes the input, such as :math:`K > 128` on CUDA and MPS.
+            takes the input, such as :math:`S > 128` on CUDA and MPS.
 
     Example::
 
