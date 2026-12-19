@@ -301,7 +301,7 @@ def kalman_filter(
     measurements up to it, and the log-likelihood
 
     .. math::
-        \log p(\mathbf{y}[0], \dots, \mathbf{y}[N - 1]) = \sum_n \log
+        \log p(\mathbf{y}[0], \dots, \mathbf{y}[N - 1]) = \sum_{n=0}^{N-1} \log
         \mathcal{N}\big(\mathbf{y}[n];\ C[n] \hat{\mathbf{x}}_n,\
         C[n] \hat{P}_n C[n]^H + R[n]\big),
 

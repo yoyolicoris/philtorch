@@ -62,10 +62,10 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Summary:** one imperative line ("Return …", "Compute …") ending with a period.
 - **Line length:** at most 80 characters, to fit Jupyter's pop-ups.
 - **Math:** write inline math as `` :math:`...` `` and equations in a `.. math::` block.
-  Use a raw `r"""` docstring, so the backslashes survive.
+  Use a raw `r"""` docstring.
   Write shapes as math, such as `` :math:`(*, N, M)` ``, where `*` is zero or more batch dimensions.
 - **References:** `` :attr:`x` `` for arguments, `` :func:`philtorch.lti.lfilter` `` for functions, double backticks for other code.
-  Single backticks render italic, not as code.
+  Single backticks render italic.
 - **Citations:** cite as `` `Title`_ (Author, Year) `` in the text, with the target `` .. _Title: URL `` at the end of the docstring.
   Escape a colon in the title as `\:`, which needs a raw docstring.
   Name one or two authors (`Smith and Gossett`), or the first of three or more with `et al.`.
@@ -105,7 +105,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   It doesn't repeat Args, Returns, Raises, the main text or a package convention.
   A docstring has at most one `Note:`, after Raises.
 - **Say it once.** State a point that functions share, such as an argument's layout or a precision caveat, on one of them, and refer to it from the others: "as in :func:`sosfilt`".
-  Likewise, Args don't restate what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
+  Args don't restate what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
   They give what Raises can't: shapes, meaning and sharing.
 - **Every argument explained.** After any edit, a trim included, read the docstring as a first-time user would.
   Every argument says what it does, every pronoun has an antecedent, every citation has its target, and no sentence is a fragment.
@@ -132,7 +132,7 @@ Write signals with brackets.
 | `k_m`, `v_m`, `\lambda_m`; `m` | the reflection and ladder coefficients and log area ratios of a lattice, and its stage index: `k_1, ..., k_M`, `v_0, ..., v_{M_b}` |
 | `A_m(z)`, `\tilde{A}_m(z)` | the stage-`m` polynomial of a lattice and its backward polynomial `z^{-m} \overline{A_m(1 / \bar{z})}` |
 | `e_m[n]`, `\tilde{e}_m[n]` | the forward and backward signals of lattice stage `m` |
-| `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder |
+| `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder; in `polydiv` and `polymul`, the second polynomial's degree |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of normalised lattice stage `m`; `c_j` for junction `j` of a normalised waveguide |
 | `S`, `j` | the number of waveguide sections and its junction index, `j = 0, ..., S`; in the SOS functions, the number of all the filters' sections; in `ctc_loss`, the target length |
 | `R_j`, `L_j`; `R'_j`, `L'_j` | the right-going wave arriving at junction `j` and the left-going one arriving at `j - 1` of a waveguide; the right- and left-going waves leaving junction `j` |

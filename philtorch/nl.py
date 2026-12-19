@@ -275,13 +275,14 @@ def newton_solve(
 
     Args:
         func (Callable): the step :math:`f`, called as
-            ``func(y_prev, x_n, *params)`` on whole sequences or parts of
-            them, with ``y_prev`` holding :math:`y[n - 1]` and ``x_n`` the
-            matching :math:`x[n]`: :attr:`x` cut to the leading dimensions of
-            ``y_prev`` (a tuple stays a tuple). For a 1-D :attr:`init`, it
-            acts elementwise on ``y_prev`` of any shape. Otherwise ``y_prev``
-            has shape :math:`(*, M)`, with any leading dimensions, and it acts
-            on each sample separately and returns the shape of ``y_prev``.
+            ``func(y_prev, x_n, *params)`` on whole sequences or their ends,
+            with ``y_prev`` holding :math:`y[n - 1]` and ``x_n`` the matching
+            :math:`x[n]`: :attr:`x` cut to :math:`(B, N', \dots)`, the leading
+            dimensions of ``y_prev``, with :math:`N' \le N` (a tuple stays a
+            tuple). For a 1-D :attr:`init`, it acts elementwise on ``y_prev``
+            of any shape. Otherwise ``y_prev`` has shape :math:`(*, M)`, with
+            any leading dimensions (:math:`(B, N', M)` here), and it acts on
+            each sample separately and returns the shape of ``y_prev``.
         x (Tensor or tuple of Tensor): the inputs, of shape
             :math:`(B, N, \dots)`, with any number of trailing dimensions.
         init (Tensor): the initial state :math:`y[-1]`, of shape

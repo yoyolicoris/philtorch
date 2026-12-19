@@ -8,7 +8,7 @@ initial states zi of shape (B, M),
 with A of shape (B or 1, N or 1, M, M): shared over the batch, or over time
 (time-invariant), or both. :class:`Recurrence` defines its derivatives once,
 whatever kernel runs: the gradient is the same recurrence backward in time
-over A[t]^H, and the tangent the same recurrence forward, so both are
+over A[n]^H, and the tangent the same recurrence forward, so both are
 differentiable again, to any order. Dynamo can't trace an autograd.Function
 with a jvp, so compiled code calls the kernels' ops directly instead. They
 have gradients registered, so it compiles to one graph, with reverse mode but

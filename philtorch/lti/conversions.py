@@ -763,9 +763,9 @@ def residuez(
 
     Note:
         Unlike :func:`scipy.signal.residuez`, no zero coefficients are
-        trimmed, so the output shapes follow from the input shapes: where
-        SciPy trims a pole at 0 from :attr:`a` when :math:`M_b \ge M`, this
-        raises an error, unless ``delayed_form=True``.
+        trimmed, so the output shapes follow from the input shapes: SciPy
+        trims a pole at 0 from :attr:`a`, while this keeps it, and raises an
+        error when :math:`M_b \ge M` unless ``delayed_form=True``.
 
     Example::
 
@@ -1005,8 +1005,8 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
                  {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
     where :math:`D` is the number of leading zero coefficients of :attr:`b`,
-    capped at :math:`M_b`: :math:`b_0 = \cdots = b_{D-1} = 0`. Each gives a zero
-    at infinity, listed as ``inf`` after the finite zeros
+    capped at :math:`M_b`: :math:`b_0 = \cdots = b_{D-1} = 0`. Each of them
+    gives a zero at infinity, listed as ``inf`` after the finite zeros
     :math:`z_1, \dots, z_{M_b - D}`. The gain :math:`k = b_D` is the first
     coefficient that is not zero; with all of :attr:`b` zero, :math:`D = M_b`,
     :math:`k = b_{M_b} = 0` and the :math:`M_b` zeros are at infinity. The
@@ -2645,13 +2645,15 @@ def sos2pfe(
     :math:`m_1 + \dots + m_U` terms. Each term is delayed by its power
     :math:`j`, so that the powers of a pole at 0 are the taps
     :math:`r_{ij} z^{-j}` of an FIR filter.
-    For simple poles, this is the expansion of :func:`residuez` with
-    ``delayed_form=True``, the delayed form of the one in
+    For simple poles, this is the delayed form of the expansion in
     `Introduction to Digital Filters with Audio Applications`_
     (Smith, 2007), with the FIR part :math:`F(z) = g`. A real :attr:`sos`
     lists one pole of each conjugate pair, that of positive imaginary part,
     which stands for both in :func:`~philtorch.lti.pfefilt`, and its real
-    poles have real residues. A complex :attr:`sos` lists every pole.
+    poles have real residues. A complex :attr:`sos` lists every pole. Up to
+    the order of the poles and those left-out conjugates, the expansion is
+    that of :func:`residuez` with ``delayed_form=True`` on :func:`sos2tf`'s
+    output.
 
     Poles within :attr:`tol` of each other, directly or through a chain of
     such poles, are one group, listed as one pole whose multiplicity is the

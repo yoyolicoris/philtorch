@@ -62,8 +62,8 @@ def fir(
     Raises:
         ValueError: if :attr:`b`, :attr:`zi` and :attr:`x` don't share a dtype
             and a device, if they have the wrong number of dimensions, if a
-            batched argument has a batch size other than that of :attr:`x`, one
-            for an unbatched :attr:`x`, or if the other shapes do not match.
+            batched argument has a batch size other than that of :attr:`x` (one
+            for an unbatched :attr:`x`), or if the other shapes do not match.
 
     Example::
 
@@ -158,8 +158,8 @@ def allpole(
     Raises:
         ValueError: if :attr:`a`, :attr:`zi` and :attr:`x` don't share a dtype
             and a device, if they have the wrong number of dimensions, if a
-            batched argument has a batch size other than that of :attr:`x`, one
-            for an unbatched :attr:`x`, or if the other shapes do not match.
+            batched argument has a batch size other than that of :attr:`x` (one
+            for an unbatched :attr:`x`), or if the other shapes do not match.
         NotImplementedError: if :attr:`x` is floating point or complex but not
             float16, bfloat16, float32, float64, complex32, complex64 or
             complex128.
@@ -274,8 +274,8 @@ def lfilter(
             share a dtype and a device, if they have the wrong number of
             dimensions, if :attr:`form` or :attr:`backend` is unknown, if
             :attr:`zi` is given with ``"df1"`` or ``"tdf1"``, if a batched
-            argument has a batch size other than that of :attr:`x`, one for an
-            unbatched :attr:`x`, if :attr:`zi` has other than :math:`M` states,
+            argument has a batch size other than that of :attr:`x` (one for an
+            unbatched :attr:`x`), if :attr:`zi` has other than :math:`M` states,
             if the numbers of steps differ, or, with the ``"ssm"`` backend, if
             ``unroll_factor`` is below 1.
         TypeError: with the ``"ssm"`` backend, if ``unroll_factor`` is not an
@@ -403,8 +403,8 @@ def latcfilt(
         ValueError: if :attr:`k`, :attr:`v`, :attr:`x` or :attr:`zi` is not
             floating-point or complex, if they don't share a dtype and a device,
             if they have the wrong number of dimensions, if a batched argument
-            has a batch size other than that of :attr:`x`, one for an unbatched
-            :attr:`x`, if the numbers of steps of :attr:`k`, :attr:`v` and
+            has a batch size other than that of :attr:`x` (one for an unbatched
+            :attr:`x`), if the numbers of steps of :attr:`k`, :attr:`v` and
             :attr:`x` differ, if :attr:`v` has no coefficient, if :attr:`zi` has
             a number of states other than :math:`M'`, or if
             :attr:`unroll_factor` is below 1.
@@ -479,7 +479,7 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not floating-point
             or complex, if they don't share a dtype and a device, if they have
             the wrong number of dimensions, if a batched argument has a batch
-            size other than that of :attr:`x`, one for an unbatched :attr:`x`,
+            size other than that of :attr:`x` (one for an unbatched :attr:`x`),
             if the numbers of steps of :attr:`k` and :attr:`x` differ, or if
             :attr:`zi` has a number of states other than :math:`M`.
 
@@ -585,19 +585,19 @@ def waveguide(
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
         indices, or :math:`S + 1` by default. With :attr:`zi`, the tuple of
-        :math:`\mathbf{y}` and the final state, of shape
+        :math:`\mathbf{y}` and the final state, laid out as :attr:`zi`, of shape
         :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
-        shapes :math:`(N, P)` and :math:`(S)` when :attr:`k` (of shape
+        shapes :math:`(N, P)` and :math:`(S)` when the given :attr:`k` (of shape
         :math:`(N, S + 1)`), :attr:`x`, :attr:`gain` and :attr:`zi` are all
         unbatched; a shared :attr:`zi` with batched signals still gives one
         final state per signal. :math:`\mathbf{y}` is empty when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
-            float16, bfloat16, float32 or float64, doesn't share a dtype and a
-            device with the others, or has the wrong number of dimensions; a
-            batched argument has a batch size other than that of :attr:`x`, one
-            for an unbatched :attr:`x`; the numbers of steps of :attr:`k`,
+            float16, bfloat16, float32 or float64, they don't share a dtype and
+            a device, or one has the wrong number of dimensions; a batched
+            argument has a batch size other than that of :attr:`x` (one for an
+            unbatched :attr:`x`); the numbers of steps of :attr:`k`,
             :attr:`x` and :attr:`gain` differ; :attr:`k` has fewer than 2
             junctions; an index is not a 1-D integer tensor on the device of
             :attr:`k` or is out of range; the number of columns of :attr:`x`

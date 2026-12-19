@@ -61,8 +61,8 @@ def comb_filter(
     Raises:
         ValueError: if :attr:`delay` is less than 1, :attr:`a` is not 0-D or
             1-D, :attr:`x` or :attr:`zi` is not 1-D or 2-D, a batched argument
-            has a batch size other than that of :attr:`x`, one for an unbatched
-            :attr:`x`, :attr:`zi` doesn't have :math:`D` states, :attr:`a`,
+            has a batch size other than that of :attr:`x` (one for an unbatched
+            :attr:`x`), :attr:`zi` doesn't have :math:`D` states, :attr:`a`,
             :attr:`x` and :attr:`zi` don't share a dtype and a device, or
             ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
@@ -300,8 +300,8 @@ def fir(
 
     Raises:
         ValueError: if :attr:`b`, :attr:`x` or :attr:`zi` is not 1-D or 2-D, a
-            batched argument has a batch size other than that of :attr:`x`, one
-            for an unbatched :attr:`x`, :attr:`zi` doesn't have :math:`M`
+            batched argument has a batch size other than that of :attr:`x` (one
+            for an unbatched :attr:`x`), :attr:`zi` doesn't have :math:`M`
             states, or :attr:`b`, :attr:`x` and :attr:`zi` don't share a dtype
             and a device.
 
@@ -418,9 +418,9 @@ def lfilter(
             :attr:`a` or :attr:`x` is not 1-D or 2-D, :attr:`zi` is not 1-D or
             2-D or is given to a form or backend that does not take it,
             :attr:`zi` doesn't have :math:`M` states, ``unroll_factor`` is below
-            1, a batched argument has a batch size other than that of :attr:`x`,
-            one for an unbatched :attr:`x`, :attr:`b`, :attr:`x`, :attr:`zi` and
-            a non-empty :attr:`a` don't share a dtype and a device,
+            1, a batched argument has a batch size other than that of :attr:`x`
+            (one for an unbatched :attr:`x`), :attr:`b`, :attr:`x`, :attr:`zi`
+            and a non-empty :attr:`a` don't share a dtype and a device,
             :attr:`backend` is ``"diag_ssm"`` and :attr:`x` is neither
             floating-point nor complex, or, with a non-empty :attr:`a`, is
             bfloat16 without the poles ``L`` (PyTorch has no complex dtype of
@@ -678,9 +678,9 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     Raises:
         ValueError: if :attr:`k`, :attr:`x` or :attr:`zi` is not floating-point
             or complex or not 1-D or 2-D, they don't share a dtype and a device,
-            a batched argument has a batch size other than that of :attr:`x`,
-            one for an unbatched :attr:`x`, or :attr:`zi` has a number of states
-            other than :math:`M`.
+            a batched argument has a batch size other than that of :attr:`x`
+            (one for an unbatched :attr:`x`), or :attr:`zi` has a number of
+            states other than :math:`M`.
 
     Example::
 
@@ -936,19 +936,19 @@ def waveguide(
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
         indices, or :math:`S + 1` by default. With :attr:`zi`, the tuple of
-        :math:`\mathbf{y}` and the final state, of shape
+        :math:`\mathbf{y}` and the final state, laid out as :attr:`zi`, of shape
         :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
         shapes :math:`(N, P)` and :math:`(S)` when the given :attr:`k`,
         :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
-        :attr:`zi` with batched signals still gives one final state per
-        signal. :math:`\mathbf{y}` is empty when :math:`P = 0`.
+        :attr:`zi` with batched signals still gives one final state per signal.
+        :math:`\mathbf{y}` is empty when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
             float16, bfloat16, float32 or float64, they don't share a dtype and
             a device, or one has the wrong number of dimensions; a batched
-            argument has a batch size other than that of :attr:`x`, one for an
-            unbatched :attr:`x`; :attr:`k` has fewer than 2 junctions; an index
+            argument has a batch size other than that of :attr:`x` (one for an
+            unbatched :attr:`x`); :attr:`k` has fewer than 2 junctions; an index
             is not a 1-D integer tensor on the device of :attr:`k` or is out of
             range; the number of columns of :attr:`x` differs from the number of
             input indices; :attr:`gain` or :attr:`zi` has other than :math:`S`
@@ -1607,8 +1607,8 @@ def filtfilt(
             than the padding, :attr:`padmode` is not ``None``, ``"constant"``,
             ``"reflect"``, ``"replicate"`` or ``"circular"``, :attr:`padlen` is
             negative, :attr:`form` is not ``"df2"`` or ``"tdf2"``, a batched
-            argument has a batch size other than that of :attr:`x`, one for an
-            unbatched :attr:`x`, :attr:`b`, :attr:`a` and :attr:`x` don't share
+            argument has a batch size other than that of :attr:`x` (one for an
+            unbatched :attr:`x`), :attr:`b`, :attr:`a` and :attr:`x` don't share
             a dtype and a device, :attr:`x` is not floating point or complex,
             ``backend`` is unknown, ``backend`` is ``"diag_ssm"`` and
             :math:`M_b > M_a` (that backend takes no initial state then, and
