@@ -280,16 +280,16 @@ def newton_solve(
             :math:`x[n]`: :attr:`x` (a tuple stays a tuple) cut to
             :math:`(B', N', \dots)`, the leading dimensions of ``y_prev``,
             with :math:`B' \le B` the batch elements not yet solved and
-            :math:`N' \le N`. For a 1-D :attr:`init`, it acts elementwise on
+            :math:`N' \le N`. For a 1-D :attr:`init`, it acts element-wise on
             ``y_prev`` of any shape. Otherwise ``y_prev`` has shape
             :math:`(*, M)`, with any leading dimensions (:math:`(B', N', M)`
             here), and it acts on each sample separately and returns the shape
             of ``y_prev``.
-        x (Tensor or tuple of Tensor): the inputs, of shape
+        x (Tensor or tuple of Tensors): the inputs, of shape
             :math:`(B, N, \dots)`, with any number of trailing dimensions.
         init (Tensor): the initial state :math:`y[-1]`, of shape
             :math:`(B, M)`, or :math:`(B)` for a scalar recurrence.
-        params (tuple of Tensor, optional): the parameters :math:`\theta`,
+        params (tuple of Tensors, optional): the parameters :math:`\theta`,
             passed to :attr:`func` and :attr:`fprime` as they are and shared
             by every batch element and step. Values that differ per batch
             element go in :attr:`x`, expanded over time if constant.
@@ -318,11 +318,11 @@ def newton_solve(
             as ``unroll_factor``.
 
     Returns:
-        A tuple of two tensors, the trajectory :math:`y[0], \dots, y[N - 1]`,
-        of shape :math:`(B, N, M)` or :math:`(B, N)`, and the number of Newton
-        steps each batch element took, an int64 tensor of shape :math:`(B)` (0
-        if :attr:`y0` already solves the recurrence). The counts are not
-        differentiable.
+        A tuple of two tensors, the trajectory :math:`y[0], \dots, y[N - 1]`, of
+        shape :math:`(B, N, M)` or :math:`(B, N)`, and the number of Newton
+        steps each batch element took, a ``torch.int64`` tensor of shape
+        :math:`(B)` (0 if :attr:`y0` already solves the recurrence). The counts
+        are not differentiable.
 
     Raises:
         ValueError: if :attr:`max_iter` is not positive,

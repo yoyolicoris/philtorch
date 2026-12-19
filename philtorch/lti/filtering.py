@@ -121,7 +121,7 @@ def comb_filter(
 def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
     r"""Construct the initial state of :func:`lfilter` from a signal's past.
 
-    This returns the state, for ``form="tdf2"``, that continues a signal whose
+    This returns the state, for ``form='tdf2'``, that continues a signal whose
     most recent outputs and inputs were :attr:`y` and :attr:`x`, as
     :func:`scipy.signal.lfiltic` does.
 
@@ -197,9 +197,9 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     Scale it by the first input sample for other signals, as
     :func:`filtfilt` does.
 
-    With ``transpose=True``, this is the state for ``form="tdf2"``, the same
+    With ``transpose=True``, this is the state for ``form='tdf2'``, the same
     as :func:`scipy.signal.lfilter_zi`. With ``transpose=False``, it is the
-    state for ``form="df2"``, whose entries depend on :attr:`a` alone: the
+    state for ``form='df2'``, whose entries depend on :attr:`a` alone: the
     solution of :math:`(I - A) \mathbf{z} = \mathbf{e}_1` for the
     :func:`~philtorch.mat.companion` matrix :math:`A`. Its entries are all
     :math:`1 / A(1)`, in number :math:`M_a`, or :math:`\max(M_a, M_b)` with
@@ -214,8 +214,8 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             :math:`(B, M_b + 1)` or :math:`(M_b + 1)`. Required with
             ``transpose=True``; with ``transpose=False`` it sets the number
             of states. Default: ``None``.
-        transpose (bool, optional): return the state for ``form="tdf2"`` if
-            ``True``, or for ``form="df2"`` if ``False``. Default: ``True``.
+        transpose (bool, optional): return the state for ``form='tdf2'`` if
+            ``True``, or for ``form='df2'`` if ``False``. Default: ``True``.
 
     Returns:
         the initial state, of shape :math:`(B, M)` when :attr:`a` or :attr:`b`
@@ -383,24 +383,24 @@ def lfilter(
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
             :math:`(M)`, where :math:`M = \max(M_a, M_b)`. For
-            ``form="tdf2"`` it is SciPy's ``zi`` (see :func:`lfiltic` and
-            :func:`lfilter_zi`); for ``form="df2"``, the direct form II state.
-            ``"df1"`` and ``"tdf1"`` do not take it, nor does ``"diag_ssm"``
+            ``form='tdf2'`` it is SciPy's ``zi`` (see :func:`lfiltic` and
+            :func:`lfilter_zi`); for ``form='df2'``, the direct form II state.
+            ``'df1'`` and ``'tdf1'`` do not take it, nor does ``'diag_ssm'``
             when :math:`M_b > M_a`. Default: ``None``, all zero.
-        form (str, optional): the filter structure: ``"df2"`` or ``"tdf2"``,
-            direct form II or its transpose, or ``"df1"`` or ``"tdf1"``,
-            direct form I or its transpose. Default: ``"tdf2"``.
-        backend (str, optional): ``"ssm"`` runs the filter as a state-space
+        form (str, optional): the filter structure: ``'df2'`` or ``'tdf2'``,
+            direct form II or its transpose, or ``'df1'`` or ``'tdf1'``,
+            direct form I or its transpose. Default: ``'tdf2'``.
+        backend (str, optional): ``'ssm'`` runs the filter as a state-space
             model of the :func:`~philtorch.mat.companion` matrix (see
-            :func:`state_space`). ``"diag_ssm"`` diagonalises it and runs one
+            :func:`state_space`). ``'diag_ssm'`` diagonalises it and runs one
             first-order recurrence per pole (see :func:`diag_state_space`);
-            it supports ``"df2"`` and ``"tdf2"`` only. Default: ``"ssm"``.
+            it supports ``'df2'`` and ``'tdf2'`` only. Default: ``'ssm'``.
         **kwargs: passed to the backend: ``unroll_factor`` (as in
-            :func:`state_space_recursion`) and, for ``"diag_ssm"``, the poles
+            :func:`state_space_recursion`) and, for ``'diag_ssm'``, the poles
             ``L``, the eigenvalues of the state matrix, with its eigenvectors
             ``V`` or ``Vinv`` (see :func:`diag_state_space`), computed from
             ``L`` when neither is given, and ``delayed_form``. When
-            :math:`M_b > M_a`, ``"diag_ssm"`` splits off an FIR part;
+            :math:`M_b > M_a`, ``'diag_ssm'`` splits off an FIR part;
             ``delayed_form=True`` delays the recursive part by
             :math:`M_b - M_a + 1` samples instead. Both give the same output.
 
@@ -413,22 +413,22 @@ def lfilter(
         real outputs with either backend.
 
     Raises:
-        ValueError: if :attr:`form` is unknown or is ``"df1"`` or ``"tdf1"``
-            with ``backend="diag_ssm"``, :attr:`backend` is unknown, :attr:`b`,
+        ValueError: if :attr:`form` is unknown or is ``'df1'`` or ``'tdf1'``
+            with ``backend='diag_ssm'``, :attr:`backend` is unknown, :attr:`b`,
             :attr:`a` or :attr:`x` is not 1-D or 2-D, :attr:`zi` is not 1-D or
             2-D or is given to a form or backend that does not take it,
             :attr:`zi` doesn't have :math:`M` states, ``unroll_factor`` is below
             1, a batched argument has a batch size other than that of :attr:`x`
             (one for an unbatched :attr:`x`), :attr:`b`, :attr:`x`, :attr:`zi`
             and a non-empty :attr:`a` don't share a dtype and a device,
-            :attr:`backend` is ``"diag_ssm"`` and :attr:`x` is neither
+            :attr:`backend` is ``'diag_ssm'`` and :attr:`x` is neither
             floating-point nor complex, or, with a non-empty :attr:`a`, is
-            bfloat16 without the poles ``L`` (PyTorch has no complex dtype of
-            its precision to compute them in).
+            ``torch.bfloat16`` without the poles ``L`` (PyTorch has no complex
+            dtype of its precision to compute them in).
         TypeError: if ``unroll_factor`` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
-            MPS with ``backend="ssm"``.
+            MPS with ``backend='ssm'``.
 
     Note:
         Unlike :func:`scipy.signal.lfilter`, :attr:`b` and :attr:`a` may be
@@ -945,14 +945,15 @@ def waveguide(
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
-            float16, bfloat16, float32 or float64, they don't share a dtype and
-            a device, or one has the wrong number of dimensions; a batched
-            argument has a batch size other than that of :attr:`x` (one for an
-            unbatched :attr:`x`); :attr:`k` has fewer than 2 junctions; an index
-            is not a 1-D integer tensor on the device of :attr:`k` or is out of
-            range; the number of columns of :attr:`x` differs from the number of
-            input indices; :attr:`gain` or :attr:`zi` has other than :math:`S`
-            entries per signal; or :attr:`unroll_factor` is below 1.
+            ``torch.float16``, ``torch.bfloat16``, ``torch.float32`` or
+            ``torch.float64``, they don't share a dtype and a device, or one has
+            the wrong number of dimensions; a batched argument has a batch size
+            other than that of :attr:`x` (one for an unbatched :attr:`x`);
+            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
+            tensor on the device of :attr:`k` or is out of range; the number of
+            columns of :attr:`x` differs from the number of input indices;
+            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
+            signal; or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`S > 128` on CUDA and MPS.
@@ -1051,11 +1052,11 @@ def sosfilt(
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
-            it has no section, :attr:`x` is not 1-D or 2-D, :attr:`zi` is not
-            of the shape given for it above, :attr:`batch_index` is not of
-            shape :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device,
-            or not from 0 to :math:`B - 1`, :attr:`sos`, :attr:`x` and
-            :attr:`zi` don't share a dtype and a device, or
+            it has no section, :attr:`x` is not 1-D or 2-D, :attr:`zi` is not of
+            the shape given for it above, :attr:`batch_index` is not of shape
+            :math:`(S)`, not ``torch.int32`` or ``torch.int64``, not on
+            :attr:`sos`'s device, or not from 0 to :math:`B - 1`, :attr:`sos`,
+            :attr:`x` and :attr:`zi` don't share a dtype and a device, or
             :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
@@ -1199,9 +1200,9 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
-            it has no section, :attr:`batch_index` is not of shape
-            :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device, or
-            negative, or :attr:`sos` is not floating point or complex.
+            it has no section, :attr:`batch_index` is not of shape :math:`(S)`,
+            not ``torch.int32`` or ``torch.int64``, not on :attr:`sos`'s device,
+            or negative, or :attr:`sos` is not floating point or complex.
 
     Example::
 
@@ -1312,18 +1313,18 @@ def pfefilt(
         filter a signal in chunks.
 
     Raises:
-        ValueError: if :attr:`x` is not 1-D or 2-D, :attr:`g` is not 0-D or
-            1-D, :attr:`p` is not 1-D, :attr:`batch_index` or
-            :attr:`multiplicity` is not of shape :math:`(U)`, :attr:`r` is not
-            of shape :math:`(M)`, :attr:`zi` or a batched :attr:`g` has
-            the wrong shape, :attr:`batch_index` or :attr:`multiplicity` isn't
-            int32 or int64 on :attr:`x`'s device, :attr:`batch_index` is out of
+        ValueError: if :attr:`x` is not 1-D or 2-D, :attr:`g` is not 0-D or 1-D,
+            :attr:`p` is not 1-D, :attr:`batch_index` or :attr:`multiplicity` is
+            not of shape :math:`(U)`, :attr:`r` is not of shape :math:`(M)`,
+            :attr:`zi` or a batched :attr:`g` has the wrong shape,
+            :attr:`batch_index` or :attr:`multiplicity` isn't ``torch.int32`` or
+            ``torch.int64`` on :attr:`x`'s device, :attr:`batch_index` is out of
             range, :attr:`multiplicity` is below 1, :attr:`r`, :attr:`p`,
             :attr:`g`, :attr:`zi` and :attr:`x` differ in precision or device,
-            are neither floating-point nor complex, or are bfloat16, which has
-            no complex dtype, :attr:`g` is real and
-            :attr:`x` complex, a real pole has a complex residue or initial
-            state, or :attr:`unroll_factor` is below 1.
+            are neither floating-point nor complex, or are ``torch.bfloat16``,
+            which has no complex dtype, :attr:`g` is real and :attr:`x` complex,
+            a real pole has a complex residue or initial state, or
+            :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
 
     Example::
@@ -1582,19 +1583,19 @@ def filtfilt(
             :math:`(B, M_a)` or :math:`(M_a)`.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         padmode (str or None, optional): how to extend the signal, as a mode of
-            :func:`torch.nn.functional.pad`: ``"reflect"`` is SciPy's
-            ``padtype="even"``, ``"replicate"`` is SciPy's ``"constant"``, and
-            ``"constant"`` pads zeros. ``None`` disables the extension.
-            Default: ``"replicate"``.
+            :func:`torch.nn.functional.pad`: ``'reflect'`` is SciPy's
+            ``padtype='even'``, ``'replicate'`` is SciPy's ``'constant'``, and
+            ``'constant'`` pads zeros. ``None`` disables the extension.
+            Default: ``'replicate'``.
         padlen (int, optional): the number of samples to add at each
             end, less than :math:`N`. Default: ``None``, which uses
             :math:`3 \max(M_a + 1, M_b + 1)`, as SciPy does.
-        method (str, optional): only ``"pad"`` is implemented; ``"gust"``
-            raises :class:`NotImplementedError`. Default: ``"pad"``.
+        method (str, optional): only ``'pad'`` is implemented; ``'gust'``
+            raises ``NotImplementedError``. Default: ``'pad'``.
         irlen (int, optional): unused, for compatibility with SciPy.
             Default: ``None``.
-        form (str, optional): ``"df2"`` or ``"tdf2"``; see :func:`lfilter`.
-            Default: ``"tdf2"``.
+        form (str, optional): ``'df2'`` or ``'tdf2'``; see :func:`lfilter`.
+            Default: ``'tdf2'``.
         **kwargs: passed to :func:`lfilter`, e.g. ``backend`` or
             ``unroll_factor``.
 
@@ -1602,25 +1603,25 @@ def filtfilt(
         the filtered signals, of the shape of :attr:`x`.
 
     Raises:
-        ValueError: if :attr:`method` is not ``"pad"`` or ``"gust"``, :attr:`x`,
+        ValueError: if :attr:`method` is not ``'pad'`` or ``'gust'``, :attr:`x`,
             :attr:`b` or :attr:`a` is not 1-D or 2-D, :attr:`x` is not longer
-            than the padding, :attr:`padmode` is not ``None``, ``"constant"``,
-            ``"reflect"``, ``"replicate"`` or ``"circular"``, :attr:`padlen` is
-            negative, :attr:`form` is not ``"df2"`` or ``"tdf2"``, a batched
+            than the padding, :attr:`padmode` is not ``None``, ``'constant'``,
+            ``'reflect'``, ``'replicate'`` or ``'circular'``, :attr:`padlen` is
+            negative, :attr:`form` is not ``'df2'`` or ``'tdf2'``, a batched
             argument has a batch size other than that of :attr:`x` (one for an
             unbatched :attr:`x`), :attr:`b`, :attr:`a` and :attr:`x` don't share
             a dtype and a device, :attr:`x` is not floating point or complex,
-            ``backend`` is unknown, ``backend`` is ``"diag_ssm"`` and
+            ``backend`` is unknown, ``backend`` is ``'diag_ssm'`` and
             :math:`M_b > M_a` (that backend takes no initial state then, and
             every pass starts from one), or ``unroll_factor`` is below 1.
         TypeError: if ``unroll_factor`` is not an integer.
-        NotImplementedError: if :attr:`method` is ``"gust"``, or, with
+        NotImplementedError: if :attr:`method` is ``'gust'``, or, with
             ``unroll_factor=None``, if no native kernel takes the input, such
             as :math:`\max(M_a, M_b) > 128` (64 complex) on CUDA and MPS with
-            ``backend="ssm"``.
+            ``backend='ssm'``.
 
     Note:
-        SciPy's default ``padtype="odd"`` has no equivalent here.
+        SciPy's default ``padtype='odd'`` has no equivalent here.
 
     Example::
 
@@ -1719,7 +1720,7 @@ def sosfiltfilt(
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         padmode (str or None, optional): how to extend the signal, as in
             :func:`filtfilt`; ``None`` disables the extension, as a
-            :attr:`padlen` of 0 does. Default: ``"replicate"``.
+            :attr:`padlen` of 0 does. Default: ``'replicate'``.
         padlen (int, optional): the number of samples to add at each
             end, less than :math:`N`. Default: ``None``, which uses
             :math:`3 (2K + 1)`, :math:`K` being the number of sections in the
@@ -1737,19 +1738,19 @@ def sosfiltfilt(
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, or
             it has no section, :attr:`x` is not 1-D or 2-D or not longer than
-            the padding, :attr:`batch_index` is not of shape
-            :math:`(S)`, not int32 or int64, not on :attr:`sos`'s device, or
+            the padding, :attr:`batch_index` is not of shape :math:`(S)`, not
+            ``torch.int32`` or ``torch.int64``, not on :attr:`sos`'s device, or
             not from 0 to :math:`B - 1`, :attr:`padmode` is not ``None``,
-            ``"constant"``, ``"reflect"``, ``"replicate"`` or ``"circular"``,
-            :attr:`padlen` is negative, :attr:`sos` and :attr:`x` don't share
-            a dtype and a device, :attr:`x` is not floating point or complex,
-            or :attr:`unroll_factor` is below 1.
+            ``'constant'``, ``'reflect'``, ``'replicate'`` or ``'circular'``,
+            :attr:`padlen` is negative, :attr:`sos` and :attr:`x` don't share a
+            dtype and a device, :attr:`x` is not floating point or complex, or
+            :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
 
     Note:
-        SciPy's default ``padtype="odd"`` has no equivalent here. SciPy's
+        SciPy's default ``padtype='odd'`` has no equivalent here. SciPy's
         default ``padlen`` is shorter than this one when some section's last
         numerator coefficient is 0 and some section's last denominator
         coefficient is 0.

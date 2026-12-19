@@ -157,7 +157,7 @@ def cspline(
         scipy_padding (bool, optional): see :func:`cubic_spline`.
             Default: ``False``.
         lamb (float, optional): the smoothing coefficient; only ``0.0`` is
-            implemented. Default: ``0.0``.
+            implemented. Default: 0.0.
         unroll_factor (int, optional): as in
             :func:`~philtorch.lti.state_space_recursion`. Default: ``None``.
 
@@ -205,14 +205,14 @@ def cubic_spline(
             the signal is extended by mirror symmetry as in
             :func:`scipy.signal.cspline1d`, and the output equals
             :func:`scipy.signal.cspline1d_eval` on the upsampled grid. If
-            ``False``, it is extended like the ``"reflect"`` mode of
+            ``False``, it is extended like the ``'reflect'`` mode of
             :func:`torch.nn.functional.pad`. Default: ``False``.
         parallel_form (bool, optional): how the spline's coefficients are
             computed from :attr:`x`: as the sum of a causal and an anticausal
             filter if ``True``, or as their cascade if ``False``; both give
             the same result. Default: ``True``.
         lamb (float, optional): the smoothing coefficient; only ``0.0`` is
-            implemented. Default: ``0.0``.
+            implemented. Default: 0.0.
         unroll_factor (int, optional): as in
             :func:`~philtorch.lti.state_space_recursion`. Default: ``None``.
 
@@ -408,13 +408,13 @@ def resample(
     This low-passes and interpolates each signal with a sinc of cutoff
     :math:`\rho` times the lower Nyquist frequency, under a Kaiser window of
     shape :math:`\beta` over :math:`N_z` zero crossings per side, as in `A
-    flexible sampling-rate conversion method`_ (Smith and Gossett, 1984).
-    Unlike :func:`scipy.signal.resample`, which takes the number of output
-    samples and treats the signal as periodic, this function takes the two
-    sampling rates, and samples outside :attr:`x` count as zero. The filter
-    also acts at equal rates, where it low-passes at :math:`\rho` times the
-    Nyquist frequency. ``float32`` accumulation may miss the precision targets
-    of ``"HQ"`` and ``"VHQ"``: use ``float64`` for them.
+    flexible sampling-rate conversion method`_ (Smith and Gossett, 1984). Unlike
+    :func:`scipy.signal.resample`, which takes the number of output samples and
+    treats the signal as periodic, this function takes the two sampling rates,
+    and samples outside :attr:`x` count as zero. The filter also acts at equal
+    rates, where it low-passes at :math:`\rho` times the Nyquist frequency.
+    ``torch.float32`` accumulation may miss the precision targets of ``'HQ'``
+    and ``'VHQ'``: use ``torch.float64`` for them.
 
     Derivatives of any order exist in :attr:`x`, and in :attr:`rolloff` and
     :attr:`beta` when they are 0-D tensors.
@@ -428,19 +428,19 @@ def resample(
             soxr's), with the parameters :math:`\rho`, :math:`\beta` and
             :math:`N_z`:
 
-            - ``"LQ"``: 16-bit precision (:math:`\rho = 0.8381`,
+            - ``'LQ'``: 16-bit precision (:math:`\rho = 0.8381`,
               :math:`\beta \approx 10.32`, :math:`N_z = 18`);
-            - ``"MQ"``: 16-bit precision (:math:`\rho = 0.9579`,
+            - ``'MQ'``: 16-bit precision (:math:`\rho = 0.9579`,
               :math:`\beta \approx 10.32`, :math:`N_z = 76`);
-            - ``"HQ"``: 20-bit precision (:math:`\rho = 0.9569`,
+            - ``'HQ'``: 20-bit precision (:math:`\rho = 0.9569`,
               :math:`\beta \approx 12.97`, :math:`N_z = 92`);
-            - ``"VHQ"``: 28-bit precision (:math:`\rho = 0.9557`,
+            - ``'VHQ'``: 28-bit precision (:math:`\rho = 0.9557`,
               :math:`\beta \approx 18.28`, :math:`N_z = 126`);
             - ``None``: require explicit :attr:`rolloff`, :attr:`beta` and
               :attr:`num_zeros`.
 
             Explicit :attr:`rolloff`, :attr:`beta` or :attr:`num_zeros`
-            override the preset's values. Default: ``"HQ"``.
+            override the preset's values. Default: ``'HQ'``.
         rolloff (float or Tensor, optional): the filter cutoff
             :math:`\rho \in (0, 1]` as a fraction of the lower Nyquist
             frequency. Default: ``None``, the preset's.
@@ -467,8 +467,9 @@ def resample(
             :attr:`num_zeros` is not an integer of at least 1, or if the
             filter would hold more than :math:`2^{22}` coefficients: raise
             :attr:`rolloff`, lower :attr:`num_zeros`, or approximate the ratio.
-        NotImplementedError: on CUDA, if :attr:`x` is not float16, bfloat16,
-            float32 or float64, which the kernel takes.
+        NotImplementedError: on CUDA, if :attr:`x` is not ``torch.float16``,
+            ``torch.bfloat16``, ``torch.float32`` or ``torch.float64``, which
+            the kernel takes.
 
     Note:
         A tensor :attr:`rolloff` costs a host sync and a graph break under

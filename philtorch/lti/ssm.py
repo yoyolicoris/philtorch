@@ -465,15 +465,15 @@ def diag_state_space(
         ValueError: if :attr:`x` is not 2-D or 3-D, if neither :attr:`L` nor
             :attr:`A` is given, if :attr:`V` or :attr:`Vinv` is given without
             :attr:`L`, if :attr:`A` is given with :attr:`L`, if :attr:`A` is
-            bfloat16 (PyTorch has no complex dtype of its precision to compute
-            the eigenvalues in), if both :attr:`C` and :attr:`out_idx` are
-            given, if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`, :attr:`zi`
+            ``torch.bfloat16`` (PyTorch has no complex dtype of its precision to
+            compute the eigenvalues in), if both :attr:`C` and :attr:`out_idx`
+            are given, if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`, :attr:`zi`
             and :attr:`x` don't share a dtype and a device, if :attr:`L`,
-            :attr:`V` and :attr:`Vinv` don't share a dtype and a device, or
-            have neither the dtype of :attr:`x` nor, with :attr:`V` or
-            :attr:`Vinv`, its complex dtype, if :attr:`D` gives a different
-            number of outputs from :attr:`C`, :attr:`out_idx` or the states, if
-            the shapes do not match, or if :attr:`unroll_factor` is below 1.
+            :attr:`V` and :attr:`Vinv` don't share a dtype and a device, or have
+            neither the dtype of :attr:`x` nor, with :attr:`V` or :attr:`Vinv`,
+            its complex dtype, if :attr:`D` gives a different number of outputs
+            from :attr:`C`, :attr:`out_idx` or the states, if the shapes do not
+            match, or if :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.

@@ -147,12 +147,12 @@ def dtw(
         y (Tensor, optional): the second sequences' frames, of shape
             :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
         step_pattern (str, optional): the steps a path may take, as (row,
-            column) increments: ``"symmetric"`` for (1, 0), (0, 1) and (1, 1);
-            ``"asymmetric"`` for (1, 0) and (1, 1) only, so that every frame of
+            column) increments: ``'symmetric'`` for (1, 0), (0, 1) and (1, 1);
+            ``'asymmetric'`` for (1, 0) and (1, 1) only, so that every frame of
             the first sequence matches exactly one frame of the second (a
-            pair with :math:`N_b < M_b` has no path); ``"orthogonal"`` for
+            pair with :math:`N_b < M_b` has no path); ``'orthogonal'`` for
             (1, 0) and (0, 1) only, so that every path has :math:`N + M - 1`
-            cells. Default: ``"symmetric"``.
+            cells. Default: ``'symmetric'``.
         diagonal_weight (float, optional): :math:`w > 0`, the weight of a
             diagonal step's cost in the symmetric steps. 1 favours diagonal
             paths, which sum fewer costs; 2 weighs each step's cost by how far
@@ -162,7 +162,7 @@ def dtw(
             (Sakoe and Chiba, 1978), "symmetric2" in `Computing and
             Visualizing Dynamic Time Warping Alignments in R: The dtw
             Package`_ (Giorgino, 2009). Default: 1.
-        lengths (tuple of Tensor, optional): each pair's lengths
+        lengths (tuple of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, two integer tensors of shape :math:`(B)`, for
             batches of sequences padded to :math:`N` and :math:`M`; the
             distance is then :math:`D[N_b - 1, M_b - 1]`. Padding costs don't
@@ -743,18 +743,18 @@ def dtw_path(
         x (Tensor, optional): as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): as in :func:`dtw`. Default: ``None``.
         step_pattern (str, optional): as in :func:`dtw`. Default:
-            ``"symmetric"``.
+            ``'symmetric'``.
         diagonal_weight (float, optional): as in :func:`dtw`. Default: 1.
-        lengths (tuple of Tensor, optional): as in :func:`dtw`. Default:
+        lengths (tuple of Tensors, optional): as in :func:`dtw`. Default:
             ``None``.
         band (float, optional): as in :func:`dtw`. Default: ``None``.
 
     Returns:
         A tuple of two tensors, the distances, of shape :math:`(B)`, of the
         dtype that :func:`dtw` gives, ``inf`` for a pair with no path, and the
-        paths, an int64 tensor of shape :math:`(B, N + M - 1, 2)` of the cells
-        in order, padded with -1 past each pair's path, all -1 for a pair with
-        none.
+        paths, a ``torch.int64`` tensor of shape :math:`(B, N + M - 1, 2)` of
+        the cells in order, padded with -1 past each pair's path, all -1 for a
+        pair with none.
 
     Raises:
         ValueError: as :func:`dtw` does for these arguments.
@@ -855,7 +855,7 @@ def soft_dtw_divergence(
             distances, as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
             :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
-        lengths (tuple of Tensor, optional): each pair's lengths
+        lengths (tuple of Tensors, optional): each pair's lengths
             :math:`(N_b, M_b)`, as in :func:`dtw`. Default: ``None``, the
             full lengths.
         **kwargs: the other keyword arguments of :func:`dtw`.

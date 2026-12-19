@@ -48,22 +48,22 @@ def ctc_loss(
             each target's length, or of shape :math:`(\sum_b S_b)`, the
             targets concatenated; :math:`(S)` for one sequence. Not
             :attr:`blank`.
-        input_lengths (Tensor or tuple of int): each sequence's number of
+        input_lengths (Tensor or tuple of ints): each sequence's number of
             frames, of shape :math:`(B)`, or :math:`()` for one sequence.
-        target_lengths (Tensor or tuple of int): each target's number of
+        target_lengths (Tensor or tuple of ints): each target's number of
             labels, of shape :math:`(B)`, or :math:`()` for one sequence.
             With concatenated targets, a tensor's values size the padded
             targets, which breaks a :func:`torch.compile` graph.
         blank (int, optional): the blank class. Default: 0.
-        reduction (str, optional): ``"none"`` for the losses, ``"mean"`` for
+        reduction (str, optional): ``'none'`` for the losses, ``'mean'`` for
             the mean over the batch of the losses divided by their target
-            lengths, or ``"sum"``. Default: ``"mean"``.
+            lengths, or ``'sum'``. Default: ``'mean'``.
         zero_infinity (bool, optional): if ``True``, zeroes the infinite
             losses, of targets that no path of their frames can read; their
             gradients are zero either way. Default: ``False``.
 
     Returns:
-        the losses, of shape :math:`(B)` with ``reduction="none"``
+        the losses, of shape :math:`(B)` with ``reduction='none'``
         (:math:`()` for one sequence), else a scalar.
 
     Raises:
@@ -134,16 +134,16 @@ def forced_align(
     Args:
         log_probs (Tensor): as in :func:`ctc_loss`.
         targets (Tensor): as in :func:`ctc_loss`.
-        input_lengths (Tensor or tuple of int): as in :func:`ctc_loss`.
-        target_lengths (Tensor or tuple of int): as in :func:`ctc_loss`.
+        input_lengths (Tensor or tuple of ints): as in :func:`ctc_loss`.
+        target_lengths (Tensor or tuple of ints): as in :func:`ctc_loss`.
         blank (int, optional): as in :func:`ctc_loss`. Default: 0.
 
     Returns:
         A tuple of two tensors, each frame's label, :attr:`blank` included, an
-        int64 tensor of shape :math:`(B, T)`, and its log-probability, of shape
-        :math:`(B, T)`; :math:`(T)` each for one sequence. Past each sequence's
-        frames, and for a target that no path of its frames can read, the
-        labels are -1 and the log-probabilities 0. Neither carries a
+        ``torch.int64`` tensor of shape :math:`(B, T)`, and its log-probability,
+        of shape :math:`(B, T)`; :math:`(T)` each for one sequence. Past each
+        sequence's frames, and for a target that no path of its frames can read,
+        the labels are -1 and the log-probabilities 0. Neither carries a
         gradient.
 
     Raises:

@@ -50,7 +50,7 @@ pixi run cycles
 ## Spelling
 
 Write British English, with *-ise* spellings (*normalise*, *behaviour*, *centre*), in names, docstrings, comments, messages and documentation.
-Fix older American spellings when a change touches that code, not in a pull request of their own.
+Fix older American spellings in code a change touches, not in a pull request of their own.
 Words from elsewhere keep their spelling: PyTorch, NumPy and SciPy names such as `torch.nn.functional.normalize`, quotations and cited titles.
 Markdown files have one sentence per line; convert an older one when a change touches it.
 `tests/test_guides.py` keeps this file, `README.md`, `AGENTS.md` and `CLAUDE.md` within 2,500 words each.
@@ -64,14 +64,14 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Math:** write inline math as `` :math:`...` `` and equations in a `.. math::` block.
   Use a raw `r"""` docstring.
   Write shapes as math, such as `` :math:`(*, N, M)` ``, where `*` is zero or more batch dimensions.
-- **References:** `` :attr:`x` `` for arguments, `` :func:`philtorch.lti.lfilter` `` for functions, double backticks for other code.
+- **References:** `` :attr:`x` `` for arguments, `` :func:`philtorch.lti.lfilter` `` for functions, double backticks for other code: `` ``torch.float32`` ``, `` ``'tdf2'`` ``.
   Single backticks render italic.
 - **Citations:** cite as `` `Title`_ (Author, Year) `` in the text, with the target `` .. _Title: URL `` at the end of the docstring.
   Escape a colon in the title as `\:`, which needs a raw docstring.
   Name one or two authors (`Smith and Gossett`), or the first of three or more with `et al.`.
   Link the published version (a DOI or the proceedings) rather than a preprint when one exists.
 - **Args:** `name (type): description`, with a lowercase description.
-  Use PyTorch's types: `tuple of int`, `Tensor or None`, `str` not `string`.
+  Use PyTorch's types: `tuple of ints`, `Tensor or None`, `str` not `string`.
   Add `optional` after the type of an argument with a default, and end its description with `Default: ...`.
 - **Returns and Raises:** give the shapes, and the dtype and device when they aren't the input's.
   List the exceptions bad input triggers, `NotImplementedError` included, but not `TypeError` for an unknown keyword.
@@ -87,7 +87,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Examples:** add an `Example::` block of doctests where it helps; they assume `torch` is imported.
   Start each case with a comment stating it in the docstring's notation, such as `# (1 + z^-1) / (1 - 0.5 z^-1)`.
   Add the module to `MODULES` in `tests/test_docstrings.py`, which runs every example, or for Triton code to `CUDA_MODULES` in `tests/test_docstrings_cuda.py`, which runs on CUDA machines only.
-  Load a module with `importlib.import_module` when a function of the same name shadows it, as `philtorch.align.dtw` does.
+  Load a module that a same-named function shadows with `importlib.import_module`, as for `philtorch.align.dtw`.
 
 ### Content
 

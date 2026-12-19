@@ -161,8 +161,9 @@ def allpole(
             batched argument has a batch size other than that of :attr:`x` (one
             for an unbatched :attr:`x`), or if the other shapes do not match.
         NotImplementedError: if :attr:`x` is floating point or complex but not
-            float16, bfloat16, float32, float64, complex32, complex64 or
-            complex128.
+            ``torch.float16``, ``torch.bfloat16``, ``torch.float32``,
+            ``torch.float64``, ``torch.complex32``, ``torch.complex64`` or
+            ``torch.complex128``.
         RuntimeError: on CUDA and MPS, if :math:`M` is larger than 1024.
 
     Example::
@@ -221,20 +222,20 @@ def lfilter(
     computes what :func:`philtorch.lti.lfilter` does. With time-varying ones,
     the forms are different filters:
 
-    - ``"df1"``, direct form I:
+    - ``'df1'``, direct form I:
       :math:`v[n] = \sum_{i=0}^{M_b} b_i[n]\, x[n - i]` and
       :math:`y[n] = v[n] - \sum_{j=1}^{M_a} a_j[n]\, y[n - j]`.
-    - ``"df2"``, direct form II:
+    - ``'df2'``, direct form II:
       :math:`w[n] = x[n] - \sum_{j=1}^{M_a} a_j[n]\, w[n - j]` and
       :math:`y[n] = \sum_{i=0}^{M_b} b_i[n]\, w[n - i]`.
-    - ``"tdf2"``, transposed direct form II, with
+    - ``'tdf2'``, transposed direct form II, with
       :math:`M = \max(M_a, M_b)` states and :math:`s_{M+1} = 0`:
 
       .. math::
           y[n] &= b_0[n]\, x[n] + s_1[n], \\
           s_i[n + 1] &= s_{i+1}[n] + b_i[n]\, x[n] - a_i[n]\, y[n].
 
-    - ``"tdf1"``, transposed direct form I: :func:`allpole` then
+    - ``'tdf1'``, transposed direct form I: :func:`allpole` then
       :func:`fir`, both with ``transpose=True``.
 
     The transposed forms update each state with the coefficients at that
@@ -247,20 +248,20 @@ def lfilter(
             leading 1, of shape :math:`(B, N, M_a)` or :math:`(N, M_a)`.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
-            :math:`(M)`, where :math:`M = \max(M_a, M_b)`. For ``"tdf2"``, the
-            states :math:`s_i[0]`; for ``"df2"``, the past values of :math:`w`
-            newest first, :math:`w[-1], \dots, w[-M]`. ``"df1"`` and
-            ``"tdf1"`` do not take it. Default: ``None``, all zero.
-        form (str, optional): ``"df2"``, ``"tdf2"``, ``"df1"`` or
-            ``"tdf1"``. Default: ``None``, which uses ``"tdf2"`` with the
-            ``"ssm"`` backend and ``"df2"`` with ``"torchlpc"``.
-        backend (str, optional): ``"ssm"`` runs the filter as a state-space
+            :math:`(M)`, where :math:`M = \max(M_a, M_b)`. For ``'tdf2'``, the
+            states :math:`s_i[0]`; for ``'df2'``, the past values of :math:`w`
+            newest first, :math:`w[-1], \dots, w[-M]`. ``'df1'`` and
+            ``'tdf1'`` do not take it. Default: ``None``, all zero.
+        form (str, optional): ``'df2'``, ``'tdf2'``, ``'df1'`` or
+            ``'tdf1'``. Default: ``None``, which uses ``'tdf2'`` with the
+            ``'ssm'`` backend and ``'df2'`` with ``'torchlpc'``.
+        backend (str, optional): ``'ssm'`` runs the filter as a state-space
             model of the :func:`~philtorch.mat.companion` matrices (see
-            :func:`state_space`); ``"torchlpc"`` runs :func:`allpole` and
-            :func:`fir`, and has no ``"tdf2"``. Default: ``"ssm"``.
-        **kwargs: ``unroll_factor`` for the ``"ssm"`` backend, as in
+            :func:`state_space`); ``'torchlpc'`` runs :func:`allpole` and
+            :func:`fir`, and has no ``'tdf2'``. Default: ``'ssm'``.
+        **kwargs: ``unroll_factor`` for the ``'ssm'`` backend, as in
             :func:`philtorch.lti.state_space_recursion`; ignored by
-            ``"torchlpc"``.
+            ``'torchlpc'``.
 
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
@@ -273,20 +274,21 @@ def lfilter(
         ValueError: if :attr:`b`, :attr:`a`, :attr:`zi` and :attr:`x` don't
             share a dtype and a device, if they have the wrong number of
             dimensions, if :attr:`form` or :attr:`backend` is unknown, if
-            :attr:`zi` is given with ``"df1"`` or ``"tdf1"``, if a batched
+            :attr:`zi` is given with ``'df1'`` or ``'tdf1'``, if a batched
             argument has a batch size other than that of :attr:`x` (one for an
             unbatched :attr:`x`), if :attr:`zi` has other than :math:`M` states,
-            if the numbers of steps differ, or, with the ``"ssm"`` backend, if
+            if the numbers of steps differ, or, with the ``'ssm'`` backend, if
             ``unroll_factor`` is below 1.
-        TypeError: with the ``"ssm"`` backend, if ``unroll_factor`` is not an
+        TypeError: with the ``'ssm'`` backend, if ``unroll_factor`` is not an
             integer.
-        NotImplementedError: with ``backend="ssm"`` and
-            ``unroll_factor=None``, if no native kernel takes the input, such
-            as :math:`M > 128` (64 complex) on CUDA and MPS; with
-            ``backend="torchlpc"``, for ``form="tdf2"`` or an :attr:`x` that is
-            floating point or complex but not float16, bfloat16, float32,
-            float64, complex32, complex64 or complex128.
-        RuntimeError: with ``backend="torchlpc"``, on CUDA and MPS, if the order
+        NotImplementedError: with ``backend='ssm'`` and ``unroll_factor=None``,
+            if no native kernel takes the input, such as :math:`M > 128` (64
+            complex) on CUDA and MPS; with ``backend='torchlpc'``, for
+            ``form='tdf2'`` or an :attr:`x` that is floating point or complex
+            but not ``torch.float16``, ``torch.bfloat16``, ``torch.float32``,
+            ``torch.float64``, ``torch.complex32``, ``torch.complex64`` or
+            ``torch.complex128``.
+        RuntimeError: with ``backend='torchlpc'``, on CUDA and MPS, if the order
             of :attr:`a` is larger than 1024.
 
     Example::
@@ -594,16 +596,17 @@ def waveguide(
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
-            float16, bfloat16, float32 or float64, they don't share a dtype and
-            a device, or one has the wrong number of dimensions; a batched
-            argument has a batch size other than that of :attr:`x` (one for an
-            unbatched :attr:`x`); the numbers of steps of :attr:`k`,
-            :attr:`x` and :attr:`gain` differ; :attr:`k` has fewer than 2
-            junctions; an index is not a 1-D integer tensor on the device of
-            :attr:`k` or is out of range; the number of columns of :attr:`x`
-            differs from the number of input indices; :attr:`zi` has other than
-            :math:`S` entries per signal, or :attr:`gain` other than :math:`S`
-            per step; or :attr:`unroll_factor` is below 1.
+            ``torch.float16``, ``torch.bfloat16``, ``torch.float32`` or
+            ``torch.float64``, they don't share a dtype and a device, or one has
+            the wrong number of dimensions; a batched argument has a batch size
+            other than that of :attr:`x` (one for an unbatched :attr:`x`); the
+            numbers of steps of :attr:`k`, :attr:`x` and :attr:`gain` differ;
+            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
+            tensor on the device of :attr:`k` or is out of range; the number of
+            columns of :attr:`x` differs from the number of input indices;
+            :attr:`zi` has other than :math:`S` entries per signal, or
+            :attr:`gain` other than :math:`S` per step; or :attr:`unroll_factor`
+            is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`S > 128` on CUDA and MPS.

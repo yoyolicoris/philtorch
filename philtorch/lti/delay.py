@@ -157,7 +157,7 @@ def delay_state_space(
     :attr:`absorption_zi`, and :math:`\Gamma` for the filters of all lines,
     with transfer function
     :math:`\Gamma(z) = \operatorname{diag}(\gamma_i(z))`.
-    :attr:`absorption_position` places the filters. With ``"delay"``, the
+    :attr:`absorption_position` places the filters. With ``'delay'``, the
     default, the filtered output replaces :math:`\mathbf{s}` on the right of
     both equations, so :math:`A`, :math:`C` and :attr:`out_idx` all see it:
 
@@ -168,7 +168,7 @@ def delay_state_space(
     .. image:: /figures/delay_state_space_delay.svg
         :alt: The filters after the delay lines, seen by A and C.
 
-    With ``"matrix"``, only the feedback path is filtered, after :math:`A`, and
+    With ``'matrix'``, only the feedback path is filtered, after :math:`A`, and
     :math:`\mathbf{y}` is as without filters:
 
     .. math::
@@ -177,8 +177,8 @@ def delay_state_space(
     .. image:: /figures/delay_state_space_matrix.svg
         :alt: The filters after A, on the feedback path only.
 
-    With ``"feedback"``, as in `Optimizing tiny colorless feedback delay
-    networks`_ (Dal Santo et al., 2025), the recursion is that of ``"delay"``,
+    With ``'feedback'``, as in `Optimizing tiny colorless feedback delay
+    networks`_ (Dal Santo et al., 2025), the recursion is that of ``'delay'``,
     but :math:`\mathbf{y}` is as without filters:
 
     .. math::
@@ -196,7 +196,7 @@ def delay_state_space(
         x (Tensor): inputs, of shape :math:`(\text{batch}, N)` or
             :math:`(\text{batch}, N, F)`: :math:`\text{batch}` signals of
             :math:`N` samples, each sample a scalar or :math:`F` features.
-        delays (int, tuple of int or Tensor): the positive integer delay
+        delays (int, tuple of ints or Tensor): the positive integer delay
             lengths :math:`m_i` of the :math:`M` lines, as Python, NumPy or
             integer tensor values; a scalar gives a single delay line.
         B (Tensor, optional): see :func:`state_space`. Default: ``None``: a
@@ -206,7 +206,7 @@ def delay_state_space(
             which outputs every delay line.
         D (Tensor, optional): see :func:`state_space`. Default: ``None``, no
             feedthrough.
-        zi (tuple of Tensor, optional): the first outputs of each delay line,
+        zi (tuple of Tensors, optional): the first outputs of each delay line,
             :math:`s_i[0], \dots, s_i[m_i - 1]`, as one queue per line, of
             shape :math:`(m_i)` or :math:`(\text{batch}, m_i)`. Default:
             ``None``, all zero.
@@ -229,8 +229,8 @@ def delay_state_space(
             :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`. Gains have
             no state. Default: ``None``, all zero.
         absorption_position (str, optional): where the filters are:
-            ``"delay"``, ``"matrix"`` or ``"feedback"``, as above. Default:
-            ``"delay"``.
+            ``'delay'``, ``'matrix'`` or ``'feedback'``, as above. Default:
+            ``'delay'``.
         unroll_factor (int, optional): as in :func:`state_space_recursion`,
             for the filters' recursion, which runs on blocks of at most
             :attr:`block_size` samples. Gains ignore it. Default: ``None``.
@@ -267,10 +267,10 @@ def delay_state_space(
             it has no section; if :attr:`absorption_zi` is not of shape
             :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`, or is given
             with gains; if :attr:`absorption_zi`, :attr:`unroll_factor` or an
-            :attr:`absorption_position` other than ``"delay"`` is given
+            :attr:`absorption_position` other than ``'delay'`` is given
             without :attr:`absorption`; if :attr:`unroll_factor` is below 1;
-            if :attr:`absorption_position` is not ``"delay"``, ``"matrix"``
-            or ``"feedback"``; if two batched arguments have different batch
+            if :attr:`absorption_position` is not ``'delay'``, ``'matrix'``
+            or ``'feedback'``; if two batched arguments have different batch
             sizes; or if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`,
             :attr:`x`, a queue in :attr:`zi`, :attr:`absorption` and
             :attr:`absorption_zi` don't share a dtype and a device.

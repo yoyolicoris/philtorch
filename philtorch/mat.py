@@ -208,7 +208,8 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
         poles (Tensor): the poles, a floating or complex tensor of shape
             :math:`(*, U)`.
         multiplicity (Tensor): the multiplicities :math:`m_i \ge 1`, an
-            int32 or int64 tensor of shape :math:`(U)`, shared by the batch.
+            ``torch.int32`` or ``torch.int64`` tensor of shape :math:`(U)`,
+            shared by the batch.
 
     Returns:
         the matrices, of shape :math:`(*, M, M)`, with the dtype and device of
@@ -216,9 +217,9 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
 
     Raises:
         ValueError: if :attr:`poles` is 0-D or not floating or complex.
-        ValueError: if :attr:`multiplicity` is not int32 or int64, is not
-            on the device of :attr:`poles`, is not of shape :math:`(U)`, or
-            has an entry below 1.
+        ValueError: if :attr:`multiplicity` is not ``torch.int32`` or
+            ``torch.int64``, is not on the device of :attr:`poles`, is not of
+            shape :math:`(U)`, or has an entry below 1.
 
     Example::
 

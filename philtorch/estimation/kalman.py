@@ -373,7 +373,7 @@ def kalman_filter(
         A named tuple ``(means, covs, log_likelihood)`` of the filtered means,
         of shape :math:`(B, N, M)`, the filtered covariances, of shape
         :math:`(B, N, M, M)`, and the log-likelihood, of shape :math:`(B)`,
-        real for complex inputs (float64 for complex128).
+        real for complex inputs (``torch.float64`` for ``torch.complex128``).
 
     Raises:
         ValueError: if :attr:`y` is not 3-D, :attr:`A` is not square, a
@@ -439,8 +439,8 @@ def kalman_smoother(
         smoothed means and covariances, of shapes :math:`(B, N, M)` and
         :math:`(B, N, M, M)`, the cross-covariances, of shape
         :math:`(B, N - 1, M, M)`, empty when :math:`N = 1`, and the
-        log-likelihood, of shape :math:`(B)`, real for complex inputs (float64
-        for complex128).
+        log-likelihood, of shape :math:`(B)`, real for complex inputs
+        (``torch.float64`` for ``torch.complex128``).
 
     Raises:
         ValueError: as :func:`kalman_filter` does for these arguments.
@@ -506,9 +506,9 @@ def kalman_em_step(
 
     Returns:
         A tuple of two items, the log-likelihood of the given parameters, of
-        shape :math:`(B)`, real for complex inputs (float64 for complex128),
-        and the new ``(A, C, Q, R, m0, P0)``, each in the layout it was
-        given.
+        shape :math:`(B)`, real for complex inputs (``torch.float64`` for
+        ``torch.complex128``), and the new ``(A, C, Q, R, m0, P0)``, each in the
+        layout it was given.
 
     Raises:
         ValueError: if :attr:`y` has no signal or fewer than two steps, or a

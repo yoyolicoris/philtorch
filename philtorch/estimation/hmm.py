@@ -540,7 +540,7 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
         A tuple of two tensors, the best joint log-probability
         :math:`\max \log p(z[0], \dots, z[N - 1], y[0], \dots, y[N - 1])`,
         of shape :math:`(B)`, and the states :math:`z[0], \dots, z[N - 1]`
-        of that path, an int64 tensor of shape :math:`(B, N)`. With
+        of that path, a ``torch.int64`` tensor of shape :math:`(B, N)`. With
         :math:`N = 0`, the score is 0 and the path is empty.
 
     Raises:
