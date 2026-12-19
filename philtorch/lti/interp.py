@@ -15,6 +15,7 @@ from .._ops import (
     _resample_setup_context,
     _tap_columns,
 )
+from ..utils import _accumulation_dtype
 from .delay import _as_int
 from .recur import linear_recurrence
 
@@ -271,8 +272,9 @@ def cubic_spline(
         unroll_factor=unroll_factor,
     )
 
-    kernel_idx = torch.arange(-2, 2, 1 / m, device=x.device, dtype=x.dtype).reshape(4, m)
-    kernel = _cubic_spline_kernel(kernel_idx).flip(0).T
+    acc_dtype = _accumulation_dtype(x.dtype)
+    kernel_idx = torch.arange(-2 * m, 2 * m, device=x.device, dtype=acc_dtype) / m
+    kernel = _cubic_spline_kernel(kernel_idx.to(x.dtype).reshape(4, m)).flip(0).T
 
     interped = F.conv1d(
         (
