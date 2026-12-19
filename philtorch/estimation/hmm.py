@@ -373,7 +373,7 @@ def _predicted_and_backward(
 
 
 def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[Tensor, Tensor]:
-    r"""Filter a hidden Markov model: its log-likelihood and filtered posteriors.
+    r"""Filter a hidden Markov model: log-likelihood and filtered posteriors.
 
     For a hidden Markov model with states :math:`z[0], \dots, z[N - 1]` and
     measurements :math:`y[0], \dots, y[N - 1]`, where :math:`y[n]` is emitted
@@ -408,12 +408,11 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
             :math:`(B, K)`.
 
     Returns:
-        tuple of Tensor: the log-likelihood, of shape :math:`(B)`, and the
-        filtered log-probabilities, of shape :math:`(B, N, K)`. If no state
-        can emit some :math:`y[n]`, the log-likelihood is ``-inf``, and so
-        are the log-probabilities from step :math:`n` on. With
-        :math:`N = 0`, the log-likelihood is 0 and the log-probabilities are
-        empty.
+        the log-likelihood, of shape :math:`(B)`, and the filtered
+        log-probabilities, of shape :math:`(B, N, K)`. If no state can emit
+        some :math:`y[n]`, the log-likelihood is ``-inf``, and so are the
+        log-probabilities from step :math:`n` on. With :math:`N = 0`, the
+        log-likelihood is 0 and the log-probabilities are empty.
 
     Raises:
         ValueError: if the inputs are not CUDA tensors, have unsupported
@@ -478,11 +477,10 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
         log_init (Tensor): as in :func:`hmm_filter`.
 
     Returns:
-        tuple of Tensor: the log-likelihood, of shape :math:`(B)`, and the
-        posterior log-probabilities, of shape :math:`(B, N, K)`. If no state
-        can emit some :math:`y[n]`, all of them are ``-inf``. With
-        :math:`N = 0`, the log-likelihood is 0 and the log-probabilities are
-        empty.
+        the log-likelihood, of shape :math:`(B)`, and the posterior
+        log-probabilities, of shape :math:`(B, N, K)`. If no state can emit
+        some :math:`y[n]`, all of them are ``-inf``. With :math:`N = 0`, the
+        log-likelihood is 0 and the log-probabilities are empty.
 
     Raises:
         ValueError: as :func:`hmm_filter` does for these arguments.
@@ -542,11 +540,11 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
         log_init (Tensor): as in :func:`hmm_filter`.
 
     Returns:
-        tuple of Tensor: the best joint log-probability
+        the best joint log-probability
         :math:`\max \log p(z[0], \dots, z[N - 1], y[0], \dots, y[N - 1])`,
         of shape :math:`(B)`, and the states :math:`z[0], \dots, z[N - 1]`
-        of that path, of shape :math:`(B, N)`. With :math:`N = 0`, the score
-        is 0 and the path is empty.
+        of that path, an int64 tensor of shape :math:`(B, N)`. With
+        :math:`N = 0`, the score is 0 and the path is empty.
 
     Raises:
         ValueError: as :func:`hmm_filter` does for these arguments.
@@ -609,11 +607,11 @@ def hmm_em_step(
             :math:`(K)`, or per signal, :math:`(B, K)`.
 
     Returns:
-        (Tensor, tuple of Tensor, Tensor): the log-likelihood of the
-        given parameters, of shape :math:`(B)`; the new :attr:`log_trans` and
-        :attr:`log_init`, of the shapes given; and the posterior
-        probabilities :math:`p(z[n] = k \mid y[0], \dots, y[N - 1])`, of
-        shape :math:`(B, N, K)`.
+        the log-likelihood of the given parameters, of shape :math:`(B)`; the
+        new :attr:`log_trans` and :attr:`log_init`, of the shapes given, as a
+        tuple; and the posterior probabilities
+        :math:`p(z[n] = k \mid y[0], \dots, y[N - 1])`, of shape
+        :math:`(B, N, K)`.
 
     Raises:
         ValueError: if the inputs are not CUDA tensors, have unsupported

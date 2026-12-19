@@ -58,7 +58,6 @@ Markdown files have one sentence per line; convert an older one when a change to
 ## Docstrings
 
 Public functions follow [PyTorch's docstring conventions](https://github.com/pytorch/pytorch/blob/main/CONTRIBUTING.md#writing-documentation): Google style, with math in reStructuredText.
-See `philtorch/mat.py` for examples.
 
 - **Summary:** one imperative line ("Return …", "Compute …") ending with a period.
 - **Line length:** at most 80 characters, to fit Jupyter's pop-ups.
@@ -75,8 +74,9 @@ See `philtorch/mat.py` for examples.
   Use PyTorch's types: `tuple of int`, `Tensor or None`, `str` not `string`.
   Add `optional` after the type of an argument with a default, and end its description with `Default: ...`.
 - **Returns and Raises:** give the shapes, and the dtype and device when they aren't the input's.
-  List the exceptions bad input triggers.
-  - Name the type in full: `Tensor`, `tuple of Tensor`, or `Tensor or tuple of Tensor` when an optional argument adds outputs, never a bare `tuple`.
+  List the exceptions bad input triggers, `NotImplementedError` included, but not `TypeError` for an unknown keyword.
+  - The docs show the return annotation as the type: make it exact, such as `Tensor | tuple[Tensor, Tensor]` when an optional argument adds outputs.
+    `Returns:` names no type.
   - With an initial state `zi`, the final state is returned only when `zi` is given.
     Give its shape, and say whether a shared `zi` gives one final state per signal.
   - Say when an output can be empty, such as a direct term of a filter with fewer zeros than poles.
@@ -141,7 +141,7 @@ Write signals with brackets.
 
 `k` is only an index, never a gain or a coefficient, except in three groups of functions.
 `residuez` and `invresz` use `k` for the direct term.
-The lattice and waveguide functions, such as `latcfilt`, `rc2poly` and `waveguide`, use `k` for the reflection coefficients.
+The lattice and waveguide functions use `k` for the reflection coefficients.
 Zero-pole-gain functions write zeros `z_i`, poles `p_i` and gain `k`.
 Where an argument such as `delayed_form` selects between two forms, show both equations, not one parameterised equation.
 Write a cascade as a plain product over its sections, `H(z) = \prod_{l=1}^{K} ...`, with no intermediate `H_l(z)`.

@@ -32,7 +32,7 @@ def linear_recurrence(
             PyTorch recursion with blocks of that length. Default: ``None``.
 
     Returns:
-        Tensor: :math:`h[1], \dots, h[N]`, of shape :math:`(B, N)`.
+        :math:`h[1], \dots, h[N]`, of shape :math:`(B, N)`.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D, if :attr:`a`, :attr:`init` and

@@ -133,7 +133,7 @@ def delay_state_space(
     absorption_zi: Tensor | None = None,
     absorption_position: str = "delay",
     unroll_factor: int | None = None,
-):
+) -> Tensor | tuple[Tensor, tuple[Tensor, ...]] | tuple[Tensor, tuple[Tensor, ...], Tensor]:
     r"""Compute the outputs of a state-space model with delay lines.
 
     For delay lengths :math:`m_1, \dots, m_M`, with :math:`s_i[n]` the output
@@ -244,15 +244,14 @@ def delay_state_space(
             Default: ``None``.
 
     Returns:
-        Tensor or (Tensor, tuple of Tensor) or (Tensor, tuple of Tensor,
-        Tensor): the outputs, of shape :math:`(\text{batch}, N)` with
-        :attr:`out_idx` or a :math:`(M)` or :math:`(\text{batch}, M)`
-        :attr:`C`, :math:`(\text{batch}, N, P)` with :math:`P` outputs, or
-        :math:`(\text{batch}, N, M)` without :attr:`C`. With
-        :attr:`zi`, the pair ``(y, zf)``, where ``zf`` is a tuple of the next
-        outputs of each delay line, :math:`s_i[N], \dots, s_i[N + m_i - 1]`,
-        one queue per line, of shape :math:`(\text{batch}, m_i)`: pass it as
-        :attr:`zi` to continue.
+        the outputs, of shape :math:`(\text{batch}, N)` with :attr:`out_idx` or
+        a :math:`(M)` or :math:`(\text{batch}, M)` :attr:`C`,
+        :math:`(\text{batch}, N, P)` with :math:`P` outputs, or
+        :math:`(\text{batch}, N, M)` without :attr:`C`. With :attr:`zi`, the
+        pair ``(y, zf)``, where ``zf`` is a tuple of the next outputs of each
+        delay line, :math:`s_i[N], \dots, s_i[N + m_i - 1]`, one queue per
+        line, of shape :math:`(\text{batch}, m_i)`: pass it as :attr:`zi` to
+        continue.
         With :attr:`absorption` as sections, and :attr:`zi` or
         :attr:`absorption_zi`, the triple ``(y, zf, absorption_zf)``, where
         ``absorption_zf`` is the final state of the cascades, of shape
@@ -286,6 +285,9 @@ def delay_state_space(
         TypeError: if a queue in :attr:`zi`, :attr:`absorption` or
             :attr:`absorption_zi` is not a tensor, or :attr:`unroll_factor`
             is not an integer.
+        NotImplementedError: with :attr:`absorption` as sections and
+            ``unroll_factor=None``, if no native kernel takes the input, such
+            as :math:`2K > 128` (64 complex) on CUDA and MPS.
 
     Example::
 

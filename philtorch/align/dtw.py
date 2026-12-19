@@ -139,14 +139,16 @@ def dtw(
     Args:
         cost (Tensor, optional): the costs :math:`c[n, m]`, of shape
             :math:`(B, N, M)`. Give either it or both :attr:`x` and :attr:`y`.
+            Default: ``None``.
         gamma (float, optional): the soft-min temperature :math:`\gamma`: 0 for
             DTW, positive for soft-DTW. Default: 0.
         x (Tensor, optional): the first sequences' frames, of shape
             :math:`(B, N, F)`. With :attr:`y`, the cost is the squared
             Euclidean distances between their frames. DTW's gradient is then
             that of its path's cost, the path :func:`dtw_path` finds.
+            Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
-            :math:`(B, M, F)`, with the dtype of :attr:`x`.
+            :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
         step_pattern (str, optional): the steps a path may take, as (row,
             column) increments: ``"symmetric"`` for (1, 0), (0, 1) and (1, 1);
             ``"asymmetric"`` for (1, 0) and (1, 1) only, so that every frame of
@@ -191,9 +193,9 @@ def dtw(
             ``None``, all rows stored.
 
     Returns:
-        Tensor: the distances, of shape :math:`(B)`, floating: of the dtype of
-        the costs or frames, the default dtype for an integer cost; ``inf`` for
-        a pair with no path.
+        the distances, of shape :math:`(B)`, of the dtype of the costs or
+        frames (the default dtype for an integer cost); ``inf`` for a pair
+        with no path.
 
     Raises:
         ValueError: if not exactly one of :attr:`cost` and (:attr:`x`,
@@ -741,19 +743,21 @@ def dtw_path(
         builds for Linux.
 
     Args:
-        cost (Tensor, optional): as in :func:`dtw`.
-        x (Tensor, optional): as in :func:`dtw`.
-        y (Tensor, optional): as in :func:`dtw`.
-        step_pattern (str, optional): as in :func:`dtw`.
-        diagonal_weight (float, optional): as in :func:`dtw`.
-        lengths (tuple of Tensor, optional): as in :func:`dtw`.
-        band (float, optional): as in :func:`dtw`.
+        cost (Tensor, optional): as in :func:`dtw`. Default: ``None``.
+        x (Tensor, optional): as in :func:`dtw`. Default: ``None``.
+        y (Tensor, optional): as in :func:`dtw`. Default: ``None``.
+        step_pattern (str, optional): as in :func:`dtw`. Default:
+            ``"symmetric"``.
+        diagonal_weight (float, optional): as in :func:`dtw`. Default: 1.
+        lengths (tuple of Tensor, optional): as in :func:`dtw`. Default:
+            ``None``.
+        band (float, optional): as in :func:`dtw`. Default: ``None``.
 
     Returns:
-        tuple of Tensor: the distances, of shape :math:`(B)`, ``inf`` for a
-        pair with no path, and the paths, an integer tensor of shape
-        :math:`(B, N + M - 1, 2)` of the cells in order, padded with -1 past
-        each pair's path, all -1 for a pair with none.
+        the distances, of shape :math:`(B)`, of the dtype that :func:`dtw`
+        gives, ``inf`` for a pair with no path, and the paths, an int64 tensor
+        of shape :math:`(B, N + M - 1, 2)` of the cells in order, padded with
+        -1 past each pair's path, all -1 for a pair with none.
 
     Raises:
         ValueError: as :func:`dtw` does for these arguments.
@@ -835,25 +839,25 @@ def soft_dtw_divergence(
 
     Args:
         cost_xy (Tensor, optional): costs between the sequences, of shape
-            :math:`(B, N, M)`.
+            :math:`(B, N, M)`. Default: ``None``.
         cost_xx (Tensor, optional): costs of the first sequences with
-            themselves, of shape :math:`(B, N, N)`.
+            themselves, of shape :math:`(B, N, N)`. Default: ``None``.
         cost_yy (Tensor, optional): costs of the second sequences with
-            themselves, of shape :math:`(B, M, M)`.
+            themselves, of shape :math:`(B, M, M)`. Default: ``None``.
         gamma (float): the soft-min temperature :math:`\gamma`, positive.
         x (Tensor, optional): the first sequences' frames, of shape
             :math:`(B, N, F)`. Give either the three costs or both :attr:`x`
             and :attr:`y`, from which they are the squared Euclidean
-            distances, as in :func:`dtw`.
+            distances, as in :func:`dtw`. Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
-            :math:`(B, M, F)`, with the dtype of :attr:`x`.
+            :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
         lengths (tuple of Tensor, optional): each pair's lengths
             :math:`(N_b, M_b)`, as in :func:`dtw`. Default: ``None``, the
             full lengths.
         **kwargs: the other keyword arguments of :func:`dtw`.
 
     Returns:
-        Tensor: the divergences, of shape :math:`(B)`.
+        the divergences, of shape :math:`(B)`.
 
     Raises:
         ValueError: if :attr:`gamma` is missing or not positive, if not either

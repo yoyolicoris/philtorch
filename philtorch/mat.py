@@ -26,10 +26,10 @@ def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
             :attr:`A`.
 
     Returns:
-        Tensor: the eigenvectors, of shape :math:`(*, N, N)`. Column :math:`k`
-        is the eigenvector for ``eigenvalues[..., k]``. The dtype is the
-        promotion of the inputs' dtypes, so a real :attr:`A` with complex
-        eigenvalues gives complex eigenvectors.
+        the eigenvectors, of shape :math:`(*, N, N)`. Column :math:`k` is the
+        eigenvector for ``eigenvalues[..., k]``. The dtype is the promotion of
+        the inputs' dtypes, so a real :attr:`A` with complex eigenvalues gives
+        complex eigenvectors.
 
     Raises:
         ValueError: if :attr:`A` is less than 2-D or not square,
@@ -102,8 +102,8 @@ def companion(a: Tensor) -> Tensor:
             ``a[0] = 1``.
 
     Returns:
-        Tensor: the companion matrices, of shape :math:`(*, M, M)`, with the
-        dtype and device of :attr:`a`.
+        the companion matrices, of shape :math:`(*, M, M)`, with the dtype and
+        device of :attr:`a`.
 
     Raises:
         ValueError: if :attr:`a` is 0-D.
@@ -148,8 +148,8 @@ def vandermonde(poles: Tensor) -> Tensor:
             zero or more batch dimensions.
 
     Returns:
-        Tensor: the Vandermonde matrices, of shape :math:`(*, M, M)`, with the
-        dtype and device of :attr:`poles`.
+        the Vandermonde matrices, of shape :math:`(*, M, M)`, with the dtype
+        and device of :attr:`poles`.
 
     Raises:
         ValueError: if :attr:`poles` is 0-D.
@@ -211,8 +211,8 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
             int32 or int64 tensor of shape :math:`(U)`, shared by the batch.
 
     Returns:
-        Tensor: the matrices, of shape :math:`(*, M, M)`, with the dtype and
-        device of :attr:`poles`.
+        the matrices, of shape :math:`(*, M, M)`, with the dtype and device of
+        :attr:`poles`.
 
     Raises:
         ValueError: if :attr:`poles` is 0-D or not floating or complex.
@@ -291,10 +291,10 @@ def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
             the identity.
 
     Returns:
-        Tensor: the powers, of shape :math:`(*, |n|, N, N)`, or
-        :math:`(*, 1, N, N)` when :math:`n = 0`. Entry ``[..., k, :, :]`` is
-        :math:`A^{k+1}`, or :math:`A^{-(k+1)}` for a negative :attr:`n`. The
-        dtype and device are those of :attr:`A`.
+        the powers, of shape :math:`(*, |n|, N, N)`, or :math:`(*, 1, N, N)`
+        when :math:`n = 0`. Entry ``[..., k, :, :]`` is :math:`A^{k+1}`, or
+        :math:`A^{-(k+1)}` for a negative :attr:`n`. The dtype and device are
+        those of :attr:`A`.
 
     Raises:
         ValueError: if :attr:`A` is not a batch of square matrices.
@@ -358,7 +358,7 @@ def matrices_cumdot(A: Tensor) -> Tensor:
             where :math:`*` is zero or more batch dimensions.
 
     Returns:
-        Tensor: the running products :math:`P_1, \dots, P_M`, of shape
+        the running products :math:`P_1, \dots, P_M`, of shape
         :math:`(*, M, N, N)`, with the dtype and device of :attr:`A`.
 
     Raises:

@@ -68,7 +68,7 @@ def ctc_loss(
             gradients are zero either way. Default: ``False``.
 
     Returns:
-        Tensor: the losses, of shape :math:`(B)` with ``reduction="none"``
+        the losses, of shape :math:`(B)` with ``reduction="none"``
         (:math:`()` for one sequence), else a scalar.
 
     Raises:
@@ -143,15 +143,14 @@ def forced_align(
         targets (Tensor): as in :func:`ctc_loss`.
         input_lengths (Tensor or tuple of int): as in :func:`ctc_loss`.
         target_lengths (Tensor or tuple of int): as in :func:`ctc_loss`.
-        blank (int, optional): as in :func:`ctc_loss`.
+        blank (int, optional): as in :func:`ctc_loss`. Default: 0.
 
     Returns:
-        tuple of Tensor: each frame's label, :attr:`blank` included, an
-        integer tensor of shape :math:`(B, T)`, and its log-probability, of
-        shape :math:`(B, T)`; :math:`(T)` each for one sequence. Past each
-        sequence's frames, and for a target that no path of its frames can
-        read, the labels are -1 and the log-probabilities 0. Neither carries a
-        gradient.
+        each frame's label, :attr:`blank` included, an int64 tensor of shape
+        :math:`(B, T)`, and its log-probability, of shape :math:`(B, T)`;
+        :math:`(T)` each for one sequence. Past each sequence's frames, and for
+        a target that no path of its frames can read, the labels are -1 and the
+        log-probabilities 0. Neither carries a gradient.
 
     Raises:
         ValueError: as :func:`ctc_loss` does for these arguments.

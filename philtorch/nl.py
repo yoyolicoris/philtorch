@@ -319,10 +319,11 @@ def newton_solve(
             as ``unroll_factor``.
 
     Returns:
-        tuple of Tensor: the trajectory :math:`y[0], \dots, y[T - 1]`, of
-        shape :math:`(B, T, M)` or :math:`(B, T)`, and the number of Newton
-        steps each batch element took, of shape :math:`(B)` (0 if :attr:`y0`
-        already solves the recurrence). The counts are not differentiable.
+        the trajectory :math:`y[0], \dots, y[T - 1]`, of shape
+        :math:`(B, T, M)` or :math:`(B, T)`, and the number of Newton steps
+        each batch element took, an int64 tensor of shape :math:`(B)` (0 if
+        :attr:`y0` already solves the recurrence). The counts are not
+        differentiable.
 
     Raises:
         ValueError: if :attr:`max_iter` is not positive,
@@ -334,6 +335,9 @@ def newton_solve(
             differs from :attr:`x`'s, :attr:`y0` is not of the shape of the
             output, or :attr:`y0` and :attr:`init` don't share a dtype and a
             device.
+        NotImplementedError: if :attr:`recur_kwargs` leaves ``unroll_factor``
+            at its default, ``None``, and no native kernel takes the input,
+            such as :math:`M > 128` on CUDA and MPS.
 
     Example::
 
