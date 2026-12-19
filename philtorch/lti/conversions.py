@@ -1004,15 +1004,15 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
             \frac{\prod_{i=1}^{M_b - D} (1 - z_i z^{-1})}
                  {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
-    where :math:`D \le M_b` is the number of leading zero coefficients of
-    :attr:`b`, :math:`b_0 = \cdots = b_{D-1} = 0`. Each gives a zero at
-    infinity, listed as ``inf`` after the finite zeros
+    where :math:`D` is the number of leading zero coefficients of :attr:`b`,
+    capped at :math:`M_b`: :math:`b_0 = \cdots = b_{D-1} = 0`. Each gives a zero
+    at infinity, listed as ``inf`` after the finite zeros
     :math:`z_1, \dots, z_{M_b - D}`. The gain :math:`k = b_D` is the first
-    coefficient that is not zero; with all of :attr:`b` zero,
-    :math:`D = M_b`, :math:`k = b_{M_b} = 0` and the :math:`M_b` zeros are at
-    infinity. The finite zeros are the roots of
-    :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and the poles
-    those of :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, in no particular order.
+    coefficient that is not zero; with all of :attr:`b` zero, :math:`D = M_b`,
+    :math:`k = b_{M_b} = 0` and the :math:`M_b` zeros are at infinity. The
+    finite zeros are the roots of :math:`b_D z^{M_b - D} + \cdots + b_{M_b}` and
+    the poles those of :math:`z^M + a_1 z^{M-1} + \cdots + a_M`, in no
+    particular order.
 
     The roots of high-order polynomials are ill-conditioned, and the
     gradients with respect to :attr:`b` and :attr:`a` are not finite at a

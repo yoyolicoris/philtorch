@@ -1,11 +1,11 @@
-r"""The linear recurrence h[t] = A[t] h[t - 1] + x[t], one operator over every kernel.
+r"""The linear recurrence h[n] = A[n] h[n - 1] + x[n], one operator over every kernel.
 
-:func:`recurrence` computes, for a batch of inputs x of shape (B, T, M) and
+:func:`recurrence` computes, for a batch of inputs x of shape (B, N, M) and
 initial states zi of shape (B, M),
 
-    h[t] = A[t] h[t - 1] + x[t],   t = 0, ..., T - 1,   h[-1] = zi,
+    h[n] = A[n] h[n - 1] + x[n],   n = 0, ..., N - 1,   h[-1] = zi,
 
-with A of shape (B or 1, T or 1, M, M): shared over the batch, or over time
+with A of shape (B or 1, N or 1, M, M): shared over the batch, or over time
 (time-invariant), or both. :class:`Recurrence` defines its derivatives once,
 whatever kernel runs: the gradient is the same recurrence backward in time
 over A[t]^H, and the tangent the same recurrence forward, so both are
@@ -23,7 +23,7 @@ The forward pass runs the first kernel of ``_KERNELS`` that takes the input:
   M = 2; for M = 3, ``recur3`` when time-varying in float32, float16,
   bfloat16, complex64 and complex32, and ``lti_recur3`` when time-invariant
   in float32, float16 and bfloat16. Those of M = 2 and 3 apply only while
-  B * (T + 1) fits in an int. ``lti_recurN`` and ``recurN`` take the rest,
+  B * (N + 1) fits in an int. ``lti_recurN`` and ``recurN`` take the rest,
   and the inputs past that size, for M up to 128 (64 complex);
 * MPS: the Metal kernels, in float32, float16, bfloat16, complex64,
   complex32 and int64: ``lti_recur`` and ``scan`` for M = 1, ``lti_recurN``

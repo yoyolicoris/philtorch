@@ -226,9 +226,9 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     Raises:
         ValueError: if :attr:`a` is not 1-D or 2-D or not floating point or
             complex, if :attr:`b` is ``None`` with ``transpose=True``, or,
-            when :attr:`b` is given, if it is not 1-D or 2-D, if :attr:`a`
-            and :attr:`b` are both batched with different batch sizes, or if
-            :attr:`a` and :attr:`b` don't share a dtype and a device.
+            when :attr:`b` is given, if it is not 1-D or 2-D, if two batched
+            arguments have different batch sizes, or if :attr:`a` and
+            :attr:`b` don't share a dtype and a device.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
