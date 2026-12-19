@@ -23,7 +23,7 @@ def em(
 
     Args:
         step (Callable): one step of expectation-maximisation.
-        params (tuple of Tensor): the initial parameters.
+        params (tuple of Tensors): the initial parameters.
         max_iter (int, optional): the most steps to run. Default: 100.
         tol (float, optional): the least rise of the log-likelihood to go on.
             Default: 1e-6.
@@ -31,8 +31,8 @@ def em(
     Returns:
         A tuple of two items. The first is the parameters after the last step,
         a tuple like :attr:`params`. The second is a tensor of shape
-        :math:`(\text{steps})`, with the log-likelihood summed over the batch
-        of the parameters each step started from.
+        :math:`(\text{steps})`, one entry per step run: the log-likelihood
+        summed over the batch of the parameters that step started from.
 
     Raises:
         ValueError: if :attr:`max_iter` is less than 1.

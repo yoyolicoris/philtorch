@@ -297,8 +297,8 @@ def newton_solve(
             element go in :attr:`x`, expanded over time if constant.
             Default: ``()``.
         fprime (Callable, optional): the Jacobian of :attr:`func` with
-            respect to ``y_prev``, called with the same arguments, of shape
-            :math:`(*, M, M)` with entry :math:`(i, j)` equal to
+            respect to ``y_prev``, called with the same arguments. It returns
+            shape :math:`(B', N', M, M)`, with entry :math:`(i, j)` equal to
             :math:`\partial f_i / \partial y_j` (see :attr:`init` for a scalar
             recurrence). ``None`` differentiates :attr:`func` with autograd.
             Default: ``None``.

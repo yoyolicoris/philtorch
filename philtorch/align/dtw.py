@@ -861,8 +861,8 @@ def soft_dtw_divergence(
             full lengths.
         **kwargs: keyword arguments of :func:`dtw`, passed to all three
             distances: ``step_pattern``, ``diagonal_weight``, ``band`` and
-            ``checkpoint``, as in :func:`dtw`. ``band`` and ``checkpoint``
-            need :attr:`x` and :attr:`y`.
+            ``checkpoint``. ``band`` and ``checkpoint`` need :attr:`x` and
+            :attr:`y`.
 
     Returns:
         the divergences, of shape :math:`(B)`.

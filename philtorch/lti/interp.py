@@ -481,7 +481,7 @@ def resample(
     Example::
 
         >>> from philtorch.lti import resample
-        >>> # 10 ms of a 1 kHz sine, 44100 Hz to 48000 Hz, the default "HQ"
+        >>> # 10 ms of a 1 kHz sine, 44100 Hz to 48000 Hz, the default 'HQ'
         >>> t = torch.arange(441, dtype=torch.float64)
         >>> x = torch.sin(2 * torch.pi * 10 * t / 441).unsqueeze(0)
         >>> y = resample(x, 44100, 48000)
@@ -489,7 +489,7 @@ def resample(
         torch.Size([1, 480])
         >>> y[:, :4]
         tensor([[0.0015, 0.1267, 0.2628, 0.3791]], dtype=torch.float64)
-        >>> # the same, with the shorter "LQ" filter
+        >>> # the same, with the shorter 'LQ' filter
         >>> y = resample(x, 44100, 48000, quality="LQ")
         >>> y[:, :4]
         tensor([[0.0059, 0.1231, 0.2645, 0.3798]], dtype=torch.float64)

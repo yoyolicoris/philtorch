@@ -513,8 +513,7 @@ def wg2ss(
         ... )
         >>> A.shape
         torch.Size([2, 2])
-        >>> # the input enters entry 1 of h, the wave R_2, and the output reads
-        >>> # it
+        >>> # the input enters entry 1 of h, R_2, which the output reads
         >>> B.flatten(), C.flatten()
         (tensor([0., 1.]), tensor([0., 1.]))
         >>> # the input crosses the two sections in one sample: y[n] = x[n - 1]
@@ -848,10 +847,10 @@ def invresz(
 ) -> tuple[Tensor, Tensor]:
     r"""Convert a partial fraction expansion to transfer function coefficients.
 
-    This is the inverse of :func:`residuez`: it multiplies out the expansion
-    :math:`H(z)` of the residues :math:`r_i`, the poles :math:`p_i` and the
-    direct term :math:`k`, with :math:`F(z)`, :math:`M_k` and the powers
-    :math:`j_i` as defined there.
+    This is the inverse of :func:`residuez`: it multiplies out the expansion of
+    :math:`H(z)` given there, with the residues :math:`r_i`, the poles
+    :math:`p_i`, and the direct term :math:`k`, which holds the coefficients of
+    :math:`F(z)` in ascending powers of :math:`z^{-1}`.
 
     Args:
         r (Tensor): the residues, of shape :math:`(M)` or :math:`(B, M)`. A
@@ -1106,8 +1105,7 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or :math:`(B, M_b)`,
             real or complex, with any :math:`M_b \ge 0`. A zero may be
-            ``inf``: the factor :math:`z^{-1}`, in place of
-            :math:`1 - z_i z^{-1}`.
+            ``inf``.
         p (Tensor): the poles, of shape :math:`(M)` or :math:`(B, M)`, real or
             complex, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`, real or
@@ -1131,9 +1129,9 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
             or if two batched arguments have different batch sizes.
 
     Note:
-        Unlike :func:`scipy.signal.zpk2tf`, which returns infinite
-        coefficients for a zero at ``inf``, this function reads it as the
-        factor :math:`z^{-1}`.
+        Unlike :func:`scipy.signal.zpk2tf`, which returns infinite coefficients
+        for a zero at ``inf``, this function returns those of its delay
+        :math:`z^{-1}`.
 
     Example::
 
@@ -1631,8 +1629,7 @@ def zpk2sos(
     Args:
         z (Tensor): the zeros, real or complex, of shape :math:`(M_b)` or
             :math:`(B, M_b)` for :math:`B` filters. The complex ones come in
-            conjugate pairs. A zero may be ``inf``: the factor
-            :math:`z^{-1}`, in place of :math:`1 - z_i z^{-1}`.
+            conjugate pairs. A zero may be ``inf``, as in :func:`zpk2tf`.
         p (Tensor): the poles, as :attr:`z`, of shape :math:`(M)` or
             :math:`(B, M)`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(B)`. An
@@ -1669,10 +1666,10 @@ def zpk2sos(
 
     Note:
         Unlike :func:`scipy.signal.zpk2sos`, this function takes batches, which
-        it returns as flat sections and a batch index; it reads a zero at
-        ``inf`` as the factor :math:`z^{-1}`, where SciPy returns infinite or
-        NaN coefficients; with ``pairing='keep_odd'`` it also pairs the roots
-        that SciPy fails to pair.
+        it returns as flat sections and a batch index; it gives a zero at
+        ``inf`` the finite coefficients of :math:`z^{-1}`, where SciPy returns
+        infinite or NaN ones; with ``pairing='keep_odd'`` it also pairs the
+        roots that SciPy fails to pair.
 
     Note:
         ``pairing='optimal'``, which SciPy lacks, solves every choice of
@@ -1684,7 +1681,7 @@ def zpk2sos(
 
         >>> from philtorch.lti import zpk2sos
         >>> # (1 + z^-1)(1 + z^-1 + 0.5 z^-2)
-        >>> # / ((1 - 0.75 z^-1)(1 - 1.6 z^-1 + 0.65 z^-2)): "nearest" adds
+        >>> # / ((1 - 0.75 z^-1)(1 - 1.6 z^-1 + 0.65 z^-2)): 'nearest' adds
         >>> # a pole and a zero at the origin; the poles 0.8 ± 0.1j take the
         >>> # zeros -1 and 0
         >>> z = torch.tensor([-1.0, -0.5 + 0.5j, -0.5 - 0.5j])
@@ -1987,8 +1984,7 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
     Args:
         z (Tensor): the zeros, of shape :math:`(M_b)` or
             :math:`(\text{batch}, M_b)`, with any :math:`M_b \ge 0`. A zero
-            may be ``inf``: the factor :math:`z^{-1}`, in place of
-            :math:`1 - z_i z^{-1}`.
+            may be ``inf``.
         p (Tensor): the poles, of shape :math:`(M)` or
             :math:`(\text{batch}, M)`, with any :math:`M \ge 0`.
         k (Tensor): the gain, of shape :math:`()` or :math:`(\text{batch})`.
@@ -2014,9 +2010,8 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
     Note:
         Unlike :func:`scipy.signal.zpk2ss`, which delays the filter by
         :math:`M - M_b` samples when there are fewer zeros than poles, this
-        reads the factors in powers of :math:`z^{-1}`, so nothing delays the
-        filter but a zero at ``inf``, for which SciPy's function returns
-        infinite entries.
+        reads the factors in powers of :math:`z^{-1}`, so only a zero at
+        ``inf`` delays it, by one sample each.
 
     Example::
 

@@ -140,7 +140,7 @@ def forced_align(
         blank (int, optional): as in :func:`ctc_loss`. Default: 0.
 
     Returns:
-        A tuple of two tensors, each frame's label, :attr:`blank` included, an
+        A tuple of two tensors, each frame's label, :attr:`blank` included, a
         ``torch.int64`` tensor of shape :math:`(B, T)`, and that label's
         log-probability at the frame, its entry of :attr:`log_probs`, of shape
         :math:`(B, T)`. For one sequence, both are of shape :math:`(T)`. Frames
