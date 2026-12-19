@@ -97,6 +97,11 @@ _KALMAN_CASES = [
         "A, C, Q, R, m0, P0 and y must share a dtype and a device",
         id="dtype",
     ),
+    pytest.param(
+        lambda: kalman_filter(**{k: v.long() for k, v in _kalman_args().items()}),
+        "A must be floating-point or complex, got torch.int64",
+        id="integer",
+    ),
 ]
 
 
