@@ -520,11 +520,11 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 def waveguide(
     k: Tensor,
     x: Tensor,
-    right_in_idx: Tensor | None = None,
-    left_in_idx: Tensor | None = None,
-    out_idx: Tensor | None = None,
-    right_out_idx: Tensor | None = None,
-    left_out_idx: Tensor | None = None,
+    right_in_idx: Tensor | int | None = 0,
+    left_in_idx: Tensor | int | None = None,
+    out_idx: Tensor | int | None = -1,
+    right_out_idx: Tensor | int | None = None,
+    left_out_idx: Tensor | int | None = None,
     gain: Tensor | None = None,
     normalised: bool = False,
     zi: Tensor | None = None,
@@ -581,17 +581,18 @@ def waveguide(
             input index and :math:`F = 0` with none, as in
             :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
             batch of one.
-        right_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``, no input.
-        left_in_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``, no input.
-        out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``: every junction when :attr:`right_out_idx` and
-            :attr:`left_out_idx` are also ``None``, and none otherwise.
-        right_out_idx (Tensor, optional): see
+        right_in_idx (Tensor or int, optional): see
+            :func:`philtorch.lti.waveguide`. Default: ``0``, an input at
+            junction 0.
+        left_in_idx (Tensor or int, optional): see
+            :func:`philtorch.lti.waveguide`. Default: ``None``, no input.
+        out_idx (Tensor or int, optional): see
+            :func:`philtorch.lti.waveguide`. Default: ``-1``, the wave
+            variable at junction :math:`S`.
+        right_out_idx (Tensor or int, optional): see
             :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
-        left_out_idx (Tensor, optional): see :func:`philtorch.lti.waveguide`.
-            Default: ``None``, no output.
+        left_out_idx (Tensor or int, optional): see
+            :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_l[n]` of the sections, of
             shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share them,
             with step :math:`n` along the second-to-last dimension and
@@ -607,7 +608,8 @@ def waveguide(
     Returns:
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
-        indices, or :math:`S + 1` by default. With :attr:`zi`, the tuple of
+        indices, 1 by default, or :math:`S + 1` when every output index is
+        ``None``. With :attr:`zi`, the tuple of
         :math:`\mathbf{y}` and the final state, laid out as :attr:`zi`, of shape
         :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
         shapes :math:`(N, P)` and :math:`(S)` when the given :attr:`k` (of shape
@@ -622,10 +624,11 @@ def waveguide(
             the wrong number of dimensions; a batched argument has a batch size
             other than that of :attr:`x` (one for an unbatched :attr:`x`); the
             numbers of steps of :attr:`k`, :attr:`x` and :attr:`gain` differ;
-            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
-            tensor on the device of :attr:`k` or is out of range; the number of
-            columns of :attr:`x` differs from the number of input indices;
-            :attr:`zi` has other than :math:`S` entries per signal, or
+            :attr:`k` has fewer than 2 junctions; an index is neither an
+            integer nor a 1-D integer tensor on the device of :attr:`k`, or
+            is out of range; the number of columns of :attr:`x` differs from
+            the number of input indices; :attr:`zi` has other than
+            :math:`S` entries per signal, or
             :attr:`gain` other than :math:`S` per step; or :attr:`unroll_factor`
             is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
@@ -645,10 +648,7 @@ def waveguide(
         >>> k = torch.cat([ends[:, :1], k, ends[:, 1:]], 1)
         >>> x = torch.zeros(1, 8, 1)
         >>> x[:, 0] = 1.0
-        >>> y = waveguide(
-        ...     k[None], x, right_in_idx=torch.tensor([0]),
-        ...     out_idx=torch.tensor([4]),
-        ... )
+        >>> y = waveguide(k[None], x, right_in_idx=0, out_idx=-1)
         >>> y.flatten()
         tensor([ 0.0000,  0.0000,  2.0468,  0.6013, -1.1965, -0.3697, -0.2379,
                 -0.5734])

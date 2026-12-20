@@ -1302,10 +1302,21 @@ _LTI_FILTERING_CASES = [
             ("right_in_idx", 0, 3, 4),
             ("left_in_idx", 1, 4, 0),
             ("out_idx", 0, 4, 5),
+            ("out_idx", 0, 4, -6),
             ("right_out_idx", 1, 4, 0),
             ("left_out_idx", 0, 3, 4),
         )
     ],
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), right_in_idx=1.0),
+        "right_in_idx must be an integer or a 1-D integer tensor",
+        id="wg2ss-index-float-scalar",
+    ),
+    pytest.param(
+        lambda: lti.wg2ss(_zeros(5), right_in_idx=True),
+        "right_in_idx must be an integer or a 1-D integer tensor",
+        id="wg2ss-index-bool-scalar",
+    ),
     # unique_roots(p, tol, rtype): p 1D or 2D
     pytest.param(
         lambda: lti.unique_roots(_ones(1, 2, 3)),

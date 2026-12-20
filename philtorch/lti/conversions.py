@@ -15,6 +15,7 @@ from ..poly import polymul
 from ..utils import (
     _REAL_DTYPES,
     _abs_squared,
+    _as_index,
     _check_inexact,
     _check_integer,
     _check_shared,
@@ -349,11 +350,11 @@ def _times_tridiagonal(v: Tensor, diag: Tensor, sub: Tensor, sup: Tensor) -> Ten
 @_in_accumulation_dtype
 def wg2ss(
     k: Tensor,
-    right_in_idx: Tensor | None = None,
-    left_in_idx: Tensor | None = None,
-    out_idx: Tensor | None = None,
-    right_out_idx: Tensor | None = None,
-    left_out_idx: Tensor | None = None,
+    right_in_idx: Tensor | int | None = 0,
+    left_in_idx: Tensor | int | None = None,
+    out_idx: Tensor | int | None = -1,
+    right_out_idx: Tensor | int | None = None,
+    left_out_idx: Tensor | int | None = None,
     gain: Tensor | None = None,
     normalised: bool = False,
 ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
@@ -371,7 +372,7 @@ def wg2ss(
     :math:`F` entries, one per index of :attr:`right_in_idx` and
     :attr:`left_in_idx`, and the output :math:`\mathbf{y}[n]` has :math:`P`,
     one per index of :attr:`out_idx`, :attr:`right_out_idx` and
-    :attr:`left_out_idx`, or :math:`S + 1` by default.
+    :attr:`left_out_idx`, the wave variable at junction :math:`S` by default.
 
     Below, the rows and columns of the matrices are numbered by section,
     :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
@@ -463,16 +464,18 @@ def wg2ss(
         k (Tensor): reflection coefficients, of shape
             :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
             across the batch, with :math:`S \ge 1`.
-        right_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
-            Default: ``None``, no input.
-        left_in_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
-            Default: ``None``, no input.
-        out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
-            Default: ``None``, as there.
-        right_out_idx (Tensor, optional): see
+        right_in_idx (Tensor or int, optional): see
+            :func:`~philtorch.lti.waveguide`. Default: ``0``, an input at
+            junction 0.
+        left_in_idx (Tensor or int, optional): see
+            :func:`~philtorch.lti.waveguide`. Default: ``None``, no input.
+        out_idx (Tensor or int, optional): see
+            :func:`~philtorch.lti.waveguide`. Default: ``-1``, the wave
+            variable at junction :math:`S`.
+        right_out_idx (Tensor or int, optional): see
             :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
-        left_out_idx (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
-            Default: ``None``, no output.
+        left_out_idx (Tensor or int, optional): see
+            :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
         gain (Tensor, optional): see :func:`~philtorch.lti.waveguide`. If
             only one of :attr:`k` and :attr:`gain` is batched, the other is
             shared across the batch. Default: ``None``, all 1.
@@ -495,21 +498,18 @@ def wg2ss(
             fewer than 2 junctions; if :attr:`k` and :attr:`gain` don't share a
             dtype and a device, :attr:`gain` is not 1-D or 2-D, or has other
             than :math:`S` entries per signal; if two batched arguments have
-            different batch sizes; or if an index is not a 1-D integer tensor on
-            :attr:`k`'s device, or is out of range.
+            different batch sizes; or if an index is neither an integer nor a
+            1-D integer tensor on :attr:`k`'s device, or is out of range.
 
     Example::
 
         >>> from philtorch.lti import state_space, wg2ss
         >>> # S = 2 sections, k_0 = k_1 = k_2 = 0
         >>> k = torch.zeros(3)
-        >>> A, B, C, D = wg2ss(
-        ...     k, right_in_idx=torch.tensor([0]),
-        ...     right_out_idx=torch.tensor([2]),
-        ... )
+        >>> A, B, C, D = wg2ss(k, right_in_idx=0, out_idx=-1)
         >>> A.shape
         torch.Size([2, 2])
-        >>> # the input enters entry 1 of h, R_2, which the output reads
+        >>> # the input enters entry 1 of h, R_2, which the output at junction 2 reads
         >>> B.flatten(), C.flatten()
         (tensor([0., 1.]), tensor([0., 1.]))
         >>> # the input crosses the two sections in one sample: y[n] = x[n - 1]
@@ -545,6 +545,10 @@ def wg2ss(
         if idx is None:
             indices.append(k.new_empty(0, dtype=torch.long))
             continue
+        if not isinstance(idx, Tensor):
+            if (value := _as_index(idx)) is None:
+                raise ValueError(f"{name} must be an integer or a 1-D integer tensor, got {idx!r}.")
+            idx = k.new_tensor([value], dtype=torch.long)
         if idx.dim() != 1:
             raise ValueError(f"{name} must be 1D, got {tuple(idx.shape)}.")
         _check_integer(name, idx)
@@ -552,8 +556,11 @@ def wg2ss(
             raise ValueError(f"{name} must be on k's device, {k.device}, got {idx.device}.")
         # long first: PyTorch compares no unsigned type wider than 8 bits on CPU
         idx = idx.long()
+        idx = torch.where(idx < 0, idx + S + 1, idx)  # negative: from junction S, as in Python
         if ((idx < low) | (idx > high)).any():
-            raise ValueError(f"{name} must be from {low} to {high}.")
+            raise ValueError(
+                f"{name} must be from {low} to {high}, or {low - S - 1} to {high - S - 1}."
+            )
         indices.append(idx)
     right_in, left_in, out, right_out, left_out = indices
     if out_idx is None and right_out_idx is None and left_out_idx is None:
