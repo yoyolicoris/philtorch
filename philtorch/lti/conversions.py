@@ -2311,8 +2311,10 @@ def poly2rc(a: Tensor) -> Tensor:
 def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     r"""Solve the normal equations of linear prediction from an autocorrelation.
 
-    For the autocorrelation :math:`r[0], \dots, r[M]` of a signal, with
-    :math:`r[-m] = \overline{r[m]}`, this finds the polynomial
+    For the autocorrelation
+    :math:`r[m] = \sum_n x[n + m] \overline{x[n]}`, :math:`m = 0, \dots, M`, of
+    a signal :math:`x[n]`, with :math:`r[-m] = \overline{r[m]}`, this finds the
+    polynomial
     :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}` whose coefficients
     :math:`a_0 = 1, a_1, \dots, a_M` satisfy the normal equations, a Hermitian
     Toeplitz system,
@@ -2325,9 +2327,9 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     :math:`e_0 = \operatorname{Re} r[0]`:
 
     .. math::
-        k_m = -\frac{1}{e_{m-1}} \sum_{j=0}^{m-1} a^{(m-1)}_j \, r[m - j], \qquad
-        A_m(z) = A_{m-1}(z) + k_m z^{-1} \tilde{A}_{m-1}(z), \qquad
-        e_m = e_{m-1} \left(1 - |k_m|^2\right),
+        k_m &= -\frac{1}{e_{m-1}} \sum_{j=0}^{m-1} a^{(m-1)}_j \, r[m - j], \\
+        A_m(z) &= A_{m-1}(z) + k_m z^{-1} \tilde{A}_{m-1}(z), \\
+        e_m &= e_{m-1} \left(1 - |k_m|^2\right),
 
     for :math:`m = 1, \dots, M`, where :math:`a^{(m)}_j` are the coefficients
     of :math:`A_m(z)` and :math:`\tilde{A}_m(z)` is as in :func:`rc2poly`. The
@@ -2335,8 +2337,9 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     into :math:`A_M(z)`, and :math:`e_M` is the prediction error: the power of
     the signal filtered by :math:`A_M(z)`. :math:`A_M(z)` is the whitening
     filter of the signal, whose all-pole model is :math:`1 / A_M(z)`. If
-    :attr:`r` is not positive definite, some :math:`|k_m| \ge 1` and
-    :math:`e_m \le 0`. The recursion divides by :math:`e_{m-1}`, so after some
+    :attr:`r` is not positive definite, :math:`r[0] \le 0` or some
+    :math:`|k_m| \ge 1`, and some :math:`e_m \le 0`. The recursion divides by
+    :math:`e_{m-1}`, so after some
     :math:`e_m = 0` with :math:`m < M`, the result has infinite or NaN
     entries.
 
@@ -2345,7 +2348,7 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
             :math:`(M + 1)` or :math:`(B, M + 1)`.
 
     Returns:
-        a tuple of the coefficients :math:`a_1, \dots, a_M` without the
+        a tuple of three: the coefficients :math:`a_1, \dots, a_M` without the
         leading 1, of shape :math:`(M)` or :math:`(B, M)`; the prediction error
         :math:`e_M`, of shape :math:`()` or :math:`(B)`; and the reflection
         coefficients :math:`k_1, \dots, k_M`, of shape :math:`(M)` or
@@ -2354,8 +2357,8 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         error is real, of the real dtype of :attr:`r`.
 
     Raises:
-        ValueError: if :attr:`r` is not 1-D or 2-D, or is not floating-point
-            or complex.
+        ValueError: if :attr:`r` is not 1-D or 2-D, has no entries, or is not
+            floating-point or complex.
 
     Example::
 
@@ -2373,23 +2376,24 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         https://doi.org/10.1109/PROC.1975.9792
     """
     (r,), batched = _lattice_inputs(r=r)
+    if r.size(-1) == 0:
+        raise ValueError("r must have at least one coefficient.")
     M = r.size(-1) - 1
     # vecdot conjugates its first argument, so the conjugate here undoes it
     rev = r[:, 1:].flip(-1).conj()
     A = r.new_ones(r.size(0), 1)
-    neg_e = -(r[:, :1].real if r.is_complex() else r[:, :1])
-    ks = []
+    neg_e = -r[:, :1].real
+    ks = [r[:, :0]]  # no reflection coefficients when M = 0
     for m in range(1, M + 1):
         k = torch.linalg.vecdot(rev[:, M - m :], A)[:, None] / neg_e
         ks.append(k)
         A = F.pad(A, (0, 1))
         A = torch.addcmul(A, k, A.flip(-1).conj())
         neg_e = torch.addcmul(neg_e, neg_e, _abs_squared(k), value=-1)
-    k = torch.cat([r.new_empty(r.size(0), 0), *ks], -1)
     return (
         _lattice_output(A[:, 1:], batched),
         _lattice_output(-neg_e[:, 0], batched),
-        _lattice_output(k, batched),
+        _lattice_output(torch.cat(ks, -1), batched),
     )
 
 

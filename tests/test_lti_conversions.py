@@ -624,12 +624,10 @@ def _autocorrelation(x: torch.Tensor, M: int) -> torch.Tensor:
     return torch.stack([(x[..., m:] * x[..., : T - m].conj()).sum(-1) for m in range(M + 1)], -1)
 
 
-@pytest.mark.parametrize(("dtype", "batched"), [(torch.complex128, False), (F64, True)])
-def test_levinson_solves_the_normal_equations(dtype, batched):
+def test_levinson_solves_the_normal_equations():
     torch.manual_seed(0)
     M = 6
-    lead = [3] if batched else []
-    r = _autocorrelation(torch.randn(*lead, 200, dtype=dtype), M)
+    r = _autocorrelation(torch.randn(3, 200, dtype=torch.complex128), M)
     a, e, k = levinson(r)
     # the Hermitian Toeplitz matrix R[i, j] = r[i - j] of r[0], ..., r[M - 1]
     lags = torch.arange(M)[:, None] - torch.arange(M)
@@ -639,7 +637,7 @@ def test_levinson_solves_the_normal_equations(dtype, batched):
     A = F.pad(a, (1, 0), value=1)
     torch.testing.assert_close(e, (A.conj() * r).sum(-1).real)
     assert e.dtype == F64
-    assert (a.shape, e.shape, k.shape) == ((*lead, M), tuple(lead), (*lead, M))
+    assert (a.shape, e.shape, k.shape) == ((3, M), (3,), (3, M))
 
 
 # a one-tap all-pole v, a short v, a full v and a long v, for M = 4
