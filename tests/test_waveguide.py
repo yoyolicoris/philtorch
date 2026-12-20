@@ -182,7 +182,7 @@ def test_empty_input_gives_an_empty_output(waveguide, B, N, out_idx, with_zi):
     k = _reflection(*_steps(waveguide, N), S + 1)
     zi = torch.randn(S, dtype=F64) if with_zi else None
     x = torch.empty(B, N, 1, dtype=F64)
-    out = waveguide(k, x, right_in_idx=_index(0), out_idx=out_idx, zi=zi)
+    out = waveguide(k, x, out_idx=out_idx, zi=zi)
     y = out[0] if with_zi else out
     assert y.shape == (B, N, S + 1 if out_idx is None else 0)
     if with_zi:  # the initial state, one per signal
@@ -197,7 +197,7 @@ def test_without_indices_runs_from_the_initial_state_and_outputs_every_junction(
     zi = torch.randn(B, S, dtype=F64)
     x = torch.empty(B, T, 0, dtype=F64)
     # no output index either: every junction's wave variable is output
-    y, zf = waveguide(k, x, zi=zi)
+    y, zf = waveguide(k, x, right_in_idx=None, out_idx=None, zi=zi)
     k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
     y_ref, zf_ref = _reference(k_t, x, zi=zi, out_idx=list(range(S + 1)))
     torch.testing.assert_close(y, y_ref, **TIGHT)
@@ -220,3 +220,14 @@ def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once():
     for h, s in zip(half, single):
         assert h.dtype == torch.float16
         torch.testing.assert_close(h, s.half(), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("waveguide", FILTERS)
+def test_default_is_an_input_at_junction_0_and_output_at_junction_S(waveguide):
+    torch.manual_seed(0)
+    B, T, S = 2, 12, 5
+    k = _reflection(B, *_steps(waveguide, T), S + 1)
+    x = torch.randn(B, T, 1, dtype=F64)
+    k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
+    y_ref, _ = _reference(k_t, x, right_in_idx=[0], out_idx=[S])
+    torch.testing.assert_close(waveguide(k, x), y_ref, **TIGHT)

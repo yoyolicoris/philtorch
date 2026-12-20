@@ -709,11 +709,11 @@ def _waveguide_model(
     time_varying: bool,
     k: Tensor,
     x: Tensor,
-    right_in_idx: Tensor | None,
-    left_in_idx: Tensor | None,
-    out_idx: Tensor | None,
-    right_out_idx: Tensor | None,
-    left_out_idx: Tensor | None,
+    right_in_idx: Tensor | int | None,
+    left_in_idx: Tensor | int | None,
+    out_idx: Tensor | int | None,
+    right_out_idx: Tensor | int | None,
+    left_out_idx: Tensor | int | None,
     gain: Tensor | None,
     normalised: bool,
     zi: Tensor | None,
@@ -754,7 +754,10 @@ def _waveguide_model(
         raise ValueError("k must have at least 2 junctions.")
     if gain is not None and gain.size(-1) != S:
         raise ValueError(f"gain must have {S} sections, got {gain.size(-1)}.")
-    n_in = sum(0 if idx is None else idx.numel() for idx in (right_in_idx, left_in_idx))
+    n_in = sum(
+        idx.numel() if isinstance(idx, Tensor) else int(idx is not None)
+        for idx in (right_in_idx, left_in_idx)
+    )
     if x.size(-1) != n_in:
         raise ValueError(f"x must have one column per input index, {n_in}, got {x.size(-1)}.")
     if zi is not None and zi.size(-1) != S:
@@ -796,11 +799,11 @@ def _waveguide_model(
 def waveguide(
     k: Tensor,
     x: Tensor,
-    right_in_idx: Tensor | None = None,
-    left_in_idx: Tensor | None = None,
-    out_idx: Tensor | None = None,
-    right_out_idx: Tensor | None = None,
-    left_out_idx: Tensor | None = None,
+    right_in_idx: Tensor | int | None = 0,
+    left_in_idx: Tensor | int | None = None,
+    out_idx: Tensor | int | None = -1,
+    right_out_idx: Tensor | int | None = None,
+    left_out_idx: Tensor | int | None = None,
     gain: Tensor | None = None,
     normalised: bool = False,
     zi: Tensor | None = None,
@@ -897,6 +900,12 @@ def waveguide(
     - :attr:`right_out_idx`: the arriving wave :math:`R_j`;
     - :attr:`left_out_idx`: the arriving wave :math:`L_{j+1}`.
 
+    Each index argument is an integer or a 1-D integer tensor of junctions,
+    and a negative index counts back from junction :math:`S`, as in Python:
+    ``-1`` is junction :math:`S`. The defaults apply one by one: pass ``None``
+    to drop a default index, such as ``out_idx=None`` to output only the
+    junctions of :attr:`right_out_idx`.
+
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
             :math:`(\text{batch}, S + 1)`, with :math:`\text{batch}` the number
@@ -904,24 +913,27 @@ def waveguide(
             with :math:`S \ge 1`.
         x (Tensor): input signals of :math:`N` steps, of shape
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`. The first
-            ``len(right_in_idx)`` columns feed :attr:`right_in_idx`, in order,
+            columns, one per index of :attr:`right_in_idx`, feed it in order,
             and the rest feed :attr:`left_in_idx`, so :math:`F` is the total
-            number of input indices. With no input, :math:`F = 0`: :attr:`x`
-            only sets :math:`N`, and the filter runs from :attr:`zi` alone.
-            An unbatched :attr:`x` counts as a batch of one.
-        right_in_idx (Tensor, optional): the junctions :math:`0` to
-            :math:`S - 1` whose :math:`R'_j` receive inputs. Default:
-            ``None``, no input.
-        left_in_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
-            whose :math:`L'_j` receive inputs. Default: ``None``, no input.
-        out_idx (Tensor, optional): the junctions :math:`0` to :math:`S` whose
-            wave variable is output. Default: ``None``: every junction when
-            :attr:`right_out_idx` and :attr:`left_out_idx` are also ``None``,
-            and none otherwise.
-        right_out_idx (Tensor, optional): the junctions :math:`1` to :math:`S`
-            whose arriving :math:`R_j` is output. Default: ``None``, no
-            output.
-        left_out_idx (Tensor, optional): the junctions :math:`0` to
+            number of input indices. With both input indices ``None``,
+            :math:`F = 0`: :attr:`x` only sets :math:`N`, and the filter runs
+            from :attr:`zi` alone. An unbatched :attr:`x` counts as a batch
+            of one.
+        right_in_idx (Tensor or int, optional): the junctions :math:`0` to
+            :math:`S - 1` whose :math:`R'_j` receive inputs. Default: ``0``,
+            an input at junction 0.
+        left_in_idx (Tensor or int, optional): the junctions :math:`1` to
+            :math:`S` whose :math:`L'_j` receive inputs. Default: ``None``, no
+            input.
+        out_idx (Tensor or int, optional): the junctions :math:`0` to
+            :math:`S` whose wave variable is output; with ``None``, every
+            junction when :attr:`right_out_idx` and :attr:`left_out_idx` are
+            also ``None``, and none otherwise. Default: ``-1``, junction
+            :math:`S`.
+        right_out_idx (Tensor or int, optional): the junctions :math:`1` to
+            :math:`S` whose arriving :math:`R_j` is output. Default: ``None``,
+            no output.
+        left_out_idx (Tensor or int, optional): the junctions :math:`0` to
             :math:`S - 1` whose arriving :math:`L_{j+1}` is output. Default:
             ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_l` of the sections, of
@@ -939,10 +951,11 @@ def waveguide(
     Returns:
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
-        indices, or :math:`S + 1` by default. With :attr:`zi`, the tuple of
-        :math:`\mathbf{y}` and the final state, laid out as :attr:`zi`, of shape
-        :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
-        shapes :math:`(N, P)` and :math:`(S)` when the given :attr:`k`,
+        indices, 1 by default, or :math:`S + 1` when every output index is
+        ``None``. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
+        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, S)`. Both
+        have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
+        :math:`(S)` when the given :attr:`k`,
         :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
         :attr:`zi` with batched signals still gives one final state per signal.
         :math:`\mathbf{y}` is empty when :math:`P = 0`.
@@ -953,11 +966,11 @@ def waveguide(
             ``torch.float64``, they don't share a dtype and a device, or one has
             the wrong number of dimensions; a batched argument has a batch size
             other than that of :attr:`x` (one for an unbatched :attr:`x`);
-            :attr:`k` has fewer than 2 junctions; an index is not a 1-D integer
-            tensor on the device of :attr:`k` or is out of range; the number of
-            columns of :attr:`x` differs from the number of input indices;
-            :attr:`gain` or :attr:`zi` has other than :math:`S` entries per
-            signal; or :attr:`unroll_factor` is below 1.
+            :attr:`k` has fewer than 2 junctions; an index is neither an
+            integer nor a 1-D integer tensor on the device of :attr:`k`, or is
+            out of range; the number of columns of :attr:`x` differs from the
+            number of input indices; :attr:`gain` or :attr:`zi` has other than
+            :math:`S` entries per signal; or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`S > 128` on CUDA and MPS.
@@ -971,9 +984,7 @@ def waveguide(
         >>> # sample later, twice the arriving wave, as at a closed end.
         >>> k = torch.tensor([0.0, 0.0, 1.0])
         >>> x = torch.tensor([[1.0], [0.0], [0.0], [0.0]])
-        >>> waveguide(
-        ...     k, x, right_in_idx=torch.tensor([0]), out_idx=torch.tensor([2])
-        ... )
+        >>> waveguide(k, x, right_in_idx=0, out_idx=-1)
         tensor([[0.],
                 [2.],
                 [0.],
