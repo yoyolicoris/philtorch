@@ -902,7 +902,9 @@ def waveguide(
 
     Each index argument is an integer or a 1-D integer tensor of junctions,
     and a negative index counts back from junction :math:`S`, as in Python:
-    ``-1`` is junction :math:`S`.
+    ``-1`` is junction :math:`S`. The defaults apply one by one: pass ``None``
+    to drop a default index, such as ``out_idx=None`` to output only the
+    junctions of :attr:`right_out_idx`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
