@@ -2336,11 +2336,11 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     reflection coefficients :math:`k_m` are those that :func:`rc2poly` turns
     into :math:`A_M(z)`, and :math:`e_M` is the prediction error: the energy
     :math:`\sum_n |\sum_{j=0}^{M} a_j x[n - j]|^2` of :math:`x[n]` filtered by
-    :math:`A_M(z)`. :math:`A_M(z)` is the whitening filter of the signal,
-    whose all-pole model is :math:`1 / A_M(z)`. If :attr:`r` is not positive
-    definite, :math:`r[0] \le 0` or some :math:`|k_m| \ge 1`, and some
-    :math:`e_m \le 0`. The recursion divides by :math:`e_{m-1}`, so after some
-    :math:`e_m = 0` with :math:`m < M`, the result has infinite or NaN entries.
+    :math:`A_M(z)`, the whitening filter of the signal. If :attr:`r` is not
+    positive definite, :math:`r[0] \le 0` or some :math:`|k_m| \ge 1`, and
+    some :math:`e_m \le 0`. The recursion divides by :math:`e_{m-1}`, so after
+    some :math:`e_m = 0` with :math:`m < M`, the result has infinite or NaN
+    entries.
 
     Args:
         r (Tensor): the autocorrelation :math:`r[0], \dots, r[M]`, of shape
@@ -2376,7 +2376,7 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     """
     (r,), batched = _lattice_inputs(r=r)
     if r.size(-1) == 0:
-        raise ValueError("r must have at least one coefficient.")
+        raise ValueError("r must have r[0].")
     M = r.size(-1) - 1
     # vecdot conjugates its first argument, so the conjugate here undoes it
     rev = r[:, 1:].flip(-1).conj()
