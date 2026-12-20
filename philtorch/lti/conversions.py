@@ -2308,6 +2308,80 @@ def poly2rc(a: Tensor) -> Tensor:
 
 
 @_in_accumulation_dtype
+def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+    r"""Solve the normal equations of linear prediction from an autocorrelation.
+
+    For a signal :math:`x[n]`, the polynomial
+    :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}` that minimises the
+    energy :math:`e` of :math:`x[n]` filtered by it, the prediction error,
+    solves the normal equations, and gives the error
+
+    .. math::
+        \sum_{j=0}^{M} a_j \, r[i - j] = 0, \quad i = 1, \dots, M, \qquad
+        e = \sum_{j=0}^{M} a_j \, r[-j],
+
+    with :math:`a_0 = 1`, in the autocorrelation
+    :math:`r[i] = \sum_n x[n + i] \overline{x[n]}`,
+    :math:`r[-i] = \overline{r[i]}`. This solves them from :attr:`r` by the
+    Levinson-Durbin recursion of `Linear prediction\: A tutorial review`_
+    (Makhoul, 1975), which also gives the reflection coefficients
+    :math:`k_1, \dots, k_M` of :math:`A_M(z)`, those :func:`poly2rc` returns.
+    It assumes the Toeplitz matrix :math:`r[i - j]` is positive definite, as
+    it is for a nonzero :math:`x[n]`; otherwise some :math:`|k_m| \ge 1` or
+    :math:`e \le 0`, and the result may have infinite or NaN entries.
+
+    Args:
+        r (Tensor): the autocorrelation :math:`r[0], \dots, r[M]`, of shape
+            :math:`(M + 1)` or :math:`(B, M + 1)`.
+
+    Returns:
+        a tuple of three tensors, :math:`a_1, \dots, a_M`, :math:`e` in
+        :attr:`r`'s real dtype, and :math:`k_1, \dots, k_M`, of shapes
+        :math:`(M)`, :math:`()` and :math:`(M)`, with a leading :math:`B` when
+        :attr:`r` is batched.
+
+    Raises:
+        ValueError: if :attr:`r` is not 1-D or 2-D, has no :math:`r[0]`, or
+            is not floating-point or complex.
+
+    Example::
+
+        >>> from philtorch.lti import levinson
+        >>> # A_2(z) = 1 - 1.1111 z^-1 + 0.3889 z^-2
+        >>> a, e, k = levinson(torch.tensor([1.0, 0.8, 0.5]))
+        >>> a
+        tensor([-1.1111,  0.3889])
+        >>> e
+        tensor(0.3056)
+        >>> k
+        tensor([-0.8000,  0.3889])
+
+    .. _Linear prediction\: A tutorial review:
+        https://doi.org/10.1109/PROC.1975.9792
+    """
+    (r,), batched = _lattice_inputs(r=r)
+    if r.size(-1) == 0:
+        raise ValueError("r must have r[0].")
+    M = r.size(-1) - 1
+    # vecdot conjugates its first argument, so the conjugate here undoes it
+    rev = r[:, 1:].flip(-1).conj()
+    A = r.new_ones(r.size(0), 1)
+    neg_e = -r[:, :1].real
+    ks = [r[:, :0]]  # no reflection coefficients when M = 0
+    for m in range(1, M + 1):
+        k = torch.linalg.vecdot(rev[:, M - m :], A)[:, None] / neg_e
+        ks.append(k)
+        A = F.pad(A, (0, 1))
+        A = torch.addcmul(A, k, A.flip(-1).conj())
+        neg_e = torch.addcmul(neg_e, neg_e, _abs_squared(k), value=-1)
+    return (
+        _lattice_output(A[:, 1:], batched),
+        _lattice_output(-neg_e[:, 0], batched),
+        _lattice_output(torch.cat(ks, -1), batched),
+    )
+
+
+@_in_accumulation_dtype
 def rc2lar(k: Tensor) -> Tensor:
     r"""Convert reflection coefficients to log area ratios.
 

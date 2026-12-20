@@ -1058,6 +1058,12 @@ _LTI_FILTERING_CASES = [
         "v must have at least one coefficient",
         id="latc2tf-v-empty",
     ),
+    # levinson(r): r with r[0]
+    pytest.param(
+        lambda: lti.levinson(_ones(2, 0)),
+        r"r must have r\[0\]",
+        id="levinson-r-empty",
+    ),
     # tf2latc(b, a): b and a of one dtype and device, b with a coefficient
     pytest.param(
         lambda: lti.tf2latc(_ones(4), _ones(3).float()),
