@@ -2336,11 +2336,11 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     reflection coefficients :math:`k_m` are those that :func:`rc2poly` turns
     into :math:`A_M(z)`, and :math:`e_M` is the prediction error: the energy
     :math:`\sum_n |\sum_{j=0}^{M} a_j x[n - j]|^2` of :math:`x[n]` filtered by
-    :math:`A_M(z)`, the whitening filter of the signal. If :attr:`r` is not
-    positive definite, :math:`r[0] \le 0` or some :math:`|k_m| \ge 1`, and
-    some :math:`e_m \le 0`. The recursion divides by :math:`e_{m-1}`, so after
-    some :math:`e_m = 0` with :math:`m < M`, the result has infinite or NaN
-    entries.
+    :math:`A_M(z)`, the whitening filter of the signal. If the Toeplitz matrix
+    of :attr:`r` is not positive definite, some :math:`e_m \le 0`:
+    :math:`r[0] \le 0` or some :math:`|k_m| \ge 1`. The recursion divides by
+    :math:`e_{m-1}`, so after some :math:`e_m = 0` with :math:`m < M`, the
+    result has infinite or NaN entries.
 
     Args:
         r (Tensor): the autocorrelation :math:`r[0], \dots, r[M]`, of shape
