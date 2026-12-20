@@ -2311,31 +2311,31 @@ def poly2rc(a: Tensor) -> Tensor:
 def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     r"""Solve the normal equations of linear prediction from an autocorrelation.
 
-    For the autocorrelation :math:`r[i] = \sum_n x[n + i] \overline{x[n]}` of
-    a signal :math:`x[n]`, with :math:`r[-i] = \overline{r[i]}`, this finds
-    the coefficients of
-    :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`, with
-    :math:`a_0 = 1`, and the prediction error :math:`e_M` that solve
+    For a signal :math:`x[n]`, the polynomial
+    :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}` that minimises the
+    energy :math:`e` of :math:`x[n]` filtered by it, the prediction error,
+    solves the normal equations, and gives the error
 
     .. math::
-        \sum_{j=0}^{M} a_j \, r[i - j] =
-        \begin{cases} e_M, & i = 0, \\ 0, & i = 1, \dots, M, \end{cases}
+        \sum_{j=0}^{M} a_j \, r[i - j] = 0, \quad i = 1, \dots, M, \qquad
+        e = \sum_{j=0}^{M} a_j \, r[-j],
 
-    by the Levinson-Durbin recursion of `Linear prediction\: A tutorial
-    review`_ (Makhoul, 1975). :math:`A_M(z)` is the whitening filter of
-    :math:`x[n]`, and :math:`e_M` the energy of :math:`x[n]` filtered by it.
-    The recursion also gives the reflection coefficients
-    :math:`k_1, \dots, k_M` that :func:`poly2rc` returns for :math:`A_M(z)`.
+    with :math:`a_0 = 1`, in the autocorrelation
+    :math:`r[i] = \sum_n x[n + i] \overline{x[n]}`,
+    :math:`r[-i] = \overline{r[i]}`. This solves them from :attr:`r` by the
+    Levinson-Durbin recursion of `Linear prediction\: A tutorial review`_
+    (Makhoul, 1975), which also gives the reflection coefficients
+    :math:`k_1, \dots, k_M` of :math:`A_M(z)`, those :func:`poly2rc` returns.
     It assumes the Toeplitz matrix :math:`r[i - j]` is positive definite, as
-    it is for a nonzero signal; otherwise some :math:`|k_m| \ge 1` or
-    :math:`e_M \le 0`, and the result may have infinite or NaN entries.
+    it is for a nonzero :math:`x[n]`; otherwise some :math:`|k_m| \ge 1` or
+    :math:`e \le 0`, and the result may have infinite or NaN entries.
 
     Args:
         r (Tensor): the autocorrelation :math:`r[0], \dots, r[M]`, of shape
             :math:`(M + 1)` or :math:`(B, M + 1)`.
 
     Returns:
-        a tuple of three tensors, :math:`a_1, \dots, a_M`, :math:`e_M` in
+        a tuple of three tensors, :math:`a_1, \dots, a_M`, :math:`e` in
         :attr:`r`'s real dtype, and :math:`k_1, \dots, k_M`, of shapes
         :math:`(M)`, :math:`()` and :math:`(M)`, with a leading :math:`B` when
         :attr:`r` is batched.
