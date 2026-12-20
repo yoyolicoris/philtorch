@@ -15,6 +15,7 @@ from philtorch.lti import (
     latc2ss,
     latc2tf,
     latcfilt,
+    levinson,
     lfilter,
     pfefilt,
     poly2rc,
@@ -617,6 +618,30 @@ def test_rc2poly_and_poly2rc_are_inverse(dtype, batched):
     torch.testing.assert_close(poly2rc(rc2poly(k)), k)
 
 
+def _autocorrelation(x: torch.Tensor, M: int) -> torch.Tensor:
+    """r[m] = sum_n x[n + m] conj(x[n]) for m = 0, ..., M, of shape (*lead, M + 1)."""
+    T = x.size(-1)
+    return torch.stack([(x[..., m:] * x[..., : T - m].conj()).sum(-1) for m in range(M + 1)], -1)
+
+
+@pytest.mark.parametrize(("dtype", "batched"), [(torch.complex128, False), (F64, True)])
+def test_levinson_solves_the_normal_equations(dtype, batched):
+    torch.manual_seed(0)
+    M = 6
+    lead = [3] if batched else []
+    r = _autocorrelation(torch.randn(*lead, 200, dtype=dtype), M)
+    a, e, k = levinson(r)
+    # the Hermitian Toeplitz matrix R[i, j] = r[i - j] of r[0], ..., r[M - 1]
+    lags = torch.arange(M)[:, None] - torch.arange(M)
+    R = torch.cat([r[..., 1:].flip(-1).conj(), r], -1)[..., lags + M]
+    torch.testing.assert_close(a, torch.linalg.solve(R, -r[..., 1:, None])[..., 0])
+    torch.testing.assert_close(rc2poly(k), a)
+    A = F.pad(a, (1, 0), value=1)
+    torch.testing.assert_close(e, (A.conj() * r).sum(-1).real)
+    assert e.dtype == F64
+    assert (a.shape, e.shape, k.shape) == ((*lead, M), tuple(lead), (*lead, M))
+
+
 # a one-tap all-pole v, a short v, a full v and a long v, for M = 4
 @pytest.mark.parametrize("L", [1, 3, 5, 7])
 def test_latc2tf_matches_latcfilt(L):
@@ -737,8 +762,9 @@ def test_lattice_conversions_in_half_precision_are_single_precision_results_cast
     full = torch.complex64 if dtype == torch.complex32 else torch.float32
     k = _random_k(M=M, dtype=dtype)
     v = torch.randn(M + 1, dtype=full).to(dtype)
+    r = _autocorrelation(torch.randn(50, dtype=full), M).to(dtype)
     b, a = latc2tf(k, v)
-    kf, vf, bf, af = k.to(full), v.to(full), b.to(full), a.to(full)
+    kf, vf, bf, af, rf = k.to(full), v.to(full), b.to(full), a.to(full), r.to(full)
     cases = [
         ((rc2poly(k),), (rc2poly(kf),)),
         ((poly2rc(a),), (poly2rc(af),)),
@@ -749,6 +775,8 @@ def test_lattice_conversions_in_half_precision_are_single_precision_results_cast
     ]
     for half, single in cases:
         _assert_single_precision_cast_back(half, single, dtype)
+    # the prediction error is real
+    _assert_single_precision_cast_back(levinson(r), levinson(rf), [dtype, torch.float16, dtype])
 
 
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")
@@ -857,6 +885,10 @@ def test_lattice_conversions_with_no_stages():
     k = torch.zeros(0, dtype=F64)
     assert rc2poly(k).shape == (0,)
     assert poly2rc(k).shape == (0,)
+    a, e, k2 = levinson(torch.tensor([2.0], dtype=F64))
+    assert (a.shape, e.item(), k2.shape) == ((0,), 2.0, (0,))
+    a, e, k2 = levinson(torch.zeros(0, 3, dtype=F64))
+    assert (a.shape, e.shape, k2.shape) == ((0, 2), (0,), (0, 2))
     b, a = latc2tf(k, torch.tensor([2.0], dtype=F64))
     assert (b.tolist(), a.shape) == ([2.0], (0,))
     b, a = latc2tf(k, torch.tensor([2.0, 3.0], dtype=F64))
