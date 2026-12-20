@@ -2311,49 +2311,34 @@ def poly2rc(a: Tensor) -> Tensor:
 def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     r"""Solve the normal equations of linear prediction from an autocorrelation.
 
-    For the autocorrelation
-    :math:`r[m] = \sum_n x[n + m] \overline{x[n]}`, :math:`m = 0, \dots, M`, of
-    a signal :math:`x[n]`, with :math:`r[-m] = \overline{r[m]}`, this finds the
-    polynomial
-    :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}` whose coefficients
-    :math:`a_0 = 1, a_1, \dots, a_M` satisfy the normal equations, a Hermitian
-    Toeplitz system,
+    For the autocorrelation :math:`r[i] = \sum_n x[n + i] \overline{x[n]}` of
+    a signal :math:`x[n]`, with :math:`r[-i] = \overline{r[i]}`, this finds
+    the coefficients of
+    :math:`A_M(z) = 1 + a_1 z^{-1} + \cdots + a_M z^{-M}`, with
+    :math:`a_0 = 1`, and the prediction error :math:`e_M` that solve
 
     .. math::
-        \sum_{j=0}^{M} a_j \, r[i - j] = 0, \quad i = 1, \dots, M.
+        \sum_{j=0}^{M} a_j \, r[i - j] =
+        \begin{cases} e_M, & i = 0, \\ 0, & i = 1, \dots, M, \end{cases}
 
-    It solves them by the Levinson-Durbin recursion of `Linear prediction\: A
-    tutorial review`_ (Makhoul, 1975), from :math:`A_0(z) = 1` and
-    :math:`e_0 = \operatorname{Re} r[0]`:
-
-    .. math::
-        k_m &= -\frac{1}{e_{m-1}} \sum_{j=0}^{m-1} a^{(m-1)}_j \, r[m - j], \\
-        A_m(z) &= A_{m-1}(z) + k_m z^{-1} \tilde{A}_{m-1}(z), \\
-        e_m &= e_{m-1} \left(1 - |k_m|^2\right),
-
-    for :math:`m = 1, \dots, M`, where :math:`a^{(m)}_j` are the coefficients
-    of :math:`A_m(z)` and :math:`\tilde{A}_m(z)` is as in :func:`rc2poly`. The
-    reflection coefficients :math:`k_m` are those that :func:`rc2poly` turns
-    into :math:`A_M(z)`, and :math:`e_M` is the prediction error: the energy
-    :math:`\sum_n |\sum_{j=0}^{M} a_j x[n - j]|^2` of :math:`x[n]` filtered by
-    :math:`A_M(z)`, the whitening filter of the signal. If the Toeplitz matrix
-    of :attr:`r` is not positive definite, some :math:`e_m \le 0`:
-    :math:`r[0] \le 0` or some :math:`|k_m| \ge 1`. The recursion divides by
-    :math:`e_{m-1}`, so after some :math:`e_m = 0` with :math:`m < M`, the
-    result has infinite or NaN entries.
+    by the Levinson-Durbin recursion of `Linear prediction\: A tutorial
+    review`_ (Makhoul, 1975). :math:`A_M(z)` is the whitening filter of
+    :math:`x[n]`, and :math:`e_M` the energy of :math:`x[n]` filtered by it.
+    The recursion also gives the reflection coefficients
+    :math:`k_1, \dots, k_M` that :func:`poly2rc` returns for :math:`A_M(z)`.
+    It assumes the Toeplitz matrix :math:`r[i - j]` is positive definite, as
+    it is for a nonzero signal; otherwise some :math:`|k_m| \ge 1` or
+    :math:`e_M \le 0`, and the result may have infinite or NaN entries.
 
     Args:
         r (Tensor): the autocorrelation :math:`r[0], \dots, r[M]`, of shape
             :math:`(M + 1)` or :math:`(B, M + 1)`.
 
     Returns:
-        a tuple of three tensors, the coefficients :math:`a_1, \dots, a_M`
-        without the leading 1, the prediction error :math:`e_M` and the
-        reflection coefficients :math:`k_1, \dots, k_M`, of shapes
-        :math:`(M)`, :math:`()` and :math:`(M)`, with a leading :math:`B`
-        when :attr:`r` is batched. The coefficients and reflection
-        coefficients have :attr:`r`'s dtype and are empty when
-        :math:`M = 0`; the prediction error has its real dtype.
+        a tuple of three tensors, :math:`a_1, \dots, a_M`, :math:`e_M` in
+        :attr:`r`'s real dtype, and :math:`k_1, \dots, k_M`, of shapes
+        :math:`(M)`, :math:`()` and :math:`(M)`, with a leading :math:`B` when
+        :attr:`r` is batched.
 
     Raises:
         ValueError: if :attr:`r` is not 1-D or 2-D, has no :math:`r[0]`, or
