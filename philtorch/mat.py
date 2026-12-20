@@ -404,7 +404,7 @@ def matrices_cumdot(A: Tensor) -> Tensor:
         raise ValueError("Input tensor A must have square matrices.")
 
     N = A.size(-3)
-    if N == 1:
+    if N <= 1:
         return A
     return _mat_cumdot_runner(A, factorint(N, multiple=True))
 

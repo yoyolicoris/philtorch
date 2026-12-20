@@ -27,6 +27,11 @@ def test_matrices_cumdot(M: int):
     assert torch.allclose(matrices_cumdot(A), expected)
 
 
+def test_matrices_cumdot_of_no_matrices_is_empty():
+    A = torch.empty(2, 0, 3, 3, dtype=torch.float64)
+    torch.testing.assert_close(matrices_cumdot(A), A)
+
+
 # n = 0 and n = 1 have paths of their own, and a negative n inverts A first.
 @pytest.mark.parametrize("n", [0, 1, -3, 5])
 def test_matrix_power_accumulate(n: int):
