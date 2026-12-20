@@ -2334,31 +2334,30 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     for :math:`m = 1, \dots, M`, where :math:`a^{(m)}_j` are the coefficients
     of :math:`A_m(z)` and :math:`\tilde{A}_m(z)` is as in :func:`rc2poly`. The
     reflection coefficients :math:`k_m` are those that :func:`rc2poly` turns
-    into :math:`A_M(z)`, and :math:`e_M` is the prediction error: the power of
-    the signal filtered by :math:`A_M(z)`. :math:`A_M(z)` is the whitening
-    filter of the signal, whose all-pole model is :math:`1 / A_M(z)`. If
-    :attr:`r` is not positive definite, :math:`r[0] \le 0` or some
-    :math:`|k_m| \ge 1`, and some :math:`e_m \le 0`. The recursion divides by
-    :math:`e_{m-1}`, so after some
-    :math:`e_m = 0` with :math:`m < M`, the result has infinite or NaN
-    entries.
+    into :math:`A_M(z)`, and :math:`e_M` is the prediction error: the energy
+    :math:`\sum_n |\sum_{j=0}^{M} a_j x[n - j]|^2` of :math:`x[n]` filtered by
+    :math:`A_M(z)`. :math:`A_M(z)` is the whitening filter of the signal,
+    whose all-pole model is :math:`1 / A_M(z)`. If :attr:`r` is not positive
+    definite, :math:`r[0] \le 0` or some :math:`|k_m| \ge 1`, and some
+    :math:`e_m \le 0`. The recursion divides by :math:`e_{m-1}`, so after some
+    :math:`e_m = 0` with :math:`m < M`, the result has infinite or NaN entries.
 
     Args:
         r (Tensor): the autocorrelation :math:`r[0], \dots, r[M]`, of shape
             :math:`(M + 1)` or :math:`(B, M + 1)`.
 
     Returns:
-        a tuple of three: the coefficients :math:`a_1, \dots, a_M` without the
-        leading 1, of shape :math:`(M)` or :math:`(B, M)`; the prediction error
-        :math:`e_M`, of shape :math:`()` or :math:`(B)`; and the reflection
-        coefficients :math:`k_1, \dots, k_M`, of shape :math:`(M)` or
-        :math:`(B, M)`. The coefficients and reflection coefficients have
-        :attr:`r`'s dtype and are empty when :math:`M = 0`; the prediction
-        error is real, of the real dtype of :attr:`r`.
+        a tuple of three tensors, the coefficients :math:`a_1, \dots, a_M`
+        without the leading 1, the prediction error :math:`e_M` and the
+        reflection coefficients :math:`k_1, \dots, k_M`, of shapes
+        :math:`(M)`, :math:`()` and :math:`(M)`, with a leading :math:`B`
+        when :attr:`r` is batched. The coefficients and reflection
+        coefficients have :attr:`r`'s dtype and are empty when
+        :math:`M = 0`; the prediction error has its real dtype.
 
     Raises:
-        ValueError: if :attr:`r` is not 1-D or 2-D, has no entries, or is not
-            floating-point or complex.
+        ValueError: if :attr:`r` is not 1-D or 2-D, has no :math:`r[0]`, or
+            is not floating-point or complex.
 
     Example::
 
