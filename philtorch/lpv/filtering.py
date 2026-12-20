@@ -609,13 +609,13 @@ def waveguide(
         without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
         indices, 1 by default, or :math:`S + 1` when every output index is
-        ``None``. With :attr:`zi`, the tuple of
-        :math:`\mathbf{y}` and the final state, laid out as :attr:`zi`, of shape
-        :math:`(\text{batch}, S)`. Both have the dtype of :attr:`x`, and the
-        shapes :math:`(N, P)` and :math:`(S)` when the given :attr:`k` (of shape
-        :math:`(N, S + 1)`), :attr:`x`, :attr:`gain` and :attr:`zi` are all
-        unbatched; a shared :attr:`zi` with batched signals still gives one
-        final state per signal. :math:`\mathbf{y}` is empty when :math:`P = 0`.
+        ``None``. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
+        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, S)`. Both
+        have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
+        :math:`(S)` when the given :attr:`k` (of shape :math:`(N, S + 1)`),
+        :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
+        :attr:`zi` with batched signals still gives one final state per signal.
+        :math:`\mathbf{y}` is empty when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not

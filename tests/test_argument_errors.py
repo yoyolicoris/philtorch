@@ -209,60 +209,52 @@ _LPV_FILTERING_CASES = [
     # one column of x per input index; lti.waveguide runs the same checks, and the checks of
     # wg2ss and of state_space are made by the other functions' cases
     pytest.param(
-        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1).float(), right_in_idx=torch.tensor([0])),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1).float()),
         "k and x must share a dtype and a device",
         id="waveguide-x-dtype",
     ),
     pytest.param(
-        lambda: lpv.waveguide(
-            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), gain=_ones(6, 4).float()
-        ),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), gain=_ones(6, 4).float()),
         "k, x and gain must share a dtype and a device",
         id="waveguide-gain-dtype",
     ),
     pytest.param(
-        lambda: lpv.waveguide(
-            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(4).float()
-        ),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(4).float()),
         "k, x and zi must share a dtype and a device",
         id="waveguide-zi-dtype",
     ),
     pytest.param(
-        lambda: lpv.waveguide(_zeros(6, 5), _ones(6), right_in_idx=torch.tensor([0])),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6)),
         "x must be 2D or 3D",
         id="waveguide-x-1d",
     ),
     pytest.param(
-        lambda: lpv.waveguide(
-            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(1, 1, 4)
-        ),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(1, 1, 4)),
         "zi must be 1D or 2D",
         id="waveguide-zi-3d",
     ),
     pytest.param(
-        lambda: lpv.waveguide(_zeros(1, 2, 6, 5), _ones(6, 1), right_in_idx=torch.tensor([0])),
+        lambda: lpv.waveguide(_zeros(1, 2, 6, 5), _ones(6, 1)),
         "k must be 2D or 3D",
         id="waveguide-k-4d",
     ),
     pytest.param(
-        lambda: lpv.waveguide(_zeros(1, 6, 5), _ones(3, 6, 1), right_in_idx=torch.tensor([0])),
+        lambda: lpv.waveguide(_zeros(1, 6, 5), _ones(3, 6, 1)),
         "Batch size of k must match batch size of x, got k: 1, x: 3",
         id="waveguide-k-batch",
     ),
     pytest.param(
-        lambda: lpv.waveguide(_zeros(7, 5), _ones(6, 1), right_in_idx=torch.tensor([0])),
+        lambda: lpv.waveguide(_zeros(7, 5), _ones(6, 1)),
         "k and x must have the same number of steps, got k: 7, x: 6",
         id="waveguide-steps",
     ),
     pytest.param(
-        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 2), right_in_idx=torch.tensor([0])),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 2)),
         "x must have one column per input index, 1, got 2",
         id="waveguide-x-columns",
     ),
     pytest.param(
-        lambda: lpv.waveguide(
-            _zeros(6, 5), _ones(6, 1), right_in_idx=torch.tensor([0]), zi=_zeros(3)
-        ),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(3)),
         "zi must have 4 states, got 3",
         id="waveguide-zi-states",
     ),
@@ -272,9 +264,7 @@ _LPV_FILTERING_CASES = [
         id="waveguide-k-junctions",
     ),
     pytest.param(
-        lambda: lpv.waveguide(
-            _zeros(2, 6, 5), _ones(2, 6, 1), right_in_idx=torch.tensor([0]), gain=_ones(2, 6, 3)
-        ),
+        lambda: lpv.waveguide(_zeros(2, 6, 5), _ones(2, 6, 1), gain=_ones(2, 6, 3)),
         "gain must have 4 sections, got 3",
         id="waveguide-gain-sections",
     ),

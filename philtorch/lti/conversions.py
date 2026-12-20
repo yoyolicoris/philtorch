@@ -368,11 +368,12 @@ def wg2ss(
     :math:`\mathbf{h}[n]` holds the :math:`S` waves that arrive at the even
     junctions at step :math:`n`, one per section,
     :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`l - 1` is the wave in
-    section :math:`l`. The input :math:`\mathbf{x}[n]` has
-    :math:`F` entries, one per index of :attr:`right_in_idx` and
-    :attr:`left_in_idx`, and the output :math:`\mathbf{y}[n]` has :math:`P`,
-    one per index of :attr:`out_idx`, :attr:`right_out_idx` and
-    :attr:`left_out_idx`, the wave variable at junction :math:`S` by default.
+    section :math:`l`. The input :math:`\mathbf{x}[n]` has :math:`F` entries,
+    one per index of :attr:`right_in_idx` and :attr:`left_in_idx`, and the
+    output :math:`\mathbf{y}[n]` has :math:`P`, one per index of
+    :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`. By
+    default, the input enters junction 0 and the output is the wave variable
+    at junction :math:`S`.
 
     Below, the rows and columns of the matrices are numbered by section,
     :math:`1, \dots, S`. With :math:`G = \operatorname{diag}(g_1, \dots, g_S)`
@@ -510,7 +511,7 @@ def wg2ss(
         >>> A, B, C, D = wg2ss(k)
         >>> A.shape
         torch.Size([2, 2])
-        >>> # the input enters entry 1 of h, R_2, which junction 2 outputs
+        >>> # the input enters entry 1 of h, R_2; the output is (1 + k_2) R_2
         >>> B.flatten(), C.flatten()
         (tensor([0., 1.]), tensor([0., 1.]))
         >>> # the input crosses the two sections in one sample: y[n] = x[n - 1]
