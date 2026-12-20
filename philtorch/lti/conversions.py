@@ -506,10 +506,11 @@ def wg2ss(
         >>> from philtorch.lti import state_space, wg2ss
         >>> # S = 2 sections, k_0 = k_1 = k_2 = 0
         >>> k = torch.zeros(3)
-        >>> A, B, C, D = wg2ss(k, right_in_idx=0, out_idx=-1)
+        >>> # by default, an input at junction 0 and the output at junction S
+        >>> A, B, C, D = wg2ss(k)
         >>> A.shape
         torch.Size([2, 2])
-        >>> # the input enters entry 1 of h, R_2, which the output at junction 2 reads
+        >>> # the input enters entry 1 of h, R_2, which junction 2 outputs
         >>> B.flatten(), C.flatten()
         (tensor([0., 1.]), tensor([0., 1.]))
         >>> # the input crosses the two sections in one sample: y[n] = x[n - 1]

@@ -924,10 +924,10 @@ def waveguide(
             :math:`S` whose :math:`L'_j` receive inputs. Default: ``None``, no
             input.
         out_idx (Tensor or int, optional): the junctions :math:`0` to
-            :math:`S` whose wave variable is output. Default: ``-1``, junction
-            :math:`S`. With ``None``: every junction when
-            :attr:`right_out_idx` and :attr:`left_out_idx` are also ``None``,
-            and none otherwise.
+            :math:`S` whose wave variable is output; with ``None``, every
+            junction when :attr:`right_out_idx` and :attr:`left_out_idx` are
+            also ``None``, and none otherwise. Default: ``-1``, junction
+            :math:`S`.
         right_out_idx (Tensor or int, optional): the junctions :math:`1` to
             :math:`S` whose arriving :math:`R_j` is output. Default: ``None``,
             no output.

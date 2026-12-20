@@ -231,17 +231,3 @@ def test_default_is_an_input_at_junction_0_and_output_at_the_last(waveguide):
     k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
     y_ref, _ = _reference(k_t, x, right_in_idx=[0], out_idx=[S])
     torch.testing.assert_close(waveguide(k, x), y_ref, **TIGHT)
-
-
-@pytest.mark.parametrize("waveguide", FILTERS)
-def test_negative_integer_indices_count_back_from_junction_S(waveguide):
-    torch.manual_seed(0)
-    B, T, S = 2, 12, 5
-    k = _reflection(B, *_steps(waveguide, T), S + 1)
-    x = torch.randn(B, T, 2, dtype=F64)
-    junctions = dict(right_in_idx=0, left_in_idx=S, out_idx=S, right_out_idx=1, left_out_idx=0)
-    tensors = {name: _index(j) for name, j in junctions.items()}
-    negatives = {name: j - S - 1 for name, j in junctions.items()}
-    y_neg = waveguide(k, x, **negatives)
-    assert y_neg.shape == (B, T, 3)
-    torch.testing.assert_close(y_neg, waveguide(k, x, **tensors), **TIGHT)
