@@ -50,7 +50,7 @@ pixi run cycles
 ## Spelling
 
 Write British English, with *-ise* spellings (*normalise*, *behaviour*, *centre*), in names, docstrings, comments, messages and documentation.
-Fix older American spellings in code a change touches, not in a pull request of their own.
+Fix older American spellings only in code a change touches.
 Words from elsewhere keep their spelling: PyTorch, NumPy and SciPy names such as `torch.nn.functional.normalize`, quotations and cited titles.
 Markdown files have one sentence per line; convert an older one when a change touches it.
 `tests/test_guides.py` keeps this file, `README.md`, `AGENTS.md` and `CLAUDE.md` within 2,500 words each.
@@ -67,9 +67,9 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **References:** `` :attr:`x` `` for arguments, `` :func:`philtorch.lti.lfilter` `` for functions, double backticks for other code: `` ``torch.float32`` ``, `` ``'tdf2'`` ``.
   Single backticks render italic.
 - **Citations:** cite as `` `Title`_ (Author, Year) `` in the text, with the target `` .. _Title: URL `` at the end of the docstring.
-  Escape a colon in the title as `\:`, which needs a raw docstring.
+  Escape a colon in the title as `\:`.
   Name one or two authors (`Smith and Gossett`), or the first of three or more with `et al.`.
-  Link the published version (a DOI or the proceedings) rather than a preprint when one exists.
+  Link the published version (DOI or proceedings), not a preprint, when one exists.
 - **Args:** `name (type): description`, with a lowercase description.
   Use PyTorch's types: `tuple of ints`, `Tensor or None`, `str` not `string`.
   Add `optional` after the type of an argument with a default, and end its description with `Default: ...`.
@@ -80,10 +80,12 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   - With an initial state `zi`, the final state is returned only when `zi` is given.
     Give its shape, and say whether a shared `zi` gives one final state per signal.
   - Say when an output can be empty, such as a direct term of a filter with fewer zeros than poles.
+- **See Also:** after Raises and before any `Note:`, a bullet per related function, saying what it does.
+  Leave out functions the text links or whose names say enough, such as `ss2tf` for `tf2ss`.
 - **Package conventions:** state them in Args, next to the argument they concern: `a` without its leading 1, and shapes batch first and time second.
   Don't mention the missing `axis` argument.
 - **Differences from SciPy:** a function that shares its name with a SciPy or NumPy one, such as `lfilter` or `filtfilt`, states each difference that changes how a call is written or what it returns, in one sentence: "Unlike :func:`scipy.signal.lfilter_zi`, this function takes ``(a, b)``."
-  Other functions follow PhilTorch's own conventions and don't compare themselves with SciPy, NumPy or MATLAB.
+  Other functions don't compare themselves with SciPy, NumPy or MATLAB.
 - **Examples:** add an `Example::` block of doctests where it helps; they assume `torch` is imported.
   Start each case with a comment stating it in the docstring's notation, such as `# (1 + z^-1) / (1 - 0.5 z^-1)`.
   Add the module to `MODULES` in `tests/test_docstrings.py`, which runs every example, or for Triton code to `CUDA_MODULES` in `tests/test_docstrings_cuda.py`, which runs on CUDA machines only.
@@ -101,15 +103,13 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   - An example may show the stabler of two ways, as NumPy's `expm1` does, printing both on a case where they plainly differ.
   - Don't show tolerances or thresholds, such as `atol`.
 - **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy or NumPy function that changes a call or its output.
-  It doesn't state a limitation that no argument avoids.
-  It doesn't repeat Args, Returns, Raises, the main text or a package convention.
-  Each `Note:` makes one point, after Raises.
+  It doesn't state a limitation that no argument avoids, or repeat Args, Returns, Raises, the main text or a package convention.
+  Each `Note:` makes one point.
 - **Say it once.** State a point that functions share, such as an argument's layout or a precision caveat, on one of them, and refer to it from the others: "as in :func:`sosfilt`".
-  Args don't restate what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
-  They give what Raises can't: shapes, meaning and sharing.
+  Args give shapes, meaning and sharing, not what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
 - **Every argument explained.** After any edit, a trim included, read the docstring as a first-time user would.
   Every argument says what it does, every pronoun has an antecedent, every citation has its target, and no sentence is a fragment.
-- **Consistent with neighbours.** Use the notation and structure of the docstrings of related functions, and check them before writing.
+- **Consistent with neighbours.** Check related functions' docstrings before writing, and use their notation and structure.
 
 ### Notation
 
