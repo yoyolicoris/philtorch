@@ -304,10 +304,10 @@ def state_space(
                 Dx = torch.linalg.vecdot(D.conj(), x)
             case 3, (b, f) if (b, f) == (batch_size, features) and scalar_output:
                 Dx = torch.linalg.vecdot(D.conj().unsqueeze(1), x)
-            case 2, (n, _) if n == N:
-                Dx = D * x.unsqueeze(-1)
             case 2, (b, n) if (b, n) == (batch_size, N) and scalar_output:
                 Dx = D * x
+            case 2, (n, _) if n == N:
+                Dx = D * x.unsqueeze(-1)
             case 2, (b, _) if b == batch_size:
                 Dx = D.unsqueeze(1) * x.unsqueeze(-1)
             case 3, (_, f) if f == features:
