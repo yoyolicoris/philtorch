@@ -39,6 +39,9 @@ def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
             coefficient, :attr:`u` and :attr:`v` don't share a dtype and a
             device, :attr:`u` has an integer dtype, or :math:`M' > M`.
 
+    See Also:
+        - :func:`polymul`
+
     Note:
         Unlike :func:`numpy.polydiv`, this function keeps the remainder's
         leading zeros instead of trimming them.
@@ -100,6 +103,9 @@ def polymul(a: Tensor, b: Tensor) -> Tensor:
         ValueError: if :attr:`a` or :attr:`b` is 0-D, bool or has no
             coefficient, or :attr:`a` and :attr:`b` don't share a dtype and a
             device.
+
+    See Also:
+        - :func:`polydiv`
 
     Note:
         Unlike :func:`numpy.polymul`, this function keeps the product's

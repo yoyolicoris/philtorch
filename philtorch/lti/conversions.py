@@ -232,6 +232,9 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
             shape :math:`(S)`, not ``torch.int32`` or ``torch.int64``, not on
             :attr:`sos`'s device, or negative.
 
+    See Also:
+        - :func:`tf2sos`
+
     Example::
 
         >>> from philtorch.lti import sos2tf
@@ -1055,6 +1058,9 @@ def tf2zpk(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor]:
             a dtype and a device, if two batched arguments have different
             batch sizes, or if :attr:`b` has no coefficient.
 
+    See Also:
+        - :func:`zpk2tf`
+
     Note:
         Unlike :func:`scipy.signal.tf2zpk`, the leading zero coefficients of
         :attr:`b` are zeros at infinity, which SciPy trims.
@@ -1247,6 +1253,9 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
     Raises:
         ValueError: if :attr:`sos` or :attr:`batch_index` is invalid, as in
             :func:`sos2tf`, or :attr:`sos` is not floating-point or complex.
+
+    See Also:
+        - :func:`zpk2sos`
 
     Note:
         Unlike :func:`scipy.signal.sos2zpk`, the leading zero coefficients of
@@ -1684,8 +1693,9 @@ def zpk2sos(
             root has no conjugate, up to rounding.
 
     See Also:
-        - :func:`sos2tf`: convert the sections to a transfer function.
-        - :func:`sos2ss`: convert the sections to a state-space model.
+        - :func:`sos2zpk`
+        - :func:`sos2tf`
+        - :func:`sos2ss`
 
     Note:
         Unlike :func:`scipy.signal.zpk2sos`, this function takes batches, which
@@ -1782,6 +1792,9 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
         ValueError: if :attr:`b` or :attr:`a` is complex, or invalid as in
             :func:`tf2zpk`, or :attr:`pairing` is unknown.
 
+    See Also:
+        - :func:`sos2tf`
+
     Note:
         Unlike :func:`scipy.signal.tf2sos`, this function keeps the leading
         zero coefficients of :attr:`b`, which delay the filter, as zeros at
@@ -1857,6 +1870,7 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
             different batch sizes, or if :attr:`b` has no coefficient.
 
     See Also:
+        - :func:`ss2tf`
         - :func:`sos2ss`: a better-conditioned model of a high-order filter,
           from its sections.
 
@@ -1969,6 +1983,9 @@ def ss2tf(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor]:
             :attr:`A`, :attr:`B`, :attr:`C` and :attr:`D` don't share a dtype
             and a device.
 
+    See Also:
+        - :func:`tf2ss`
+
     Note:
         Unlike :func:`scipy.signal.ss2tf`, which takes several inputs and
         outputs and an ``input`` index, this takes a single input and output:
@@ -2034,6 +2051,9 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
         ValueError: if :attr:`z`, :attr:`p` or :attr:`k` is invalid, as in
             :func:`zpk2tf`.
 
+    See Also:
+        - :func:`ss2zpk`
+
     Note:
         Unlike :func:`scipy.signal.zpk2ss`, which delays the filter by
         :math:`M - M_b` samples when there are fewer zeros than poles, this
@@ -2098,6 +2118,9 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
 
     Raises:
         ValueError: if an argument is invalid, as in :func:`ss2tf`.
+
+    See Also:
+        - :func:`zpk2ss`
 
     Note:
         Unlike :func:`scipy.signal.ss2zpk`, this takes a single input and
@@ -2251,6 +2274,9 @@ def rc2poly(k: Tensor) -> Tensor:
     Raises:
         ValueError: if :attr:`k` is not 1-D or 2-D, or is not integer,
             floating-point or complex.
+
+    See Also:
+        - :func:`poly2rc`
 
     Example::
 

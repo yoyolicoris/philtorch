@@ -80,8 +80,8 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   - With an initial state `zi`, the final state is returned only when `zi` is given.
     Give its shape, and say whether a shared `zi` gives one final state per signal.
   - Say when an output can be empty, such as a direct term of a filter with fewer zeros than poles.
-- **See Also:** after Raises and before any `Note:`, a bullet per related function, saying what it does.
-  Leave out functions the text links or whose names say enough, such as `ss2tf` for `tf2ss`.
+- **See Also:** after Raises and before any `Note:`, a bullet per related function the text doesn't link.
+  Say what it does unless its name does, such as `ss2tf` for `tf2ss`.
 - **Package conventions:** state them in Args, next to the argument they concern: `a` without its leading 1, and shapes batch first and time second.
   Don't mention the missing `axis` argument.
 - **Differences from SciPy:** a function that shares its name with a SciPy or NumPy one, such as `lfilter` or `filtfilt`, states each difference that changes how a call is written or what it returns, in one sentence: "Unlike :func:`scipy.signal.lfilter_zi`, this function takes ``(a, b)``."
