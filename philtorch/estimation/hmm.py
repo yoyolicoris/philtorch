@@ -642,7 +642,8 @@ def hmm_em_step(
         RuntimeError: if Triton is not installed.
 
     See Also:
-        - :func:`~philtorch.estimation.em`: repeat the step until it converges.
+        - :func:`~philtorch.estimation.em`: repeat the step until convergence or
+          a maximum number of steps.
         - :func:`hmm_filter`
         - :func:`hmm_smoother`
 

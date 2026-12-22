@@ -158,7 +158,7 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
 
     See Also:
         - :func:`lfilter`
-        - :func:`lfilter_zi`: the state for a steady step response.
+        - :func:`lfilter_zi`: the initial state for a steady step response.
 
     Example::
 
@@ -242,7 +242,8 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
 
     See Also:
         - :func:`lfilter`
-        - :func:`lfiltic`: the state from a signal's past.
+        - :func:`lfiltic`: the initial state from a signal's past, for
+          ``form='tdf2'``.
         - :func:`sosfilt_zi`: the same for second-order sections.
 
     Note:
@@ -452,7 +453,8 @@ def lfilter(
             MPS with ``backend='ssm'``.
 
     See Also:
-        - :func:`lfiltic`: the initial state from a signal's past.
+        - :func:`lfiltic`: the initial state from a signal's past, for
+          ``form='tdf2'``.
         - :func:`lfilter_zi`: the initial state for a steady step response.
         - :func:`sosfilt`: filter with second-order sections, more precise for
           high-order filters.
@@ -1137,7 +1139,7 @@ def sosfilt(
         - :func:`sosfilt_zi`: the initial states for a steady step response.
         - :func:`sosfiltfilt`: filter forward and backward for zero phase.
         - :func:`~philtorch.lti.zpk2sos`: find the sections of a filter from its
-          zeros and poles.
+          zeros, poles and gain.
 
     Note:
         Unlike :func:`scipy.signal.sosfilt`, :attr:`zi` has the batch dimension

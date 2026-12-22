@@ -267,9 +267,8 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     r"""Convert second-order sections to one state-space model.
 
     The model is the cascade of the sections, each in transposed direct form
-    II. Its state is the sections' states in order, so the :math:`(K, 2)`
-    states of :func:`~philtorch.lti.sosfilt` flattened are its :math:`2K`
-    states, and back.
+    II. Its :math:`2K` states are the sections' states in order: the
+    :math:`(K, 2)` states of :func:`~philtorch.lti.sosfilt`, flattened.
 
     With :attr:`batch_index`, each filter is the cascade of its own sections,
     in the order they are listed, and :math:`K` in the shapes below is the
@@ -302,7 +301,7 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
 
     See Also:
         - :func:`~philtorch.lti.state_space`
-        - :func:`cascade_ss`: combine any state-space models in cascade.
+        - :func:`cascade_ss`: combine models in cascade into one.
 
     Example::
 
@@ -783,7 +782,7 @@ def residuez(
             ``delayed_form=True`` avoids.
 
     See Also:
-        - :func:`invresz`: the inverse.
+        - :func:`invresz`
         - :func:`sos2pfe`: expand second-order sections, into the form that
           :func:`~philtorch.lti.pfefilt` takes.
         - :func:`unique_roots`
@@ -915,7 +914,7 @@ def invresz(
             is unknown.
 
     See Also:
-        - :func:`residuez`: the inverse.
+        - :func:`residuez`
 
     Note:
         Unlike :func:`scipy.signal.invresz`, no zero coefficients are

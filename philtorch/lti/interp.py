@@ -230,7 +230,7 @@ def cubic_spline(
         NotImplementedError: if :attr:`lamb` is not zero.
 
     See Also:
-        - :func:`resample`: resample between any two sampling rates.
+        - :func:`resample`: convert between two sampling rates, up or down.
 
     Example::
 
@@ -474,8 +474,8 @@ def resample(
             the kernel takes.
 
     See Also:
-        - :func:`cubic_spline`: interpolate through the samples, by an integer
-          factor.
+        - :func:`cubic_spline`: upsample by an integer factor with a cubic
+          spline.
 
     Note:
         Unlike :func:`scipy.signal.resample`, which takes the number of output

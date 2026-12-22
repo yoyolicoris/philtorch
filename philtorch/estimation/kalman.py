@@ -529,7 +529,8 @@ def kalman_em_step(
             floating-point or complex tensors of one dtype and device.
 
     See Also:
-        - :func:`~philtorch.estimation.em`: repeat the step until it converges.
+        - :func:`~philtorch.estimation.em`: repeat the step until convergence or
+          a maximum number of steps.
         - :func:`kalman_filter`
         - :func:`kalman_smoother`
 

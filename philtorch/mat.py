@@ -119,7 +119,8 @@ def companion(a: Tensor) -> Tensor:
     See Also:
         - :func:`vandermonde`: the eigenvectors of these matrices, from their
           eigenvalues.
-        - :func:`confluent_vandermonde`: the same for repeated eigenvalues.
+        - :func:`confluent_vandermonde`: the generalised eigenvectors, for
+          repeated eigenvalues.
 
     Example::
 
