@@ -560,7 +560,8 @@ def latcfilt(
     coefficients, to filter with :func:`lfilter`. With :math:`|k_m| < 1`, the
     zeros of :math:`A_M(z)` lie inside the unit circle and the filter is
     stable. The all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
-    :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`.
+    :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`; :func:`waveguide` gives its
+    relation to a waveguide, which numbers :math:`k` from the other end.
 
     The filter runs as the model of :func:`state_space` whose matrices
     :func:`~philtorch.lti.latc2ss` gives, with the backward signals
@@ -905,6 +906,21 @@ def waveguide(
     ``-1`` is junction :math:`S`. The defaults apply one by one: pass ``None``
     to drop a default index, such as ``out_idx=None`` to output only the
     junctions of :attr:`right_out_idx`.
+
+    With :math:`k_S = 1` and every :math:`g_l = 1`, the waveguide has the
+    poles of the lattice of :func:`latcfilt` with :math:`S` stages, numbered
+    from the other end: junction :math:`j < S` is stage :math:`S - j`. From an
+    input at junction 0 to the arriving wave :math:`R_S`, its transfer function
+    is
+
+    .. math::
+        H(z) = \frac{z^{-\lfloor S/2 \rfloor} \prod_{j=1}^{S-1} (1 + k_j)}
+            {A_S(z)},
+
+    where :math:`c_j` replaces :math:`1 + k_j` if ``normalised=True``, and
+    :math:`A_S(z)` is the polynomial that :func:`~philtorch.lti.rc2poly` gives
+    for the coefficients :math:`k_{S-1}, \dots, k_0`, in this order. The wave
+    variable at junction :math:`S` is :math:`2 R_S`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape

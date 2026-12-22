@@ -570,6 +570,9 @@ def waveguide(
     entries, never increases from one step to the next, however the
     coefficients vary; with Kelly-Lochbaum junctions it can.
 
+    The transfer function that :func:`philtorch.lti.waveguide` gives for
+    :math:`k_S = 1` holds only for constant coefficients.
+
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
             :math:`(\text{batch}, N, S + 1)`, with :math:`\text{batch}` the
