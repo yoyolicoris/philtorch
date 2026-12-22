@@ -36,8 +36,8 @@ def ctc_loss(
 
     The loss is differentiable to any order in reverse mode. Its gradient
     with respect to :attr:`log_probs` is minus each frame's expected
-    occupancy of each class; :func:`torch.nn.functional.ctc_loss` returns
-    instead that plus the probabilities, which agree once composed with a
+    occupancy of each class; ``torch.nn.functional.ctc_loss`` returns instead
+    that plus the probabilities, which agree once composed with a
     ``log_softmax``.
 
     Args:
@@ -84,7 +84,7 @@ def ctc_loss(
             :attr:`targets` (the longest target's length, if concatenated),
             exceeds :math:`2^{31} - 1` cells, or if :attr:`reduction` is
             unknown. Lengths given as tensors are checked only in eager mode:
-            their values would break a :func:`torch.compile` graph.
+            their values would break a ``torch.compile`` graph.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -139,11 +139,11 @@ def forced_align(
     its state rather than advances, and advances rather than skips a blank.
 
     Args:
-        log_probs (Tensor): as in :func:`ctc_loss`.
-        targets (Tensor): as in :func:`ctc_loss`.
-        input_lengths (Tensor, int or tuple of ints): as in :func:`ctc_loss`.
-        target_lengths (Tensor, int or tuple of ints): as in :func:`ctc_loss`.
-        blank (int, optional): as in :func:`ctc_loss`. Default: 0.
+        log_probs (Tensor): as in ``ctc_loss``.
+        targets (Tensor): as in ``ctc_loss``.
+        input_lengths (Tensor, int or tuple of ints): as in ``ctc_loss``.
+        target_lengths (Tensor, int or tuple of ints): as in ``ctc_loss``.
+        blank (int, optional): as in ``ctc_loss``. Default: 0.
 
     Returns:
         A tuple of two tensors, each frame's label, :attr:`blank` included, a
@@ -157,7 +157,7 @@ def forced_align(
         frames. Neither tensor carries a gradient.
 
     Raises:
-        ValueError: as :func:`ctc_loss` does for these arguments.
+        ValueError: as ``ctc_loss`` does for these arguments.
         RuntimeError: if Triton is not installed.
 
     Note:

@@ -40,8 +40,8 @@ def polydiv(u: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
             device, :attr:`u` has an integer dtype, or :math:`M' > M`.
 
     Note:
-        Unlike :func:`numpy.polydiv`, this function keeps the remainder's
-        leading zeros instead of trimming them.
+        Unlike ``numpy.polydiv``, this function keeps the remainder's leading
+        zeros instead of trimming them.
 
     Example::
 
@@ -102,8 +102,8 @@ def polymul(a: Tensor, b: Tensor) -> Tensor:
             device.
 
     Note:
-        Unlike :func:`numpy.polymul`, this function keeps the product's
-        leading zeros instead of trimming them.
+        Unlike ``numpy.polymul``, this function keeps the product's leading
+        zeros instead of trimming them.
 
     Example::
 

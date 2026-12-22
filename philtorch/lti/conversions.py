@@ -267,8 +267,7 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     runs, in transposed direct form II, and the model returned is their
     cascade, as :func:`cascade_ss` combines them: its state is the
     sections' states in order, so the :math:`(K, 2)` states of
-    :func:`~philtorch.lti.sosfilt` flattened are its :math:`2K` states, and
-    back.
+    ``sosfilt`` flattened are its :math:`2K` states, and back.
 
     With :attr:`batch_index`, each filter is the cascade of its own sections,
     in the order they are listed, and :math:`K` in the shapes below is the
@@ -282,8 +281,8 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
             :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
             :math:`S \ge 1`, as in :func:`sos2tf`.
         batch_index (Tensor, optional): the filter each section belongs to,
-            of shape :math:`(S)`, as in :func:`sos2tf`. Default: ``None``,
-            one cascade of all the sections.
+            of shape :math:`(S)`, as in ``sos2tf``. Default: ``None``, one
+            cascade of all the sections.
 
     Returns:
         the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of
@@ -297,7 +296,7 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
 
     Raises:
         ValueError: if :attr:`sos` or :attr:`batch_index` is invalid, as in
-            :func:`sos2tf`.
+            ``sos2tf``.
 
     Example::
 
@@ -360,11 +359,11 @@ def wg2ss(
 ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
     r"""Convert a waveguide to a state-space model.
 
-    The matrices are those of the model of :func:`~philtorch.lti.state_space`
-    that runs :func:`~philtorch.lti.waveguide`, which defines the junctions
-    and the arguments. Junction :math:`j` receives the wave :math:`R_j` from
-    the left and :math:`L_{j+1}` from the right, and sends out :math:`R'_j`
-    to the right and :math:`L'_j` to the left. The state
+    The model has the form of :func:`~philtorch.lti.state_space`, and the
+    waveguide is that of :func:`~philtorch.lti.waveguide`, which defines the
+    junctions and the arguments. Junction :math:`j` receives the wave
+    :math:`R_j` from the left and :math:`L_{j+1}` from the right, and sends out
+    :math:`R'_j` to the right and :math:`L'_j` to the left. The state
     :math:`\mathbf{h}[n]` holds the :math:`S` waves that arrive at the even
     junctions at step :math:`n`, one per section,
     :math:`(L_1, R_2, L_3, R_4, \dots)`: entry :math:`l - 1` is the wave in
@@ -466,20 +465,19 @@ def wg2ss(
             :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
             across the batch, with :math:`S \ge 1`.
         right_in_idx (Tensor or int, optional): see
-            :func:`~philtorch.lti.waveguide`. Default: ``0``, an input at
-            junction 0.
+            ``waveguide``. Default: ``0``, an input at junction 0.
         left_in_idx (Tensor or int, optional): see
-            :func:`~philtorch.lti.waveguide`. Default: ``None``, no input.
+            ``waveguide``. Default: ``None``, no input.
         out_idx (Tensor or int, optional): see
-            :func:`~philtorch.lti.waveguide`. Default: ``-1``, the wave
-            variable at junction :math:`S`.
+            ``waveguide``. Default: ``-1``, the wave variable at junction
+            :math:`S`.
         right_out_idx (Tensor or int, optional): see
-            :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
+            ``waveguide``. Default: ``None``, no output.
         left_out_idx (Tensor or int, optional): see
-            :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
-        gain (Tensor, optional): see :func:`~philtorch.lti.waveguide`. If
-            only one of :attr:`k` and :attr:`gain` is batched, the other is
-            shared across the batch. Default: ``None``, all 1.
+            ``waveguide``. Default: ``None``, no output.
+        gain (Tensor, optional): see ``waveguide``. If only one of :attr:`k` and
+            :attr:`gain` is batched, the other is shared across the batch.
+            Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
 
@@ -489,9 +487,8 @@ def wg2ss(
         :math:`(\text{batch}, S, F)`, :math:`(\text{batch}, P, S)` and
         :math:`(\text{batch}, P, F)`, or without the batch dimension when
         :attr:`k` and :attr:`gain` are unbatched. :math:`D` is ``None`` when
-        there is no input index, :math:`F = 0`, as
-        :func:`~philtorch.lti.state_space` takes for no feedthrough; then
-        :math:`B` is empty, of shape :math:`(\text{batch}, S, 0)`.
+        there is no input index, :math:`F = 0`; then :math:`B` is empty, of
+        shape :math:`(\text{batch}, S, 0)`.
 
     Raises:
         ValueError: if :attr:`k` is not ``torch.float16``, ``torch.bfloat16``,
@@ -746,9 +743,9 @@ def residuez(
             :math:`(M)` or :math:`(B, M)`. An unbatched one of :attr:`b` and
             :attr:`a` is shared by the batch.
         tol (float, optional): the distance within which two poles are
-            considered equal, as in :func:`unique_roots`. Default: 1e-3.
+            considered equal, as in ``unique_roots``. Default: 1e-3.
         rtype (str, optional): how to choose the pole of a group of equal poles,
-            as in :func:`unique_roots`. Default: ``'avg'``.
+            as in ``unique_roots``. Default: ``'avg'``.
         delayed_form (bool, optional): if ``True``, expand into the delayed
             form, as :func:`lfilter`'s ``delayed_form`` does. Default:
             ``False``, the form SciPy returns.
@@ -1218,8 +1215,8 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
     :math:`b_{l0} = 0` has one zero at infinity, and with
     :math:`b_{l0} = b_{l1} = 0` two. The gain :math:`k` is the product of each
     section's first numerator coefficient that is not zero. As in
-    :func:`tf2zpk`, the gradients are not finite at a repeated root, which
-    here is a section's double zero or pole, such as the two zeros at 0 that
+    ``tf2zpk``, the gradients are not finite at a repeated root, which here is a
+    section's double zero or pole, such as the two zeros at 0 that
     :math:`b_{l1} = b_{l2} = 0` gives.
 
     With :attr:`batch_index`, each filter is the cascade of its own sections,
@@ -1235,8 +1232,8 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
             section, :math:`b_{l0}, b_{l1}, b_{l2}, a_{l1}, a_{l2}`, as in
             :func:`sos2tf`.
         batch_index (Tensor, optional): the filter each section belongs to,
-            of shape :math:`(S)`, as in :func:`sos2tf`. Default: ``None``,
-            one cascade of all the sections.
+            of shape :math:`(S)`, as in ``sos2tf``. Default: ``None``, one
+            cascade of all the sections.
 
     Returns:
         the zeros :math:`z` and the poles :math:`p`, complex of :attr:`sos`'s
@@ -1247,7 +1244,7 @@ def sos2zpk(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Ten
 
     Raises:
         ValueError: if :attr:`sos` or :attr:`batch_index` is invalid, as in
-            :func:`sos2tf`, or :attr:`sos` is not floating-point or complex.
+            ``sos2tf``, or :attr:`sos` is not floating-point or complex.
 
     Note:
         Unlike :func:`scipy.signal.sos2zpk`, the leading zero coefficients of
@@ -1674,8 +1671,7 @@ def zpk2sos(
         batched, the sections are of shape :math:`(B K, 5)`, those of one filter
         in consecutive rows, and a second tensor gives the filter each belongs
         to, of shape :math:`(B K)` and dtype ``torch.int64``: the two go
-        straight into :func:`~philtorch.lti.sosfilt`, :func:`sos2tf` and
-        :func:`sos2ss`.
+        straight into ``sosfilt``, :func:`sos2tf` and :func:`sos2ss`.
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
@@ -1686,11 +1682,11 @@ def zpk2sos(
             root has no conjugate, up to rounding.
 
     Note:
-        Unlike :func:`scipy.signal.zpk2sos`, this function takes batches, which
-        it returns as flat sections and a batch index; it takes a zero at
-        ``inf`` as the factor :math:`z^{-1}`, a delay of one sample, where SciPy
-        returns infinite or NaN coefficients; with ``pairing='keep_odd'`` it
-        also pairs the roots that SciPy fails to pair.
+        Unlike ``scipy.signal.zpk2sos``, this function takes batches, which it
+        returns as flat sections and a batch index; it takes a zero at ``inf``
+        as the factor :math:`z^{-1}`, a delay of one sample, where SciPy returns
+        infinite or NaN coefficients; with ``pairing='keep_odd'`` it also pairs
+        the roots that SciPy fails to pair.
 
     Note:
         ``pairing='optimal'``, which SciPy lacks, solves every choice of
@@ -1754,9 +1750,9 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
     this finds the zeros and poles of :math:`H(z)` as :func:`tf2zpk` does and
     pairs them into sections as :func:`zpk2sos` does.
 
-    The roots are ill-conditioned at high orders, as in :func:`tf2zpk`: for
-    a filter of a high order, find its sections with :func:`zpk2sos` from its
-    zeros and poles, when you have them.
+    The roots are ill-conditioned at high orders, as in ``tf2zpk``: for a filter
+    of a high order, find its sections with ``zpk2sos`` from its zeros and
+    poles, when you have them.
 
     Args:
         b (Tensor): numerator coefficients, of shape
@@ -1765,20 +1761,19 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
             of shape :math:`(M)` or :math:`(B, M)`. An unbatched one of
             :attr:`b` and :attr:`a` is shared by the batch.
         pairing (str, optional): ``'nearest'``, ``'keep_odd'`` or
-            ``'optimal'``, how to pair the roots, as in :func:`zpk2sos`.
+            ``'optimal'``, how to pair the roots, as in ``zpk2sos``.
             Default: ``'nearest'``.
 
     Returns:
-        the sections, as in :func:`zpk2sos`, of shape :math:`(K, 5)` and
-        :attr:`b`'s dtype, with
-        :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`. With a batched
-        :attr:`b` or :attr:`a`, a tuple of the sections, of shape
-        :math:`(B K, 5)`, and the filter each belongs to, of shape
-        :math:`(B K)` and dtype ``torch.int64``.
+        the sections, as in ``zpk2sos``, of shape :math:`(K, 5)` and :attr:`b`'s
+        dtype, with :math:`K = \max(\lceil \max(M_b, M) / 2 \rceil, 1)`. With a
+        batched :attr:`b` or :attr:`a`, a tuple of the sections, of shape
+        :math:`(B K, 5)`, and the filter each belongs to, of shape :math:`(B K)`
+        and dtype ``torch.int64``.
 
     Raises:
         ValueError: if :attr:`b` or :attr:`a` is complex, or invalid as in
-            :func:`tf2zpk`, or :attr:`pairing` is unknown.
+            ``tf2zpk``, or :attr:`pairing` is unknown.
 
     Note:
         Unlike :func:`scipy.signal.tf2sos`, this function keeps the leading
@@ -1809,8 +1804,7 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
         H(z) = \frac{b_0 + b_1 z^{-1} + \cdots + b_{M_b} z^{-M_b}}
                     {1 + a_1 z^{-1} + \cdots + a_M z^{-M}},
 
-    the model is the controllable canonical form, which
-    :func:`~philtorch.lti.lfilter` runs as direct form II, in the convention of
+    the model is the controllable canonical form, in the convention of
     :func:`~philtorch.lti.state_space`. Integer coefficients give an exact
     integer model. With :math:`M' = \max(M, M_b)`,
     :math:`b_i = 0` for :math:`i > M_b` and :math:`a_j = 0` for :math:`j > M`,
@@ -1999,9 +1993,9 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
         H(z) = k \frac{\prod_{i=1}^{M_b} (1 - z_i z^{-1})}
                       {\prod_{j=1}^{M} (1 - p_j z^{-1})},
 
-    with a zero at ``inf`` as :func:`zpk2tf` takes it. Integer zeros, poles
-    and gain give an exact integer model, on CPU only. To get a real model of
-    a real filter, better conditioned at high orders, pass the sections of
+    with a zero at ``inf`` as ``zpk2tf`` takes it. Integer zeros, poles and gain
+    give an exact integer model, on CPU only. To get a real model of a real
+    filter, better conditioned at high orders, pass the sections of
     :func:`zpk2sos` to :func:`sos2ss`.
 
     Args:
@@ -2016,20 +2010,19 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
 
     Returns:
         the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of
-        :func:`~philtorch.lti.state_space`, as :func:`tf2ss` returns them, for
-        a scalar input and output: of shapes
-        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
-        :math:`(\text{batch}, M')` and :math:`(\text{batch})`, with
-        :math:`M' = \max(M, M_b)`, or without the batch dimension when
-        :attr:`z`, :attr:`p` and :attr:`k` are unbatched. They have the dtype
-        of :attr:`z`, :attr:`p` and :attr:`k` when these are all real or
-        integer, and are complex, of their precision, when any is.
-        :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`,
-        where the filter is the gain :math:`D = k`.
+        :func:`~philtorch.lti.state_space`, as ``tf2ss`` returns them, for a
+        scalar input and output: of shapes :math:`(\text{batch}, M', M')`,
+        :math:`(\text{batch}, M')`, :math:`(\text{batch}, M')` and
+        :math:`(\text{batch})`, with :math:`M' = \max(M, M_b)`, or without the
+        batch dimension when :attr:`z`, :attr:`p` and :attr:`k` are unbatched.
+        They have the dtype of :attr:`z`, :attr:`p` and :attr:`k` when these are
+        all real or integer, and are complex, of their precision, when any is.
+        :math:`A`, :math:`B` and :math:`C` are empty when :math:`M' = 0`, where
+        the filter is the gain :math:`D = k`.
 
     Raises:
         ValueError: if :attr:`z`, :attr:`p` or :attr:`k` is invalid, as in
-            :func:`zpk2tf`.
+            ``zpk2tf``.
 
     Note:
         Unlike :func:`scipy.signal.zpk2ss`, which delays the filter by
@@ -2075,7 +2068,7 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
     numerator whose coefficients are all zero gives :math:`k = 0`. For
     :math:`M = 0`, :math:`z` and :math:`p` are empty and :math:`k = D`. The
     zeros and poles have the accuracy and gradients of those of
-    :func:`tf2zpk`.
+    ``tf2zpk``.
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
@@ -2095,12 +2088,12 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
         argument, they have a leading :math:`\text{batch}`.
 
     Raises:
-        ValueError: if an argument is invalid, as in :func:`ss2tf`.
+        ValueError: if an argument is invalid, as in ``ss2tf``.
 
     Note:
         Unlike :func:`scipy.signal.ss2zpk`, this takes a single input and
-        output, as :func:`ss2tf` does, and lists a zero at infinity as
-        ``inf``, where SciPy trims it.
+        output, as ``ss2tf`` does, and lists a zero at infinity as ``inf``,
+        where SciPy trims it.
 
     Example::
 
@@ -2471,8 +2464,8 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     :math:`M_b > M`, :attr:`k` is extended with zeros to :math:`M_b` stages,
     each a pure delay, and the denominator remains :math:`A_M(z)`. The
     all-pole lattice with gain :math:`g` is :math:`v = (g)`. The FIR lattice,
-    which has no feedback, is converted by :func:`rc2poly` and
-    :func:`poly2rc`. Integer coefficients give exact integer coefficients.
+    which has no feedback, is converted by ``rc2poly`` and :func:`poly2rc`.
+    Integer coefficients give exact integer coefficients.
 
     The structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973). :func:`tf2latc` is the inverse.
@@ -2488,10 +2481,9 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     Returns:
         the numerator :math:`b` and the denominator :math:`a` without its
         leading 1, in ascending powers of :math:`z^{-1}` as
-        :func:`~philtorch.lti.lfilter` takes them, of shapes
-        :math:`(M_b + 1)` and :math:`(M)`, with a leading :math:`B` when
-        :attr:`k` or :attr:`v` is batched. :math:`a` is empty when
-        :math:`M = 0`.
+        ``lfilter`` takes them, of shapes :math:`(M_b + 1)` and :math:`(M)`,
+        with a leading :math:`B` when :attr:`k` or :attr:`v` is batched.
+        :math:`a` is empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`k` or :attr:`v` is not 1-D or 2-D or not
@@ -2597,12 +2589,11 @@ def latc2ss(
     r"""Convert a lattice-ladder filter to a state-space model.
 
     This is the model of `State-space structures of ladder canonical forms`_
-    (Morf and Lee, 1980) that :func:`~philtorch.lti.latcfilt` runs through
-    :func:`~philtorch.lti.state_space`, for the lattice-ladder that
-    :func:`~philtorch.lti.latcfilt` defines from :attr:`k` and :attr:`v`. The
-    lattice has :math:`M' = \max(M, M_b)` stages. In the matrices,
-    :math:`k_m = 0` for :math:`m > M` and :math:`v_m = 0` for :math:`m > M_b`.
-    The state :math:`\mathbf{h}[n]` holds the backward signals
+    (Morf and Lee, 1980), in the form of :func:`~philtorch.lti.state_space`,
+    for the lattice-ladder that :func:`~philtorch.lti.latcfilt` defines from
+    :attr:`k` and :attr:`v`. The lattice has :math:`M' = \max(M, M_b)` stages.
+    In the matrices, :math:`k_m = 0` for :math:`m > M` and :math:`v_m = 0` for
+    :math:`m > M_b`. The state :math:`\mathbf{h}[n]` holds the backward signals
     :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`, of the
     normalised lattice with ``normalised=True``, and
 
@@ -2634,7 +2625,7 @@ def latc2ss(
     coefficients give an exact integer model, on CPU only.
 
     With ``normalised=True``, the model is that of the normalised lattice of
-    :func:`~philtorch.lti.latcfilt`, with :math:`c_m = \sqrt{1 - |k_m|^2}`:
+    ``latcfilt``, with :math:`c_m = \sqrt{1 - |k_m|^2}`:
 
     .. math::
         A = \begin{bmatrix}
@@ -2752,11 +2743,10 @@ def sos2pfe(
     `Introduction to Digital Filters with Audio Applications`_
     (Smith, 2007), with the FIR part :math:`F(z) = g`. A real :attr:`sos`
     lists one pole of each conjugate pair, that of positive imaginary part,
-    standing for both in :func:`~philtorch.lti.pfefilt`, and its real
-    poles have real residues. A complex :attr:`sos` lists every pole. For
-    simple poles, up to their order and the conjugates a real :attr:`sos`
-    leaves out, the expansion is that of :func:`residuez` with
-    ``delayed_form=True`` on :func:`sos2tf`'s output.
+    standing for both in ``pfefilt``, and its real poles have real residues. A
+    complex :attr:`sos` lists every pole. For simple poles, up to their order
+    and the conjugates a real :attr:`sos` leaves out, the expansion is that of
+    :func:`residuez` with ``delayed_form=True`` on :func:`sos2tf`'s output.
 
     Poles within :attr:`tol` of each other, directly or through a chain of
     such poles, are one group, listed as one pole whose multiplicity is the
@@ -2790,10 +2780,10 @@ def sos2pfe(
             as in :func:`unique_roots`, up to the conjugate symmetry of a real
             :attr:`sos`. Default: ``'avg'``.
         batch_index (Tensor, optional): the filter each section belongs to,
-            of shape :math:`(S)`, as in :func:`sos2tf`: sections with the same
-            value form one cascade, in the order they are listed. The filters
-            are numbered 0 to :math:`B - 1`, :math:`B` being the largest value
-            plus 1. Default: ``None``, one cascade of all the sections.
+            of shape :math:`(S)`, as in ``sos2tf``: sections with the same value
+            form one cascade, in the order they are listed. The filters are
+            numbered 0 to :math:`B - 1`, :math:`B` being the largest value plus
+            1. Default: ``None``, one cascade of all the sections.
 
     Returns:
         five items, the residues :math:`r`, complex of :attr:`sos`'s precision
@@ -2993,7 +2983,7 @@ def cascade_ss(
         :math:`D`, and its output is scalar if :math:`C_K` is a vector, which
         drops :math:`P_K` from those of :math:`C` and :math:`D`, so that the
         shapes follow the arguments' conventions and
-        :func:`~philtorch.lti.state_space` takes them.
+        ``state_space`` takes them.
 
     Raises:
         ValueError: if the arguments aren't tuples or lists of the same

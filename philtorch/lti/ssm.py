@@ -122,8 +122,7 @@ def state_space(
         \mathbf{h}[n + 1] &= A \mathbf{h}[n] + B \mathbf{x}[n], \\
         \mathbf{y}[n] &= C \mathbf{h}[n] + D \mathbf{x}[n],
 
-    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`. The recursion runs as
-    in :func:`state_space_recursion`.
+    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`.
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
@@ -432,7 +431,7 @@ def diag_state_space(
 
     with :math:`\hat{B} = V^{-1} B` and :math:`\hat{C} = C V`. As
     :math:`\Lambda` is diagonal, the states are :math:`M` independent
-    first-order recurrences. The outputs are those of :func:`state_space` for a
+    first-order recurrences. The outputs are those of ``state_space`` for a
     diagonalisable :math:`A`.
 
     Give the decomposition in one of these ways:
@@ -456,20 +455,20 @@ def diag_state_space(
             Default: ``None``.
         A (Tensor, optional): the state matrix, of shape :math:`(M, M)` or
             :math:`(\text{batch}, M, M)`. Default: ``None``.
-        B (Tensor, optional): see :func:`state_space`, except that with
-            :attr:`L` alone a 2-D :attr:`x` without :attr:`B` drives every
-            state. Default: ``None``.
-        C (Tensor, optional): see :func:`state_space`. Default: ``None``.
-        D (Tensor, optional): see :func:`state_space`. Default: ``None``.
-        zi (Tensor, optional): see :func:`state_space`. Default: ``None``.
-        out_idx (int, optional): see :func:`state_space`. Default: ``None``.
+        B (Tensor, optional): see ``state_space``, except that with :attr:`L`
+            alone a 2-D :attr:`x` without :attr:`B` drives every state. Default:
+            ``None``.
+        C (Tensor, optional): see ``state_space``. Default: ``None``.
+        D (Tensor, optional): see ``state_space``. Default: ``None``.
+        zi (Tensor, optional): see ``state_space``. Default: ``None``.
+        out_idx (int, optional): see ``state_space``. Default: ``None``.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
     Returns:
         the outputs, and with :attr:`zi` the tuple of the outputs and the final
-        state, of the shapes of :func:`state_space`, in the dtype of
-        :attr:`x`: real for a real :attr:`x`, even with complex eigenvalues.
+        state, of the shapes of ``state_space``, in the dtype of :attr:`x`: real
+        for a real :attr:`x`, even with complex eigenvalues.
 
     Raises:
         ValueError: if :attr:`x` is not 2-D or 3-D, if neither :attr:`L` nor

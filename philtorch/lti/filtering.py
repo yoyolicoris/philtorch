@@ -234,10 +234,10 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             :attr:`b` don't share a dtype and a device.
 
     Note:
-        Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
-        ``(a, b)``, and a filter with a pole at :math:`z = 1`, where
-        :math:`1 + \sum_{j=1}^{M_a} a_j = 0`, gets infinite or NaN states
-        rather than a ``ValueError``: it has no steady state.
+        Unlike ``scipy.signal.lfilter_zi``, the arguments are ``(a, b)``, and a
+        filter with a pole at :math:`z = 1`, where
+        :math:`1 + \sum_{j=1}^{M_a} a_j = 0`, gets infinite or NaN states rather
+        than a ``ValueError``: it has no steady state.
 
     Example::
 
@@ -394,18 +394,18 @@ def lfilter(
             direct form II or its transpose, or ``'df1'`` or ``'tdf1'``,
             direct form I or its transpose. Default: ``'tdf2'``.
         backend (str, optional): ``'ssm'`` runs the filter as a state-space
-            model of the :func:`~philtorch.mat.companion` matrix (see
-            :func:`state_space`). ``'diag_ssm'`` diagonalises it and runs one
-            first-order recurrence per pole (see :func:`diag_state_space`);
-            it supports ``'df2'`` and ``'tdf2'`` only. Default: ``'ssm'``.
+            model of the :func:`~philtorch.mat.companion` matrix.
+            ``'diag_ssm'`` diagonalises it and runs one first-order recurrence
+            per pole (see :func:`diag_state_space`); it supports ``'df2'`` and
+            ``'tdf2'`` only. Default: ``'ssm'``.
         **kwargs: passed to the backend: ``unroll_factor`` (as in
             :func:`state_space_recursion`) and, for ``'diag_ssm'``, the poles
             ``L``, the eigenvalues of the state matrix, with its eigenvectors
-            ``V`` or ``Vinv`` (see :func:`diag_state_space`), computed from
-            ``L`` when neither is given, and ``delayed_form``. When
-            :math:`M_b > M_a`, ``'diag_ssm'`` splits off an FIR part;
-            ``delayed_form=True`` delays the recursive part by
-            :math:`M_b - M_a + 1` samples instead. Both give the same output.
+            ``V`` or ``Vinv`` (see ``diag_state_space``), computed from ``L``
+            when neither is given, and ``delayed_form``. When :math:`M_b > M_a`,
+            ``'diag_ssm'`` splits off an FIR part; ``delayed_form=True`` delays
+            the recursive part by :math:`M_b - M_a + 1` samples instead. Both
+            give the same output.
 
     Returns:
         the filtered signals, of shape :math:`(B, N)`, and with :attr:`zi`, the
@@ -560,12 +560,7 @@ def latcfilt(
     coefficients, to filter with :func:`lfilter`. With :math:`|k_m| < 1`, the
     zeros of :math:`A_M(z)` lie inside the unit circle and the filter is
     stable. The all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
-    :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`; :func:`waveguide` gives its
-    relation to a waveguide, which numbers :math:`k` from the other end.
-
-    The filter runs as the model of :func:`state_space` whose matrices
-    :func:`~philtorch.lti.latc2ss` gives, with the backward signals
-    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]` as its state.
+    :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`.
 
     With ``normalised=True``, the lattice is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
@@ -877,11 +872,9 @@ def waveguide(
     gradient with respect to :math:`k_j` can be infinite or NaN: pass such a
     fixed :math:`k_j` as a constant.
 
-    The filter runs as the model of :func:`philtorch.lti.state_space` with the
-    matrices of :func:`wg2ss`, which also lays out the state. As in
-    `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the even junctions
-    scatter at step :math:`n` and the odd ones half a sample later, when their
-    inputs and outputs of step :math:`n` are taken.
+    As in `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the even
+    junctions scatter at step :math:`n` and the odd ones half a sample later,
+    when their inputs and outputs of step :math:`n` are taken.
 
     An input is added to the wave that leaves its junction, :math:`R'_j` for
     :attr:`right_in_idx` and :math:`L'_j` for :attr:`left_in_idx`, before it
@@ -1220,16 +1213,16 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
     Args:
         sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
             :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
-            :math:`S \ge 1`, as in :func:`sosfilt`.
+            :math:`S \ge 1`, as in ``sosfilt``.
         batch_index (Tensor, optional): the signal each section filters, of
-            shape :math:`(S)`, as in :func:`sosfilt`. Default: ``None``, one
-            cascade of all the sections.
+            shape :math:`(S)`, as in ``sosfilt``. Default: ``None``, one cascade
+            of all the sections.
 
     Returns:
         the initial states, of :attr:`sos`'s dtype and of shape :math:`(K, 2)`,
-        or :math:`(S, 2)` with :attr:`batch_index`, as :func:`sosfilt` takes
-        them for a 1-D signal or with :attr:`batch_index`. For :math:`B`
-        signals in a 2-D tensor and without :attr:`batch_index`, expand them to
+        or :math:`(S, 2)` with :attr:`batch_index`, as ``sosfilt`` takes them
+        for a 1-D signal or with :attr:`batch_index`. For :math:`B` signals in a
+        2-D tensor and without :attr:`batch_index`, expand them to
         :math:`(B, K, 2)`.
 
     Raises:
@@ -1312,10 +1305,10 @@ def pfefilt(
     of its non-real poles stands for itself and its conjugate, whose terms
     have the conjugates of :math:`r_{ij}`, :math:`p_i` and
     :math:`s_{ij}[0]`, so that each pair of terms sums to a real one:
-    list one pole of each conjugate pair, as :func:`sos2pfe` does, while
-    :func:`residuez` lists both. Its real poles need real residues and
-    initial states. For a complex :attr:`x`, filter its real and imaginary
-    parts. A complex :attr:`g` makes a complex filter, which lists every pole.
+    list one pole of each conjugate pair, as ``sos2pfe`` does, while
+    :func:`residuez` lists both. Its real poles need real residues and initial
+    states. For a complex :attr:`x`, filter its real and imaginary parts. A
+    complex :attr:`g` makes a complex filter, which lists every pole.
 
     Args:
         r (Tensor): the residues :math:`r_{ij}`, real or complex, of shape
@@ -1628,10 +1621,9 @@ def filtfilt(
             raises ``NotImplementedError``. Default: ``'pad'``.
         irlen (int, optional): unused, for compatibility with SciPy.
             Default: ``None``.
-        form (str, optional): ``'df2'`` or ``'tdf2'``; see :func:`lfilter`.
+        form (str, optional): ``'df2'`` or ``'tdf2'``; see ``lfilter``.
             Default: ``'tdf2'``.
-        **kwargs: passed to :func:`lfilter`, e.g. ``backend`` or
-            ``unroll_factor``.
+        **kwargs: passed to ``lfilter``, e.g. ``backend`` or ``unroll_factor``.
 
     Returns:
         the filtered signals, of the shape of :attr:`x`.
@@ -1741,30 +1733,29 @@ def sosfiltfilt(
 
     The counterpart of :func:`filtfilt` for second-order sections, as
     :func:`sosfilt` is of :func:`lfilter`: this filters :attr:`x` with
-    :func:`sosfilt`, then filters the time-reversed result again, so the output
-    has zero phase and the squared magnitude response of the cascade. The
-    signal is extended at both ends to reduce transients, and each pass starts
-    from the steady state given by :func:`sosfilt_zi`, scaled by the first
-    sample the pass filters. For high-order filters, the sections keep the
-    precision that :func:`filtfilt` loses on the product of their transfer
-    functions.
+    ``sosfilt``, then filters the time-reversed result again, so the output has
+    zero phase and the squared magnitude response of the cascade. The signal is
+    extended at both ends to reduce transients, and each pass starts from the
+    steady state given by :func:`sosfilt_zi`, scaled by the first sample the
+    pass filters. For high-order filters, the sections keep the precision that
+    ``filtfilt`` loses on the product of their transfer functions.
 
     Args:
         sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
             :math:`K \ge 1`, or :math:`(S, 5)` with :attr:`batch_index`,
-            :math:`S \ge 1`, as in :func:`sosfilt`.
+            :math:`S \ge 1`, as in ``sosfilt``.
         x (Tensor): input signals, of shape :math:`(B, N)` or :math:`(N)`.
         padmode (str or None, optional): how to extend the signal, as in
-            :func:`filtfilt`; ``None`` disables the extension, as a
-            :attr:`padlen` of 0 does. Default: ``'replicate'``.
+            ``filtfilt``; ``None`` disables the extension, as a :attr:`padlen`
+            of 0 does. Default: ``'replicate'``.
         padlen (int, optional): the number of samples to add at each
             end, less than :math:`N`. Default: ``None``, which uses
             :math:`3 (2K + 1)`, :math:`K` being the number of sections in the
             cascade or, with :attr:`batch_index`, the most sections any signal
             has.
         batch_index (Tensor, optional): the signal each section filters, as in
-            :func:`sosfilt`. Default: ``None``, one cascade of all the sections
-            for every signal.
+            ``sosfilt``. Default: ``None``, one cascade of all the sections for
+            every signal.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 

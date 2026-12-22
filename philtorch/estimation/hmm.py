@@ -471,16 +471,16 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
     the log-likelihood and :math:`\log p(z[n] \mid y[0], \dots, y[N - 1])`,
     computed in parallel over time as in `Temporal Parallelization of
     Inference in Hidden Markov Models`_ (Hassan et al., 2021). It is
-    differentiable as :func:`hmm_filter` is. The pairwise posteriors
+    differentiable as ``hmm_filter`` is. The pairwise posteriors
     :math:`p(z[n] = i, z[n + 1] = j \mid y[0], \dots, y[N - 1])` are the
-    gradient of the summed log-likelihood with respect to a :attr:`log_trans`
-    of shape :math:`(B, N - 1, K, K)`, from which :func:`hmm_em_step` takes
-    its counts.
+    gradient of the summed log-likelihood with respect to a :attr:`log_trans` of
+    shape :math:`(B, N - 1, K, K)`, from which :func:`hmm_em_step` takes its
+    counts.
 
     Args:
-        log_emit (Tensor): as in :func:`hmm_filter`.
-        log_trans (Tensor): as in :func:`hmm_filter`.
-        log_init (Tensor): as in :func:`hmm_filter`.
+        log_emit (Tensor): as in ``hmm_filter``.
+        log_trans (Tensor): as in ``hmm_filter``.
+        log_init (Tensor): as in ``hmm_filter``.
 
     Returns:
         A tuple of two tensors, the log-likelihood, of shape :math:`(B)`, and
@@ -490,7 +490,7 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
         empty.
 
     Raises:
-        ValueError: as :func:`hmm_filter` does for these arguments.
+        ValueError: as ``hmm_filter`` does for these arguments.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -542,9 +542,9 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
     and transitions; its higher derivatives are zero.
 
     Args:
-        log_emit (Tensor): as in :func:`hmm_filter`.
-        log_trans (Tensor): as in :func:`hmm_filter`.
-        log_init (Tensor): as in :func:`hmm_filter`.
+        log_emit (Tensor): as in ``hmm_filter``.
+        log_trans (Tensor): as in ``hmm_filter``.
+        log_init (Tensor): as in ``hmm_filter``.
 
     Returns:
         A tuple of two tensors, the best joint log-probability
@@ -554,7 +554,7 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
         :math:`N = 0`, the score is 0 and the path is empty.
 
     Raises:
-        ValueError: as :func:`hmm_filter` does for these arguments.
+        ValueError: as ``hmm_filter`` does for these arguments.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -602,9 +602,8 @@ def hmm_em_step(
     with respect to :attr:`log_emit`, are returned to re-estimate the
     emission model.
     The results are differentiable to any order in reverse mode, as those
-    of :func:`hmm_filter` are. To iterate, pass the step to
-    :func:`em`, e.g. ``em(lambda t, i: hmm_em_step(log_emit, t, i)[:2],
-    (log_trans, log_init))``.
+    of ``hmm_filter`` are. To iterate, pass the step to :func:`em`, e.g.
+    ``em(lambda t, i: hmm_em_step(log_emit, t, i)[:2], (log_trans, log_init))``.
 
     Args:
         log_emit (Tensor): :math:`\log p(y[n] \mid z[n] = k)`, of shape

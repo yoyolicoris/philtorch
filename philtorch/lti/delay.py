@@ -190,12 +190,12 @@ def delay_state_space(
         delays (int, tuple of ints or Tensor): the positive integer delay
             lengths :math:`m_i` of the :math:`M` lines, as Python, NumPy or
             integer tensor values; a scalar gives a single delay line.
-        B (Tensor, optional): see :func:`state_space`. Default: ``None``: a
-            2-D :attr:`x` enters the first delay line, and a 3-D one needs
+        B (Tensor, optional): see ``state_space``. Default: ``None``: a 2-D
+            :attr:`x` enters the first delay line, and a 3-D one needs
             :math:`F = M`.
-        C (Tensor, optional): see :func:`state_space`. Default: ``None``,
-            which outputs every delay line.
-        D (Tensor, optional): see :func:`state_space`. Default: ``None``, no
+        C (Tensor, optional): see ``state_space``. Default: ``None``, which
+            outputs every delay line.
+        D (Tensor, optional): see ``state_space``. Default: ``None``, no
             feedthrough.
         zi (tuple of Tensors, optional): the first outputs of each delay line,
             :math:`s_i[0], \dots, s_i[m_i - 1]`, as one queue per line, of
@@ -211,14 +211,13 @@ def delay_state_space(
             as sections of shape :math:`(M, K, 5)` or
             :math:`(\text{batch}, M, K, 5)`, one cascade of :math:`K` sections
             per line, each section a row :math:`b_0, b_1, b_2, a_1, a_2`,
-            without :math:`a_0 = 1`, as in :func:`sosfilt`, or as gains of
-            shape :math:`(M)` or :math:`(\text{batch}, M)`, one per line. The
-            number of dimensions tells them apart. Default: ``None``, no
-            filters.
+            without :math:`a_0 = 1`, as in ``sosfilt``, or as gains of shape
+            :math:`(M)` or :math:`(\text{batch}, M)`, one per line. The number
+            of dimensions tells them apart. Default: ``None``, no filters.
         absorption_zi (Tensor, optional): the initial states of the cascades,
-            as the ``zi`` of :func:`sosfilt` for each line, of shape
-            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`. Gains have
-            no state. Default: ``None``, all zero.
+            as the ``zi`` of ``sosfilt`` for each line, of shape
+            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`. Gains have no
+            state. Default: ``None``, all zero.
         absorption_position (str, optional): where the filters are:
             ``'delay'``, ``'matrix'`` or ``'feedback'``, as above. Default:
             ``'delay'``.
@@ -250,22 +249,22 @@ def delay_state_space(
             :math:`(M, M)` or :math:`(\text{batch}, M, M)`; if
             :attr:`B` is ``None`` and a 3-D :attr:`x` does not have
             :math:`F = M`, if :attr:`B`, :attr:`C` or :attr:`D` has a shape
-            that :func:`state_space` rejects, or if :attr:`D` gives a
-            different number of outputs from :attr:`C`, :attr:`out_idx` or
-            the states; if both :attr:`C` and :attr:`out_idx` are given; if
-            :attr:`out_idx` is not an integer in :math:`[-M, M)`; if
-            :attr:`absorption` does not have 1 to 4 dimensions, its lines do
-            not match :math:`M`, its sections do not have 5 coefficients, or
-            it has no section; if :attr:`absorption_zi` is not of shape
-            :math:`(M, K, 2)` or :math:`(\text{batch}, M, K, 2)`, or is given
-            with gains; if :attr:`absorption_zi`, :attr:`unroll_factor` or an
-            :attr:`absorption_position` other than ``'delay'`` is given
-            without :attr:`absorption`; if :attr:`unroll_factor` is below 1;
-            if :attr:`absorption_position` is not ``'delay'``, ``'matrix'``
-            or ``'feedback'``; if two batched arguments have different batch
-            sizes; or if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`,
-            :attr:`x`, a queue in :attr:`zi`, :attr:`absorption` and
-            :attr:`absorption_zi` don't share a dtype and a device.
+            that ``state_space`` rejects, or if :attr:`D` gives a different
+            number of outputs from :attr:`C`, :attr:`out_idx` or the states; if
+            both :attr:`C` and :attr:`out_idx` are given; if :attr:`out_idx` is
+            not an integer in :math:`[-M, M)`; if :attr:`absorption` does not
+            have 1 to 4 dimensions, its lines do not match :math:`M`, its
+            sections do not have 5 coefficients, or it has no section; if
+            :attr:`absorption_zi` is not of shape :math:`(M, K, 2)` or
+            :math:`(\text{batch}, M, K, 2)`, or is given with gains; if
+            :attr:`absorption_zi`, :attr:`unroll_factor` or an
+            :attr:`absorption_position` other than ``'delay'`` is given without
+            :attr:`absorption`; if :attr:`unroll_factor` is below 1; if
+            :attr:`absorption_position` is not ``'delay'``, ``'matrix'`` or
+            ``'feedback'``; if two batched arguments have different batch sizes;
+            or if :attr:`A`, :attr:`B`, :attr:`C`, :attr:`D`, :attr:`x`, a queue
+            in :attr:`zi`, :attr:`absorption` and :attr:`absorption_zi` don't
+            share a dtype and a device.
         TypeError: if a queue in :attr:`zi`, :attr:`absorption` or
             :attr:`absorption_zi` is not a tensor, or :attr:`unroll_factor`
             is not an integer.

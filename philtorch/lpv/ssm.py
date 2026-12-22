@@ -135,8 +135,7 @@ def state_space(
         \mathbf{h}[n + 1] &= A[n] \mathbf{h}[n] + B[n] \mathbf{x}[n], \\
         \mathbf{y}[n] &= C[n] \mathbf{h}[n] + D[n] \mathbf{x}[n],
 
-    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`. The recursion runs as
-    in :func:`state_space_recursion`.
+    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`.
 
     Each of :attr:`B`, :attr:`C` and :attr:`D` may be constant or time-varying,
     and shared or one per signal: its base shape below can be prefixed with

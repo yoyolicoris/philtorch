@@ -222,7 +222,7 @@ def dtw(
             :attr:`cost`, or if :attr:`checkpoint` is not an integer of at
             least 1 or comes with :attr:`cost`. The lengths' values are
             checked only in eager mode, as they would break a
-            :func:`torch.compile` graph.
+            ``torch.compile`` graph.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -743,8 +743,8 @@ def dtw_path(
     The path is DTW's (:func:`dtw` with :math:`\gamma = 0`) as index pairs
     :math:`(n, m)` from :math:`(0, 0)` to :math:`(N_b - 1, M_b - 1)`, the
     same path as the distance's gradient marks; under ties, one of the
-    optimal paths. The distance is :func:`dtw`'s, differentiable to any
-    order, its gradient the path.
+    optimal paths. The distance is ``dtw``'s, differentiable to any order, its
+    gradient the path.
 
     From :attr:`x` and :attr:`y`, the path is found in :math:`O(B (N + M))`
     memory, after `Exact, Parallelizable Dynamic Time Warping Alignment with
@@ -753,25 +753,23 @@ def dtw_path(
     et al., 2022).
 
     Args:
-        cost (Tensor, optional): as in :func:`dtw`. Default: ``None``.
-        x (Tensor, optional): as in :func:`dtw`. Default: ``None``.
-        y (Tensor, optional): as in :func:`dtw`. Default: ``None``.
-        step_pattern (str, optional): as in :func:`dtw`. Default:
-            ``'symmetric'``.
-        diagonal_weight (float, optional): as in :func:`dtw`. Default: 1.
-        lengths (tuple of Tensors, optional): as in :func:`dtw`. Default:
-            ``None``.
-        band (float, optional): as in :func:`dtw`. Default: ``None``.
+        cost (Tensor, optional): as in ``dtw``. Default: ``None``.
+        x (Tensor, optional): as in ``dtw``. Default: ``None``.
+        y (Tensor, optional): as in ``dtw``. Default: ``None``.
+        step_pattern (str, optional): as in ``dtw``. Default: ``'symmetric'``.
+        diagonal_weight (float, optional): as in ``dtw``. Default: 1.
+        lengths (tuple of Tensors, optional): as in ``dtw``. Default: ``None``.
+        band (float, optional): as in ``dtw``. Default: ``None``.
 
     Returns:
         A tuple of two tensors, the distances, of shape :math:`(B)`, of the
-        dtype that :func:`dtw` gives, ``inf`` for a pair with no path, and the
+        dtype that ``dtw`` gives, ``inf`` for a pair with no path, and the
         paths, a ``torch.int64`` tensor of shape :math:`(B, N + M - 1, 2)` of
         the cells in order, padded with -1 past each pair's path, all -1 for a
         pair with none.
 
     Raises:
-        ValueError: as :func:`dtw` does for these arguments.
+        ValueError: as ``dtw`` does for these arguments.
         RuntimeError: if Triton is not installed.
 
     Note:
@@ -866,13 +864,13 @@ def soft_dtw_divergence(
         x (Tensor, optional): the first sequences' frames, of shape
             :math:`(B, N, F)`. Give either the three costs or both :attr:`x`
             and :attr:`y`, from which they are the squared Euclidean
-            distances, as in :func:`dtw`. Default: ``None``.
+            distances, as in ``dtw``. Default: ``None``.
         y (Tensor, optional): the second sequences' frames, of shape
             :math:`(B, M, F)`, with the dtype of :attr:`x`. Default: ``None``.
         lengths (tuple of Tensors, optional): each pair's lengths
-            :math:`(N_b, M_b)`, as in :func:`dtw`. Default: ``None``, the
-            full lengths.
-        **kwargs: keyword arguments of :func:`dtw`, passed to all three
+            :math:`(N_b, M_b)`, as in ``dtw``. Default: ``None``, the full
+            lengths.
+        **kwargs: keyword arguments of ``dtw``, passed to all three
             distances: ``step_pattern``, ``diagonal_weight``, ``band`` and
             ``checkpoint``.
 
@@ -884,8 +882,8 @@ def soft_dtw_divergence(
             all three costs or both :attr:`x` and :attr:`y` are given, if
             :attr:`cost_xx` and :attr:`cost_yy` are not of shapes
             :math:`(B, N, N)` and :math:`(B, M, M)`, if the three costs
-            don't share a dtype and a device, or as :func:`dtw` does for the
-            other arguments.
+            don't share a dtype and a device, or as ``dtw`` does for the other
+            arguments.
         RuntimeError: if Triton is not installed.
 
     Note:
