@@ -268,9 +268,8 @@ def lfilter(
             ``'tdf1'``. Default: ``None``, which uses ``'tdf2'`` with the
             ``'ssm'`` backend and ``'df2'`` with ``'torchlpc'``.
         backend (str, optional): ``'ssm'`` runs the filter as a state-space
-            model of the :func:`~philtorch.mat.companion` matrices;
-            ``'torchlpc'`` runs :func:`allpole` and :func:`fir`, and has no
-            ``'tdf2'``. Default: ``'ssm'``.
+            model; ``'torchlpc'`` runs :func:`allpole` and :func:`fir`, and has
+            no ``'tdf2'``. Default: ``'ssm'``.
         **kwargs: ``unroll_factor`` for the ``'ssm'`` backend, as in
             :func:`philtorch.lti.state_space_recursion`; ignored by
             ``'torchlpc'``.
@@ -561,9 +560,6 @@ def waveguide(
     and there is no input, the energy of the state, the sum of squares of its
     entries, never increases from one step to the next, however the
     coefficients vary; with Kelly-Lochbaum junctions it can.
-
-    The transfer function that :func:`philtorch.lti.waveguide` gives for
-    :math:`k_S = 1` holds only for constant coefficients.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape

@@ -197,8 +197,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     r"""Return the initial state of :func:`lfilter` for a steady step response.
 
     With this state, filtering a constant input of 1 starts in steady state.
-    Scale it by the first input sample for other signals, as
-    :func:`filtfilt` does.
+    Scale it by the first input sample for other signals.
 
     With ``transpose=True``, this is the state for ``form='tdf2'``, the same
     as :func:`scipy.signal.lfilter_zi`. With ``transpose=False``, it is the
@@ -558,10 +557,9 @@ def latcfilt(
         H(z) = \frac{\sum_{m=0}^{M_b} v_m \tilde{A}_m(z)}{A_M(z)},
 
     with the polynomials :math:`A_m(z)` and :math:`\tilde{A}_m(z)` of
-    :func:`~philtorch.lti.rc2poly`; :func:`~philtorch.lti.latc2tf` gives its
-    coefficients, to filter with :func:`lfilter`. With :math:`|k_m| < 1`, the
-    zeros of :math:`A_M(z)` lie inside the unit circle and the filter is
-    stable. The all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
+    :func:`~philtorch.lti.rc2poly`. With :math:`|k_m| < 1`, the zeros of
+    :math:`A_M(z)` lie inside the unit circle and the filter is stable. The
+    all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
     :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`.
 
     With ``normalised=True``, the lattice is that of `A normalized digital
@@ -615,6 +613,11 @@ def latcfilt(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
             MPS.
+
+    See Also:
+        - :func:`~philtorch.lti.latc2tf`: the coefficients of this filter's
+          transfer function.
+        - :func:`waveguide`: the equivalent waveguide of an all-pole lattice.
 
     Example::
 
@@ -1734,15 +1737,13 @@ def sosfiltfilt(
 ) -> Tensor:
     r"""Apply second-order sections forward and backward for zero phase.
 
-    The counterpart of :func:`filtfilt` for second-order sections, as
-    :func:`sosfilt` is of :func:`lfilter`: this filters :attr:`x` with
-    :func:`sosfilt`, then filters the time-reversed result again, so the output
-    has zero phase and the squared magnitude response of the cascade. The
-    signal is extended at both ends to reduce transients, and each pass starts
-    from the steady state given by :func:`sosfilt_zi`, scaled by the first
-    sample the pass filters. For high-order filters, the sections keep the
-    precision that :func:`filtfilt` loses on the product of their transfer
-    functions.
+    This filters :attr:`x` with :func:`sosfilt`, then filters the time-reversed
+    result again, so the output has zero phase and the squared magnitude
+    response of the cascade. The signal is extended at both ends to reduce
+    transients, and each pass starts from the steady state given by
+    :func:`sosfilt_zi`, scaled by the first sample the pass filters. For
+    high-order filters, the sections keep the precision that :func:`filtfilt`
+    loses on the product of their transfer functions.
 
     Args:
         sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,

@@ -474,8 +474,7 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
     differentiable as :func:`hmm_filter` is. The pairwise posteriors
     :math:`p(z[n] = i, z[n + 1] = j \mid y[0], \dots, y[N - 1])` are the
     gradient of the summed log-likelihood with respect to a :attr:`log_trans`
-    of shape :math:`(B, N - 1, K, K)`, from which :func:`hmm_em_step` takes
-    its counts.
+    of shape :math:`(B, N - 1, K, K)`.
 
     Args:
         log_emit (Tensor): as in :func:`hmm_filter`.
@@ -492,6 +491,10 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
     Raises:
         ValueError: as :func:`hmm_filter` does for these arguments.
         RuntimeError: if Triton is not installed.
+
+    See Also:
+        - :func:`hmm_em_step`: re-estimate the transitions and the initial
+          distribution from these posteriors.
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
@@ -601,10 +604,9 @@ def hmm_em_step(
     The emissions belong to the caller: the state posteriors, the gradient
     with respect to :attr:`log_emit`, are returned to re-estimate the
     emission model.
-    The results are differentiable to any order in reverse mode, as those
-    of :func:`hmm_filter` are. To iterate, pass the step to
-    :func:`em`, e.g. ``em(lambda t, i: hmm_em_step(log_emit, t, i)[:2],
-    (log_trans, log_init))``.
+    The results are differentiable to any order in reverse mode. To iterate,
+    pass the step to :func:`em`, e.g.
+    ``em(lambda t, i: hmm_em_step(log_emit, t, i)[:2], (log_trans, log_init))``.
 
     Args:
         log_emit (Tensor): :math:`\log p(y[n] \mid z[n] = k)`, of shape

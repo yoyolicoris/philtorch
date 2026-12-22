@@ -222,9 +222,9 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
     Returns:
         the numerator :math:`b`, of shape :math:`(2K + 1)`, and the
         denominator :math:`a` without its leading 1, of shape :math:`(2K)`,
-        both of :attr:`sos`'s dtype and in ascending powers of :math:`z^{-1}`,
-        as :func:`~philtorch.lti.lfilter` takes them. With :attr:`batch_index`,
-        of shapes :math:`(B, 2K + 1)` and :math:`(B, 2K)`.
+        both of :attr:`sos`'s dtype and in ascending powers of :math:`z^{-1}`.
+        With :attr:`batch_index`, of shapes :math:`(B, 2K + 1)` and
+        :math:`(B, 2K)`.
 
     Raises:
         ValueError: if :attr:`sos` is not 2-D, its last dimension is not 5, it
@@ -263,12 +263,10 @@ def sos2tf(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
 def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     r"""Convert second-order sections to one state-space model.
 
-    Each section is the state-space model :func:`~philtorch.lti.sosfilt`
-    runs, in transposed direct form II, and the model returned is their
-    cascade, as :func:`cascade_ss` combines them: its state is the
-    sections' states in order, so the :math:`(K, 2)` states of
-    :func:`~philtorch.lti.sosfilt` flattened are its :math:`2K` states, and
-    back.
+    The model is the cascade of the sections, each in transposed direct form
+    II. Its state is the sections' states in order, so the :math:`(K, 2)`
+    states of :func:`~philtorch.lti.sosfilt` flattened are its :math:`2K`
+    states, and back.
 
     With :attr:`batch_index`, each filter is the cascade of its own sections,
     in the order they are listed, and :math:`K` in the shapes below is the
@@ -1135,12 +1133,11 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
     Returns:
         the numerator :math:`b`, of shape :math:`(M_b + 1)`, and the
         denominator :math:`a` without its leading 1, of shape :math:`(M)`, in
-        ascending powers of :math:`z^{-1}`, as :func:`~philtorch.lti.lfilter`
-        takes them, and with a leading batch dimension of size :math:`B` when
-        any input is batched. They have the dtype of :attr:`z`, :attr:`p` and
-        :attr:`k` when these are all real or integer, and are complex, of
-        their precision, when any is complex, even where the imaginary parts
-        are zero. :math:`a` is empty when :math:`M = 0`.
+        ascending powers of :math:`z^{-1}`, with a leading batch dimension of
+        size :math:`B` when any input is batched. They have the dtype of
+        :attr:`z`, :attr:`p` and :attr:`k` when these are all real or integer,
+        and are complex, of their precision, when any is complex, even where the
+        imaginary parts are zero. :math:`a` is empty when :math:`M = 0`.
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
@@ -1673,8 +1670,7 @@ def zpk2sos(
         batched, the sections are of shape :math:`(B K, 5)`, those of one filter
         in consecutive rows, and a second tensor gives the filter each belongs
         to, of shape :math:`(B K)` and dtype ``torch.int64``: the two go
-        straight into :func:`~philtorch.lti.sosfilt`, :func:`sos2tf` and
-        :func:`sos2ss`.
+        straight into :func:`~philtorch.lti.sosfilt`.
 
     Raises:
         ValueError: if :attr:`z` or :attr:`p` is not 1-D or 2-D, :attr:`k` is
@@ -1683,6 +1679,10 @@ def zpk2sos(
             :attr:`z`, :attr:`p` and :attr:`k` differ in precision or device,
             :attr:`k` is complex, :attr:`pairing` is unknown, or a complex
             root has no conjugate, up to rounding.
+
+    See Also:
+        - :func:`sos2tf`: convert the sections to a transfer function.
+        - :func:`sos2ss`: convert the sections to a state-space model.
 
     Note:
         Unlike :func:`scipy.signal.zpk2sos`, this function takes batches, which
@@ -1856,7 +1856,7 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     Note:
         Unlike :func:`scipy.signal.tf2ss`, which raises an error when
         :math:`M_b > M`, this pads :attr:`a` with zero coefficients, which are
-        poles at the origin, as :func:`~philtorch.lti.lfilter` does.
+        poles at the origin.
 
     Example::
 
@@ -1949,11 +1949,10 @@ def ss2tf(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor]:
     Returns:
         the numerator :math:`b`, of shape :math:`(M + 1)`, and the denominator
         :math:`a` without its leading 1, of shape :math:`(M)`, in ascending
-        powers of :math:`z^{-1}`, as :func:`~philtorch.lti.lfilter` takes them,
-        with a leading :math:`\text{batch}` when any argument is batched. They
-        are real when the arguments are, and complex when they are. For
-        :math:`M = 0`, :math:`b` is the one coefficient :math:`D` and :math:`a`
-        is empty.
+        powers of :math:`z^{-1}`, with a leading :math:`\text{batch}` when any
+        argument is batched. They are real when the arguments are, and complex
+        when they are. For :math:`M = 0`, :math:`b` is the one coefficient
+        :math:`D` and :math:`a` is empty.
 
     Raises:
         ValueError: if :attr:`A` is not 2-D or 3-D and square, :attr:`B` or
@@ -2014,9 +2013,8 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
 
     Returns:
         the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D` of
-        :func:`~philtorch.lti.state_space`, as :func:`tf2ss` returns them, for
-        a scalar input and output: of shapes
-        :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
+        :func:`~philtorch.lti.state_space`, for a scalar input and output: of
+        shapes :math:`(\text{batch}, M', M')`, :math:`(\text{batch}, M')`,
         :math:`(\text{batch}, M')` and :math:`(\text{batch})`, with
         :math:`M' = \max(M, M_b)`, or without the batch dimension when
         :attr:`z`, :attr:`p` and :attr:`k` are unbatched. They have the dtype
@@ -2066,14 +2064,13 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
 
     where :math:`M` is the number of states and a zero at ``inf`` is the
     factor :math:`z^{-1}` in place of :math:`1 - z_i z^{-1}`. The poles are the
-    eigenvalues of :math:`A`. The zeros and the gain are those of :func:`tf2zpk`
-    for the transfer function of :func:`ss2tf`: the gain :math:`k` is the first
-    coefficient of the numerator that is not zero, and each zero coefficient
-    before it, such as :math:`b_0 = D = 0`, gives a zero at ``inf``; a
-    numerator whose coefficients are all zero gives :math:`k = 0`. For
-    :math:`M = 0`, :math:`z` and :math:`p` are empty and :math:`k = D`. The
-    zeros and poles have the accuracy and gradients of those of
-    :func:`tf2zpk`.
+    eigenvalues of :math:`A`. The gain :math:`k` is the first coefficient
+    :math:`b_i` of the numerator of :math:`H(z)`, in powers of :math:`z^{-1}`,
+    that is not zero, and each zero coefficient before it, such as
+    :math:`b_0 = D = 0`, gives a zero at ``inf``; a numerator whose
+    coefficients are all zero gives :math:`k = 0`. For :math:`M = 0`, :math:`z`
+    and :math:`p` are empty and :math:`k = D`. The zeros and poles have the
+    accuracy and gradients of those of :func:`tf2zpk`.
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
@@ -2097,8 +2094,7 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
 
     Note:
         Unlike :func:`scipy.signal.ss2zpk`, this takes a single input and
-        output, as :func:`ss2tf` does, and lists a zero at infinity as
-        ``inf``, where SciPy trims it.
+        output, and lists a zero at infinity as ``inf``, where SciPy trims it.
 
     Example::
 
@@ -2463,14 +2459,13 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     .. math::
         H(z) = \frac{\sum_{m=0}^{M_b} v_m \tilde{A}_m(z)}{A_M(z)}.
 
-    The reflection coefficients set the denominator, the recursive part, as
-    the coefficients :math:`a` of :func:`~philtorch.lti.lfilter` do, and the
-    ladder coefficients set the numerator, as its :math:`b` do. With
-    :math:`M_b > M`, :attr:`k` is extended with zeros to :math:`M_b` stages,
-    each a pure delay, and the denominator remains :math:`A_M(z)`. The
-    all-pole lattice with gain :math:`g` is :math:`v = (g)`. The FIR lattice,
-    which has no feedback, is converted by :func:`rc2poly` and
-    :func:`poly2rc`. Integer coefficients give exact integer coefficients.
+    The reflection coefficients set the denominator, the recursive part, and
+    the ladder coefficients the numerator. With :math:`M_b > M`, :attr:`k` is
+    extended with zeros to :math:`M_b` stages, each a pure delay, and the
+    denominator remains :math:`A_M(z)`. The all-pole lattice with gain :math:`g`
+    is :math:`v = (g)`. The FIR lattice, which has no feedback, is converted by
+    :func:`rc2poly` and :func:`poly2rc`. Integer coefficients give exact integer
+    coefficients.
 
     The structure is that of `Digital lattice and ladder filter synthesis`_
     (Gray and Markel, 1973). :func:`tf2latc` is the inverse.
@@ -2485,8 +2480,7 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
 
     Returns:
         the numerator :math:`b` and the denominator :math:`a` without its
-        leading 1, in ascending powers of :math:`z^{-1}` as
-        :func:`~philtorch.lti.lfilter` takes them, of shapes
+        leading 1, in ascending powers of :math:`z^{-1}`, of shapes
         :math:`(M_b + 1)` and :math:`(M)`, with a leading :math:`B` when
         :attr:`k` or :attr:`v` is batched. :math:`a` is empty when
         :math:`M = 0`.
@@ -2989,8 +2983,7 @@ def cascade_ss(
         a vector, which drops :math:`F_1` from the shapes of :math:`B` and
         :math:`D`, and its output is scalar if :math:`C_K` is a vector, which
         drops :math:`P_K` from those of :math:`C` and :math:`D`, so that the
-        shapes follow the arguments' conventions and
-        :func:`~philtorch.lti.state_space` takes them.
+        shapes follow the arguments' conventions.
 
     Raises:
         ValueError: if the arguments aren't tuples or lists of the same
