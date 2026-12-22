@@ -387,9 +387,11 @@ def lfilter(
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
             :math:`(M)`, where :math:`M = \max(M_a, M_b)`. For
             ``form='tdf2'`` it is SciPy's ``zi`` (see :func:`lfiltic` and
-            :func:`lfilter_zi`); for ``form='df2'``, the direct form II state.
-            ``'df1'`` and ``'tdf1'`` do not take it, nor does ``'diag_ssm'``
-            when :math:`M_b > M_a`. Default: ``None``, all zero.
+            :func:`lfilter_zi`); for ``form='df2'``, the past values, newest
+            first, :math:`w[-1], \dots, w[-M]`, of the direct form II signal
+            :math:`w[n] = x[n] - \sum_{j=1}^{M_a} a_j\, w[n - j]`. ``'df1'`` and
+            ``'tdf1'`` do not take it, nor does ``'diag_ssm'`` when
+            :math:`M_b > M_a`. Default: ``None``, all zero.
         form (str, optional): the filter structure: ``'df2'`` or ``'tdf2'``,
             direct form II or its transpose, or ``'df1'`` or ``'tdf1'``,
             direct form I or its transpose. Default: ``'tdf2'``.

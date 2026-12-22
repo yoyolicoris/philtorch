@@ -136,8 +136,10 @@ def state_space(
             :math:`F = M`.
         C (Tensor, optional): the output matrix, of shape :math:`(M)` or
             :math:`(\text{batch}, M)` for a scalar output, or :math:`(P, M)`
-            or :math:`(\text{batch}, P, M)` for :math:`P` outputs.
-            Default: ``None``, which outputs the states.
+            or :math:`(\text{batch}, P, M)` for :math:`P` outputs. With
+            :math:`P = \text{batch}`, a 2-D one is read as
+            :math:`(\text{batch}, M)`. Default: ``None``, which outputs the
+            states.
         D (Tensor, optional): the feedthrough matrix. For a 2-D :attr:`x`, of
             shape :math:`()`, :math:`(1)`, :math:`(\text{batch})`,
             :math:`(P)` or :math:`(\text{batch}, P)`; for a 3-D one,
@@ -156,9 +158,10 @@ def state_space(
             :attr:`C`. Default: ``None``.
 
     Returns:
-        the outputs, of shape :math:`(\text{batch}, N)`,
-        :math:`(\text{batch}, N, P)`, or :math:`(\text{batch}, N, M)` without
-        :attr:`C`. With :attr:`zi`, a tuple of the outputs and the final state
+        the outputs, of shape :math:`(\text{batch}, N)` for a scalar output or
+        with :attr:`out_idx`, :math:`(\text{batch}, N, P)` for :math:`P`
+        outputs, or :math:`(\text{batch}, N, M)` for the states. With
+        :attr:`zi`, a tuple of the outputs and the final state
         :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, M)`.
 
     Raises:

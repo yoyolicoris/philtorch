@@ -142,9 +142,9 @@ def state_space(
     :math:`N` for time-varying values, :math:`\text{batch}` for one per
     signal, or :math:`(\text{batch}, N)` for both, except a scalar :attr:`D`
     with a 3-D :attr:`x`. :math:`D` gives as many outputs as :attr:`C`, or as
-    the states without :attr:`C`; when two readings still fit, such as
-    :math:`N = \text{batch}`, the time-varying one is tried first, then the
-    per-signal one.
+    the states without :attr:`C`. When several readings of a shape still fit,
+    such as with :math:`N = \text{batch}`, each dimension, from the first, is
+    :math:`N` if it can be, else :math:`\text{batch}`, else :math:`P`.
 
     Args:
         A (Tensor): state matrices :math:`A[n]`, of shape :math:`(N, M, M)` or
@@ -174,9 +174,10 @@ def state_space(
             :attr:`C`. Default: ``None``.
 
     Returns:
-        the outputs, of shape :math:`(\text{batch}, N)`,
-        :math:`(\text{batch}, N, P)`, or :math:`(\text{batch}, N, M)` without
-        :attr:`C`. With :attr:`zi`, a tuple of the outputs and the final state
+        the outputs, of shape :math:`(\text{batch}, N)` for a scalar output or
+        with :attr:`out_idx`, :math:`(\text{batch}, N, P)` for :math:`P`
+        outputs, or :math:`(\text{batch}, N, M)` for the states. With
+        :attr:`zi`, a tuple of the outputs and the final state
         :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, M)`.
 
     Raises:
