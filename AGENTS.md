@@ -110,7 +110,7 @@ Attach a chart that says more than a table as a PNG with `--attach <file>#<alt t
   The alignment and estimation APIs are batch first: `(B, T, C)`.
   A function takes exactly the shapes its docstring lists: a batched tensor (`b`, `a`, `zi`) has the batch size of `x`, never a batch of one broadcast to it, and an unbatched `x` counts as a batch of one.
   A result is unbatched only when every input is, and a shared `zi` with batched signals gives one final state per signal.
-  Inside philtorch, pass shapes whose first reading, in the callee's documented order, is the one meant, for every size: `lpv.state_space` reads a per-signal `(B, N)` D as shared and time-varying when B = N.
+  Inside philtorch, pass shapes whose first reading, in the callee's documented order, is the one meant, for every size: `lpv.state_space` reads a per-signal `(B, N, M)` C as shared, time-varying when B = N.
   Code that accepts an unlisted shape is a bug to report.
 - **Dtypes and devices:** every tensor that enters a function's arithmetic has the dtype and device of its main input, usually `x`.
   A function that mixes real and complex tensors by design, as `pfefilt` and `diag_state_space` do, lists the combinations it takes in its docstring and checks exactly those, with one precision throughout: a precision-only check is too loose.

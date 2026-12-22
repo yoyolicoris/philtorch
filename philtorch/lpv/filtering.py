@@ -73,6 +73,10 @@ def fir(
             :attr:`x`), if :attr:`b` has no coefficients, or if the other
             shapes do not match.
 
+    See Also:
+        - :func:`lfilter`: a filter with a denominator too.
+        - :func:`allpole`
+
     Example::
 
         >>> from philtorch.lpv import fir
@@ -178,6 +182,10 @@ def allpole(
             only.
         RuntimeError: on CUDA and MPS, if :math:`M` is larger than 1024.
 
+    See Also:
+        - :func:`lfilter`: a filter with a numerator too.
+        - :func:`fir`
+
     Example::
 
         >>> from philtorch.lpv import allpole
@@ -268,9 +276,8 @@ def lfilter(
             ``'tdf1'``. Default: ``None``, which uses ``'tdf2'`` with the
             ``'ssm'`` backend and ``'df2'`` with ``'torchlpc'``.
         backend (str, optional): ``'ssm'`` runs the filter as a state-space
-            model of the :func:`~philtorch.mat.companion` matrices (see
-            :func:`state_space`); ``'torchlpc'`` runs :func:`allpole` and
-            :func:`fir`, and has no ``'tdf2'``. Default: ``'ssm'``.
+            model; ``'torchlpc'`` runs :func:`allpole` and :func:`fir`, and has
+            no ``'tdf2'``. Default: ``'ssm'``.
         **kwargs: ``unroll_factor`` for the ``'ssm'`` backend, as in
             :func:`philtorch.lti.state_space_recursion`; ignored by
             ``'torchlpc'``.
@@ -306,6 +313,10 @@ def lfilter(
             only.
         RuntimeError: with ``backend='torchlpc'``, on CUDA and MPS, if the order
             of :attr:`a` is larger than 1024.
+
+    See Also:
+        - :func:`fir`
+        - :func:`allpole`
 
     Example::
 
@@ -366,13 +377,9 @@ def latcfilt(
     The figure shows :math:`M_b = M`; otherwise the lattice has
     :math:`M' = \max(M, M_b)` stages, as :func:`philtorch.lti.latcfilt`
     explains. The structure is that of `Digital lattice and ladder filter
-    synthesis`_ (Gray and Markel, 1973). It runs as the state-space model of
-    :func:`state_space`, as in `State-space structures of ladder canonical
-    forms`_ (Morf and Lee, 1980). Its matrices at step :math:`n` are those of
-    :func:`philtorch.lti.latc2ss`, with :math:`k_m[n]` and :math:`v_m[n]`
-    in place of :math:`k_m` and :math:`v_m`. They act on the state, the
-    backward signals :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]`,
-    which earlier steps computed with their own coefficients.
+    synthesis`_ (Gray and Markel, 1973). The coefficients of step :math:`n` are
+    used at step :math:`n`, on the backward signals that earlier steps computed
+    with their own coefficients.
 
     With ``normalised=True``, the lattice is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
@@ -389,7 +396,7 @@ def latcfilt(
 
     With constant coefficients, the normalised lattice equals the plain one
     with rescaled ladder coefficients; with time-varying :attr:`k` the two
-    differ, since the state was scaled at earlier steps.
+    differ, since the backward signals were scaled at earlier steps.
 
     Args:
         k (Tensor): reflection coefficients, of shape :math:`(B, N, M)`, with
@@ -431,6 +438,9 @@ def latcfilt(
             takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
             MPS.
 
+    See Also:
+        - :func:`latcfir`
+
     Example::
 
         >>> from philtorch.lpv import latcfilt
@@ -444,8 +454,6 @@ def latcfilt(
         https://doi.org/10.1109/TAU.1973.1162522
     .. _A normalized digital filter structure:
         https://doi.org/10.1109/TASSP.1975.1162680
-    .. _State-space structures of ladder canonical forms:
-        https://doi.org/10.1109/CDC.1980.271997
     """
     k, squeeze_first = _check_lattice_args(True, k, x, v, zi)
     A, B, C, D = _lattice_model(k, v, normalised)
@@ -500,6 +508,9 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
             size other than that of :attr:`x` (one for an unbatched :attr:`x`),
             if the numbers of steps of :attr:`k` and :attr:`x` differ, or if
             :attr:`zi` has a number of states other than :math:`M`.
+
+    See Also:
+        - :func:`latcfilt`
 
     Example::
 

@@ -216,3 +216,11 @@ def test_state_space_per_signal_B_when_time_states_and_features_agree():
     B = torch.randn(2, 3, 3)
     expected = torch.cat([state_space(A[i : i + 1], x[i : i + 1], B=B[i]) for i in range(2)])
     torch.testing.assert_close(state_space(A, x, B=B), expected)
+
+
+def test_state_space_per_signal_D_of_one_output_with_as_many_signals_as_steps():
+    A = torch.rand(4, 2, 2) * 0.1
+    x, D = torch.randn(4, 4), torch.randn(4, 4)
+    C = torch.randn(2)
+    expected = torch.cat([state_space(A, x[i : i + 1], C=C, D=D[i]) for i in range(4)])
+    torch.testing.assert_close(state_space(A, x, C=C, D=D), expected)

@@ -1,5 +1,6 @@
 import pytest
 import torch
+import torch.nn.functional as F
 
 from philtorch import lpv, lti
 
@@ -231,3 +232,18 @@ def test_default_is_an_input_at_junction_0_and_output_at_junction_S(waveguide):
     k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
     y_ref, _ = _reference(k_t, x, right_in_idx=[0], out_idx=[S])
     torch.testing.assert_close(waveguide(k, x), y_ref, **TIGHT)
+
+
+@pytest.mark.parametrize(("S", "normalised"), [(4, False), (5, True)])
+def test_waveguide_with_total_reflection_at_junction_S_is_the_all_pole_lattice(S, normalised):
+    torch.manual_seed(0)
+    B, T = 2, 40
+    k, x = _reflection(B, S + 1), torch.randn(B, T, dtype=F64)
+    k[:, S] = 1
+    y = lti.waveguide(k, x[..., None], out_idx=None, right_out_idx=-1, normalised=normalised)
+
+    inner = k[:, 1:S]
+    gain = ((1 - inner**2).sqrt() if normalised else 1 + inner).prod(1, keepdim=True)
+    delayed = F.pad(x, (S // 2, 0))[:, :T]
+    y_ref = lti.latcfilt(k[:, :S].flip(1), gain, delayed)
+    torch.testing.assert_close(y[..., 0], y_ref, **TIGHT)

@@ -87,6 +87,9 @@ def ctc_loss(
             their values would break a :func:`torch.compile` graph.
         RuntimeError: if Triton is not installed.
 
+    See Also:
+        - :func:`forced_align`: the most probable alignment of each target.
+
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
         tensors, and Triton must be installed, as it is with PyTorch's CUDA
@@ -159,6 +162,9 @@ def forced_align(
     Raises:
         ValueError: as :func:`ctc_loss` does for these arguments.
         RuntimeError: if Triton is not installed.
+
+    See Also:
+        - :func:`ctc_loss`
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA

@@ -55,6 +55,12 @@ def state_space_recursion(
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
 
+    See Also:
+        - :func:`state_space`: a model with input, output and feedthrough
+          matrices.
+        - :func:`~philtorch.lpv.linear_recurrence`: the scalar case.
+        - :func:`philtorch.nl.newton_solve`: non-linear recurrences.
+
     Example::
 
         >>> from philtorch.lpv import state_space_recursion
@@ -135,17 +141,16 @@ def state_space(
         \mathbf{h}[n + 1] &= A[n] \mathbf{h}[n] + B[n] \mathbf{x}[n], \\
         \mathbf{y}[n] &= C[n] \mathbf{h}[n] + D[n] \mathbf{x}[n],
 
-    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`. The recursion runs as
-    in :func:`state_space_recursion`.
+    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`.
 
     Each of :attr:`B`, :attr:`C` and :attr:`D` may be constant or time-varying,
     and shared or one per signal: its base shape below can be prefixed with
     :math:`N` for time-varying values, :math:`\text{batch}` for one per
     signal, or :math:`(\text{batch}, N)` for both, except a scalar :attr:`D`
     with a 3-D :attr:`x`. :math:`D` gives as many outputs as :attr:`C`, or as
-    the states without :attr:`C`; when two readings still fit, such as
-    :math:`N = \text{batch}`, the time-varying one is tried first, then the
-    per-signal one.
+    the states without :attr:`C`. When several readings of a shape still fit,
+    such as with :math:`N = \text{batch}`, each dimension, from the first, is
+    :math:`N` if it can be, else :math:`\text{batch}`, else :math:`P`.
 
     Args:
         A (Tensor): state matrices :math:`A[n]`, of shape :math:`(N, M, M)` or
@@ -175,9 +180,10 @@ def state_space(
             :attr:`C`. Default: ``None``.
 
     Returns:
-        the outputs, of shape :math:`(\text{batch}, N)`,
-        :math:`(\text{batch}, N, P)`, or :math:`(\text{batch}, N, M)` without
-        :attr:`C`. With :attr:`zi`, a tuple of the outputs and the final state
+        the outputs, of shape :math:`(\text{batch}, N)` for a scalar output or
+        with :attr:`out_idx`, :math:`(\text{batch}, N, P)` for :math:`P`
+        outputs, or :math:`(\text{batch}, N, M)` for the states. With
+        :attr:`zi`, a tuple of the outputs and the final state
         :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, M)`.
 
     Raises:
@@ -193,6 +199,10 @@ def state_space(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
+
+    See Also:
+        - :func:`state_space_recursion`: the recursion alone, which returns
+          :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`.
 
     Example::
 
@@ -304,10 +314,10 @@ def state_space(
                 Dx = torch.linalg.vecdot(D.conj(), x)
             case 3, (b, f) if (b, f) == (batch_size, features) and scalar_output:
                 Dx = torch.linalg.vecdot(D.conj().unsqueeze(1), x)
-            case 2, (n, _) if n == N:
-                Dx = D * x.unsqueeze(-1)
             case 2, (b, n) if (b, n) == (batch_size, N) and scalar_output:
                 Dx = D * x
+            case 2, (n, _) if n == N:
+                Dx = D * x.unsqueeze(-1)
             case 2, (b, _) if b == batch_size:
                 Dx = D.unsqueeze(1) * x.unsqueeze(-1)
             case 3, (_, f) if f == features:

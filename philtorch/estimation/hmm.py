@@ -425,6 +425,12 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
             have unsupported shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
 
+    See Also:
+        - :func:`hmm_smoother`
+        - :func:`hmm_viterbi`: the most probable state sequence.
+        - :func:`hmm_em_step`: re-estimate the transitions and the initial
+          distribution by one Baum-Welch step.
+
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
         tensors, and Triton must be installed, as it is with PyTorch's CUDA
@@ -474,8 +480,7 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
     differentiable as :func:`hmm_filter` is. The pairwise posteriors
     :math:`p(z[n] = i, z[n + 1] = j \mid y[0], \dots, y[N - 1])` are the
     gradient of the summed log-likelihood with respect to a :attr:`log_trans`
-    of shape :math:`(B, N - 1, K, K)`, from which :func:`hmm_em_step` takes
-    its counts.
+    of shape :math:`(B, N - 1, K, K)`.
 
     Args:
         log_emit (Tensor): as in :func:`hmm_filter`.
@@ -492,6 +497,12 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
     Raises:
         ValueError: as :func:`hmm_filter` does for these arguments.
         RuntimeError: if Triton is not installed.
+
+    See Also:
+        - :func:`hmm_filter`
+        - :func:`hmm_viterbi`: the most probable state sequence.
+        - :func:`hmm_em_step`: re-estimate the transitions and the initial
+          distribution by one Baum-Welch step.
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
@@ -557,6 +568,10 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
         ValueError: as :func:`hmm_filter` does for these arguments.
         RuntimeError: if Triton is not installed.
 
+    See Also:
+        - :func:`hmm_filter`
+        - :func:`hmm_smoother`: the posterior probabilities of the states.
+
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
         tensors, and Triton must be installed, as it is with PyTorch's CUDA
@@ -601,10 +616,9 @@ def hmm_em_step(
     The emissions belong to the caller: the state posteriors, the gradient
     with respect to :attr:`log_emit`, are returned to re-estimate the
     emission model.
-    The results are differentiable to any order in reverse mode, as those
-    of :func:`hmm_filter` are. To iterate, pass the step to
-    :func:`em`, e.g. ``em(lambda t, i: hmm_em_step(log_emit, t, i)[:2],
-    (log_trans, log_init))``.
+    The results are differentiable to any order in reverse mode. To iterate,
+    pass the step to :func:`em`, e.g.
+    ``em(lambda t, i: hmm_em_step(log_emit, t, i)[:2], (log_trans, log_init))``.
 
     Args:
         log_emit (Tensor): :math:`\log p(y[n] \mid z[n] = k)`, of shape
@@ -626,6 +640,12 @@ def hmm_em_step(
         ValueError: if the inputs aren't CUDA tensors, aren't floating point,
             have unsupported shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
+
+    See Also:
+        - :func:`~philtorch.estimation.em`: repeat the step until convergence or
+          a maximum number of steps.
+        - :func:`hmm_filter`
+        - :func:`hmm_smoother`
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA

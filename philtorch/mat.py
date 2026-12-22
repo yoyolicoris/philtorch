@@ -39,6 +39,10 @@ def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
         torch.linalg.LinAlgError: if an eigenvector's first component is zero,
             or an eigenvalue has more than one independent eigenvector.
 
+    See Also:
+        - :func:`vandermonde`: the eigenvectors of companion matrices, in closed
+          form.
+
     Example::
 
         >>> from philtorch.mat import find_eigenvectors
@@ -112,6 +116,12 @@ def companion(a: Tensor) -> Tensor:
     Raises:
         ValueError: if :attr:`a` is 0-D.
 
+    See Also:
+        - :func:`vandermonde`: the eigenvectors of these matrices, from their
+          eigenvalues.
+        - :func:`confluent_vandermonde`: the generalised eigenvectors, for
+          repeated eigenvalues.
+
     Example::
 
         >>> from philtorch.mat import companion
@@ -159,6 +169,10 @@ def vandermonde(poles: Tensor) -> Tensor:
 
     Raises:
         ValueError: if :attr:`poles` is 0-D or bool.
+
+    See Also:
+        - :func:`companion`
+        - :func:`confluent_vandermonde`: the matrix for repeated poles.
 
     Example::
 
@@ -229,6 +243,10 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
         ValueError: if :attr:`multiplicity` is not ``torch.int32`` or
             ``torch.int64``, is not on the device of :attr:`poles`, is not of
             shape :math:`(U)`, or has an entry below 1.
+
+    See Also:
+        - :func:`vandermonde`
+        - :func:`companion`
 
     Example::
 
@@ -323,6 +341,9 @@ def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
         torch.linalg.LinAlgError: if :attr:`n` is negative and a matrix in
             :attr:`A` is singular.
 
+    See Also:
+        - :func:`matrices_cumdot`: the running products of different matrices.
+
     Example::
 
         >>> from philtorch.mat import matrix_power_accumulate
@@ -388,6 +409,10 @@ def matrices_cumdot(A: Tensor) -> Tensor:
 
     Raises:
         ValueError: if :attr:`A` is not a batch of square-matrix sequences.
+
+    See Also:
+        - :func:`matrix_power_accumulate`: the running products of one matrix,
+          its powers.
 
     Example::
 

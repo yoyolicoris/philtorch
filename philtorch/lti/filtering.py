@@ -71,6 +71,10 @@ def comb_filter(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
 
+    See Also:
+        - :func:`~philtorch.lti.delay_state_space`: delay lines with a feedback
+          matrix, such as a feedback delay network.
+
     Example::
 
         >>> from philtorch.lti import comb_filter
@@ -152,6 +156,10 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
             1-D or 2-D, if :attr:`b` is empty, if they don't share a dtype and
             a device, or if two batched arguments have different batch sizes.
 
+    See Also:
+        - :func:`lfilter`
+        - :func:`lfilter_zi`: the initial state for a steady step response.
+
     Example::
 
         >>> from philtorch.lti import lfilter, lfiltic
@@ -197,8 +205,7 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
     r"""Return the initial state of :func:`lfilter` for a steady step response.
 
     With this state, filtering a constant input of 1 starts in steady state.
-    Scale it by the first input sample for other signals, as
-    :func:`filtfilt` does.
+    Scale it by the first input sample for other signals.
 
     With ``transpose=True``, this is the state for ``form='tdf2'``, the same
     as :func:`scipy.signal.lfilter_zi`. With ``transpose=False``, it is the
@@ -232,6 +239,12 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             when :attr:`b` is given, if it is not 1-D or 2-D, if two batched
             arguments have different batch sizes, or if :attr:`a` and
             :attr:`b` don't share a dtype and a device.
+
+    See Also:
+        - :func:`lfilter`
+        - :func:`lfiltic`: the initial state from a signal's past, for
+          ``form='tdf2'``.
+        - :func:`sosfilt_zi`: the same for second-order sections.
 
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
@@ -305,6 +318,9 @@ def fir(
             for an unbatched :attr:`x`), :attr:`b` is empty, :attr:`zi` doesn't
             have :math:`M` states, or :attr:`b`, :attr:`x` and :attr:`zi` don't
             share a dtype and a device.
+
+    See Also:
+        - :func:`lfilter`: a filter with a denominator too.
 
     Example::
 
@@ -387,17 +403,19 @@ def lfilter(
         zi (Tensor, optional): initial state, of shape :math:`(B, M)` or
             :math:`(M)`, where :math:`M = \max(M_a, M_b)`. For
             ``form='tdf2'`` it is SciPy's ``zi`` (see :func:`lfiltic` and
-            :func:`lfilter_zi`); for ``form='df2'``, the direct form II state.
-            ``'df1'`` and ``'tdf1'`` do not take it, nor does ``'diag_ssm'``
-            when :math:`M_b > M_a`. Default: ``None``, all zero.
+            :func:`lfilter_zi`); for ``form='df2'``, the past values, newest
+            first, :math:`w[-1], \dots, w[-M]`, of the direct form II signal
+            :math:`w[n] = x[n] - \sum_{j=1}^{M_a} a_j\, w[n - j]`. ``'df1'`` and
+            ``'tdf1'`` do not take it, nor does ``'diag_ssm'`` when
+            :math:`M_b > M_a`. Default: ``None``, all zero.
         form (str, optional): the filter structure: ``'df2'`` or ``'tdf2'``,
             direct form II or its transpose, or ``'df1'`` or ``'tdf1'``,
             direct form I or its transpose. Default: ``'tdf2'``.
         backend (str, optional): ``'ssm'`` runs the filter as a state-space
-            model of the :func:`~philtorch.mat.companion` matrix (see
-            :func:`state_space`). ``'diag_ssm'`` diagonalises it and runs one
-            first-order recurrence per pole (see :func:`diag_state_space`);
-            it supports ``'df2'`` and ``'tdf2'`` only. Default: ``'ssm'``.
+            model of the :func:`~philtorch.mat.companion` matrix.
+            ``'diag_ssm'`` diagonalises it and runs one first-order recurrence
+            per pole (see :func:`diag_state_space`); it supports ``'df2'`` and
+            ``'tdf2'`` only. Default: ``'ssm'``.
         **kwargs: passed to the backend: ``unroll_factor`` (as in
             :func:`state_space_recursion`) and, for ``'diag_ssm'``, the poles
             ``L``, the eigenvalues of the state matrix, with its eigenvectors
@@ -433,6 +451,15 @@ def lfilter(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS with ``backend='ssm'``.
+
+    See Also:
+        - :func:`lfiltic`: the initial state from a signal's past, for
+          ``form='tdf2'``.
+        - :func:`lfilter_zi`: the initial state for a steady step response.
+        - :func:`sosfilt`: filter with second-order sections, more precise for
+          high-order filters.
+        - :func:`filtfilt`: filter forward and backward for zero phase.
+        - :func:`fir`
 
     Note:
         Unlike :func:`scipy.signal.lfilter`, :attr:`b` and :attr:`a` may be
@@ -556,15 +583,10 @@ def latcfilt(
         H(z) = \frac{\sum_{m=0}^{M_b} v_m \tilde{A}_m(z)}{A_M(z)},
 
     with the polynomials :math:`A_m(z)` and :math:`\tilde{A}_m(z)` of
-    :func:`~philtorch.lti.rc2poly`; :func:`~philtorch.lti.latc2tf` gives its
-    coefficients, to filter with :func:`lfilter`. With :math:`|k_m| < 1`, the
-    zeros of :math:`A_M(z)` lie inside the unit circle and the filter is
-    stable. The all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
+    :func:`~philtorch.lti.rc2poly`. With :math:`|k_m| < 1`, the zeros of
+    :math:`A_M(z)` lie inside the unit circle and the filter is stable. The
+    all-pole lattice with gain :math:`g` has :math:`M_b = 0` and
     :math:`v_0 = g`, and :math:`H(z) = g / A_M(z)`.
-
-    The filter runs as the model of :func:`state_space` whose matrices
-    :func:`~philtorch.lti.latc2ss` gives, with the backward signals
-    :math:`\tilde{e}_0[n - 1], \dots, \tilde{e}_{M'-1}[n - 1]` as its state.
 
     With ``normalised=True``, the lattice is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with
@@ -617,6 +639,14 @@ def latcfilt(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
             MPS.
+
+    See Also:
+        - :func:`latcfir`
+        - :func:`~philtorch.lti.tf2latc`
+        - :func:`~philtorch.lti.latc2tf`
+        - :func:`~philtorch.lti.latc2ss`
+        - :func:`waveguide`: a digital waveguide, which can have the poles of a
+          lattice.
 
     Example::
 
@@ -685,6 +715,12 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
             a batched argument has a batch size other than that of :attr:`x`
             (one for an unbatched :attr:`x`), or :attr:`zi` has a number of
             states other than :math:`M`.
+
+    See Also:
+        - :func:`latcfilt`
+        - :func:`~philtorch.lti.rc2poly`: the coefficients of this filter,
+          without the leading 1.
+        - :func:`~philtorch.lti.poly2rc`
 
     Example::
 
@@ -876,11 +912,9 @@ def waveguide(
     gradient with respect to :math:`k_j` can be infinite or NaN: pass such a
     fixed :math:`k_j` as a constant.
 
-    The filter runs as the model of :func:`philtorch.lti.state_space` with the
-    matrices of :func:`wg2ss`, which also lays out the state. As in
-    `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the even junctions
-    scatter at step :math:`n` and the odd ones half a sample later, when their
-    inputs and outputs of step :math:`n` are taken.
+    As in `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the even
+    junctions scatter at step :math:`n` and the odd ones half a sample later,
+    when their inputs and outputs of step :math:`n` are taken.
 
     An input is added to the wave that leaves its junction, :math:`R'_j` for
     :attr:`right_in_idx` and :math:`L'_j` for :attr:`left_in_idx`, before it
@@ -905,6 +939,21 @@ def waveguide(
     ``-1`` is junction :math:`S`. The defaults apply one by one: pass ``None``
     to drop a default index, such as ``out_idx=None`` to output only the
     junctions of :attr:`right_out_idx`.
+
+    With :math:`k_S = 1` and every :math:`g_l = 1`, the waveguide has the
+    poles of the lattice of :func:`latcfilt` with :math:`S` stages, numbered
+    from the other end: junction :math:`j < S` is stage :math:`S - j`. From an
+    input at junction 0 to the arriving wave :math:`R_S`, its transfer function
+    is
+
+    .. math::
+        H(z) = \frac{z^{-\lfloor S/2 \rfloor} \prod_{j=1}^{S-1} (1 + k_j)}
+            {A_S(z)},
+
+    where :math:`c_j` replaces :math:`1 + k_j` if ``normalised=True``, and
+    :math:`A_S(z)` is the polynomial that :func:`~philtorch.lti.rc2poly` gives
+    for the coefficients :math:`k_{S-1}, \dots, k_0`, in this order. The wave
+    variable at junction :math:`S` is :math:`2 R_S`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
@@ -974,6 +1023,11 @@ def waveguide(
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`S > 128` on CUDA and MPS.
+
+    See Also:
+        - :func:`~philtorch.lti.wg2ss`
+        - :func:`latcfilt`: a lattice-ladder filter, which can have the poles of
+          a waveguide.
 
     Example::
 
@@ -1079,6 +1133,13 @@ def sosfilt(
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
+
+    See Also:
+        - :func:`lfilter`: the same for a transfer function.
+        - :func:`sosfilt_zi`: the initial states for a steady step response.
+        - :func:`sosfiltfilt`: filter forward and backward for zero phase.
+        - :func:`~philtorch.lti.zpk2sos`: find the sections of a filter from its
+          zeros, poles and gain.
 
     Note:
         Unlike :func:`scipy.signal.sosfilt`, :attr:`zi` has the batch dimension
@@ -1222,6 +1283,10 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
             not ``torch.int32`` or ``torch.int64``, not on :attr:`sos`'s device,
             or negative, or :attr:`sos` is not floating point or complex.
 
+    See Also:
+        - :func:`sosfilt`
+        - :func:`lfilter_zi`: the same for a transfer function.
+
     Example::
 
         >>> from philtorch.lti import sosfilt, sosfilt_zi
@@ -1344,6 +1409,10 @@ def pfefilt(
             a real pole has a complex residue or initial state, or
             :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
+
+    See Also:
+        - :func:`~philtorch.lti.sos2pfe`: expand second-order sections into this
+          form.
 
     Example::
 
@@ -1639,6 +1708,11 @@ def filtfilt(
             as :math:`\max(M_a, M_b) > 128` (64 complex) on CUDA and MPS with
             ``backend='ssm'``.
 
+    See Also:
+        - :func:`lfilter`
+        - :func:`sosfiltfilt`: the same with second-order sections, more precise
+          for high-order filters.
+
     Note:
         SciPy's default ``padtype='odd'`` has no equivalent here.
 
@@ -1723,15 +1797,13 @@ def sosfiltfilt(
 ) -> Tensor:
     r"""Apply second-order sections forward and backward for zero phase.
 
-    The counterpart of :func:`filtfilt` for second-order sections, as
-    :func:`sosfilt` is of :func:`lfilter`: this filters :attr:`x` with
-    :func:`sosfilt`, then filters the time-reversed result again, so the output
-    has zero phase and the squared magnitude response of the cascade. The
-    signal is extended at both ends to reduce transients, and each pass starts
-    from the steady state given by :func:`sosfilt_zi`, scaled by the first
-    sample the pass filters. For high-order filters, the sections keep the
-    precision that :func:`filtfilt` loses on the product of their transfer
-    functions.
+    This filters :attr:`x` with :func:`sosfilt`, then filters the time-reversed
+    result again, so the output has zero phase and the squared magnitude
+    response of the cascade. The signal is extended at both ends to reduce
+    transients, and each pass starts from the steady state given by
+    :func:`sosfilt_zi`, scaled by the first sample the pass filters. For
+    high-order filters, the sections keep the precision that :func:`filtfilt`
+    loses on the product of their transfer functions.
 
     Args:
         sos (Tensor): the sections, of shape :math:`(K, 5)` for one cascade,
@@ -1768,6 +1840,10 @@ def sosfiltfilt(
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
+
+    See Also:
+        - :func:`sosfilt`
+        - :func:`filtfilt`: the same for a transfer function.
 
     Note:
         SciPy's default ``padtype='odd'`` has no equivalent here. SciPy's

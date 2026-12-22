@@ -66,6 +66,11 @@ def state_space_recursion(
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
 
+    See Also:
+        - :func:`state_space`: a model with input, output and feedthrough
+          matrices.
+        - :func:`~philtorch.lti.linear_recurrence`: the scalar case.
+
     Example::
 
         >>> from philtorch.lti import state_space_recursion
@@ -122,8 +127,7 @@ def state_space(
         \mathbf{h}[n + 1] &= A \mathbf{h}[n] + B \mathbf{x}[n], \\
         \mathbf{y}[n] &= C \mathbf{h}[n] + D \mathbf{x}[n],
 
-    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`. The recursion runs as
-    in :func:`state_space_recursion`.
+    starting from :math:`\mathbf{h}[0] = \mathbf{z}_i`.
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or
@@ -137,8 +141,10 @@ def state_space(
             :math:`F = M`.
         C (Tensor, optional): the output matrix, of shape :math:`(M)` or
             :math:`(\text{batch}, M)` for a scalar output, or :math:`(P, M)`
-            or :math:`(\text{batch}, P, M)` for :math:`P` outputs.
-            Default: ``None``, which outputs the states.
+            or :math:`(\text{batch}, P, M)` for :math:`P` outputs. With
+            :math:`P = \text{batch}`, a 2-D one is read as
+            :math:`(\text{batch}, M)`. Default: ``None``, which outputs the
+            states.
         D (Tensor, optional): the feedthrough matrix. For a 2-D :attr:`x`, of
             shape :math:`()`, :math:`(1)`, :math:`(\text{batch})`,
             :math:`(P)` or :math:`(\text{batch}, P)`; for a 3-D one,
@@ -157,9 +163,10 @@ def state_space(
             :attr:`C`. Default: ``None``.
 
     Returns:
-        the outputs, of shape :math:`(\text{batch}, N)`,
-        :math:`(\text{batch}, N, P)`, or :math:`(\text{batch}, N, M)` without
-        :attr:`C`. With :attr:`zi`, a tuple of the outputs and the final state
+        the outputs, of shape :math:`(\text{batch}, N)` for a scalar output or
+        with :attr:`out_idx`, :math:`(\text{batch}, N, P)` for :math:`P`
+        outputs, or :math:`(\text{batch}, N, M)` for the states. With
+        :attr:`zi`, a tuple of the outputs and the final state
         :math:`\mathbf{h}[N]`, of shape :math:`(\text{batch}, M)`.
 
     Raises:
@@ -175,6 +182,15 @@ def state_space(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
+
+    See Also:
+        - :func:`state_space_recursion`: the recursion alone, which returns
+          :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`.
+        - :func:`diag_state_space`: the same outputs, for a diagonalisable
+          :attr:`A`, through its eigendecomposition.
+        - :func:`~philtorch.lti.delay_state_space`: a model with a delay line
+          for each state, such as a feedback delay network.
+        - :func:`~philtorch.lti.cascade_ss`: combine models in cascade into one.
 
     Example::
 
@@ -490,6 +506,9 @@ def diag_state_space(
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
+
+    See Also:
+        - :func:`state_space`
 
     Note:
         With :attr:`zi`, one input (a 2-D :attr:`x`) and one output

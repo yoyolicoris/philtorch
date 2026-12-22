@@ -263,13 +263,12 @@ def newton_solve(
     in `ParaRNN: Unlocking Parallel Training of Nonlinear RNNs for Large
     Language Models`_ (Danieli et al., 2026): each Newton step linearises
     :math:`f` about the current trajectory and solves the linear recurrence
-    that results with :func:`philtorch.lpv.linear_recurrence` or
-    :func:`philtorch.lpv.state_space_recursion`. A step makes one more
-    sample exact, so :math:`N` steps always suffice; a contractive :math:`f`
-    needs far fewer. A step is halved until it decreases the norm of the
-    residual :math:`f(y[n - 1], x[n]; \theta) - y[n]`. The gradients are
-    those of the exact solution, taken at the returned trajectory, so they
-    hold for the elements that converged, and are themselves differentiable.
+    that results. A step makes one more sample exact, so :math:`N` steps always
+    suffice; a contractive :math:`f` needs far fewer. A step is halved until it
+    decreases the norm of the residual
+    :math:`f(y[n - 1], x[n]; \theta) - y[n]`. The gradients are those of the
+    exact solution, taken at the returned trajectory, so they hold for the
+    elements that converged, and are themselves differentiable.
 
     Batch elements are solved independently. One is done when it converges,
     once :math:`|f(y[n - 1], x[n]; \theta) - y[n]|` is at most
@@ -322,7 +321,8 @@ def newton_solve(
             with the state size :math:`M`.
             Default: ``None``.
         **recur_kwargs: keyword arguments of the linear recurrences, such
-            as ``unroll_factor``.
+            as ``unroll_factor`` (see
+            :func:`philtorch.lti.state_space_recursion`).
 
     Returns:
         A tuple of two tensors, the trajectory :math:`y[0], \dots, y[N - 1]`, of
@@ -346,6 +346,9 @@ def newton_solve(
         NotImplementedError: if :attr:`recur_kwargs` leaves ``unroll_factor``
             at its default, ``None``, and no native kernel takes the input,
             such as :math:`M > 128` on CUDA and MPS.
+
+    See Also:
+        - :func:`philtorch.lpv.state_space_recursion`: the linear case.
 
     Example::
 

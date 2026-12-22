@@ -229,6 +229,9 @@ def cubic_spline(
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: if :attr:`lamb` is not zero.
 
+    See Also:
+        - :func:`resample`: convert between two sampling rates, up or down.
+
     Example::
 
         >>> from philtorch.lti import cubic_spline
@@ -469,6 +472,10 @@ def resample(
         NotImplementedError: on CUDA, if :attr:`x` is not ``torch.float16``,
             ``torch.bfloat16``, ``torch.float32`` or ``torch.float64``, which
             the kernel takes.
+
+    See Also:
+        - :func:`cubic_spline`: upsample by an integer factor with a cubic
+          spline.
 
     Note:
         Unlike :func:`scipy.signal.resample`, which takes the number of output
