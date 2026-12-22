@@ -768,6 +768,9 @@ def residuez(
             ``delayed_form``, :math:`p_i^{M_k}` underflows for a pole, which
             ``delayed_form=True`` avoids.
 
+    See Also:
+        - :func:`invresz`: the inverse.
+
     Note:
         Unlike :func:`scipy.signal.residuez`, no zero coefficients are
         trimmed, so the output shapes follow from the input shapes: SciPy
@@ -1852,6 +1855,10 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
             integer, floating-point or complex, if :attr:`b` and :attr:`a`
             don't share a dtype and a device, if two batched arguments have
             different batch sizes, or if :attr:`b` has no coefficient.
+
+    See Also:
+        - :func:`sos2ss`: a better-conditioned model of a high-order filter,
+          from its sections.
 
     Note:
         Unlike :func:`scipy.signal.tf2ss`, which raises an error when

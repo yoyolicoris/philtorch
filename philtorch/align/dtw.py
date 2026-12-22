@@ -225,6 +225,10 @@ def dtw(
             :func:`torch.compile` graph.
         RuntimeError: if Triton is not installed.
 
+    See Also:
+        - :func:`soft_dtw_divergence`: a loss from the soft-DTW distance that is
+          zero for identical sequences.
+
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
         tensors, and Triton must be installed, as it is with PyTorch's CUDA

@@ -160,6 +160,9 @@ def vandermonde(poles: Tensor) -> Tensor:
     Raises:
         ValueError: if :attr:`poles` is 0-D or bool.
 
+    See Also:
+        - :func:`confluent_vandermonde`: the matrix for repeated poles.
+
     Example::
 
         >>> from philtorch.mat import companion, vandermonde
@@ -323,6 +326,9 @@ def matrix_power_accumulate(A: Tensor, n: int) -> Tensor:
         torch.linalg.LinAlgError: if :attr:`n` is negative and a matrix in
             :attr:`A` is singular.
 
+    See Also:
+        - :func:`matrices_cumdot`: the running products of different matrices.
+
     Example::
 
         >>> from philtorch.mat import matrix_power_accumulate
@@ -388,6 +394,10 @@ def matrices_cumdot(A: Tensor) -> Tensor:
 
     Raises:
         ValueError: if :attr:`A` is not a batch of square-matrix sequences.
+
+    See Also:
+        - :func:`matrix_power_accumulate`: the running products of one matrix,
+          its powers.
 
     Example::
 

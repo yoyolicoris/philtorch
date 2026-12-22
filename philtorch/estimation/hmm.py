@@ -425,6 +425,9 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
             have unsupported shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
 
+    See Also:
+        - :func:`hmm_viterbi`: the most probable state sequence.
+
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
         tensors, and Triton must be installed, as it is with PyTorch's CUDA

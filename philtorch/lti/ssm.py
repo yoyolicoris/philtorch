@@ -178,6 +178,13 @@ def state_space(
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
 
+    See Also:
+        - :func:`diag_state_space`: the same outputs through the
+          eigendecomposition of :attr:`A`.
+        - :func:`~philtorch.lti.delay_state_space`: a model with a delay line
+          for each state, such as a feedback delay network.
+        - :func:`~philtorch.lti.cascade_ss`: combine models in cascade into one.
+
     Example::
 
         >>> from philtorch.lti import state_space

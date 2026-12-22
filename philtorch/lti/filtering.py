@@ -435,6 +435,11 @@ def lfilter(
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS with ``backend='ssm'``.
 
+    See Also:
+        - :func:`sosfilt`: filter with second-order sections, more precise for
+          high-order filters.
+        - :func:`filtfilt`: filter forward and backward for zero phase.
+
     Note:
         Unlike :func:`scipy.signal.lfilter`, :attr:`b` and :attr:`a` may be
         batched, one filter per signal.
@@ -1094,6 +1099,11 @@ def sosfilt(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
 
+    See Also:
+        - :func:`~philtorch.lti.zpk2sos`: find the sections of a filter from its
+          zeros and poles.
+        - :func:`sosfiltfilt`: filter forward and backward for zero phase.
+
     Note:
         Unlike :func:`scipy.signal.sosfilt`, :attr:`zi` has the batch dimension
         first, :math:`(B, K, 2)`, where SciPy's is :math:`(K, B, 2)`.
@@ -1652,6 +1662,10 @@ def filtfilt(
             ``unroll_factor=None``, if no native kernel takes the input, such
             as :math:`\max(M_a, M_b) > 128` (64 complex) on CUDA and MPS with
             ``backend='ssm'``.
+
+    See Also:
+        - :func:`sosfiltfilt`: the same with second-order sections, more precise
+          for high-order filters.
 
     Note:
         SciPy's default ``padtype='odd'`` has no equivalent here.
