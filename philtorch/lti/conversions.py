@@ -2094,10 +2094,11 @@ def ss2zpk(A: Tensor, B: Tensor, C: Tensor, D: Tensor) -> tuple[Tensor, Tensor, 
     eigenvalues of :math:`A`. The gain :math:`k` is the first coefficient
     :math:`b_i` of the numerator of :math:`H(z)`, in powers of :math:`z^{-1}`,
     that is not zero, and each zero coefficient before it, such as
-    :math:`b_0 = D = 0`, gives a zero at ``inf``; a numerator whose
-    coefficients are all zero gives :math:`k = 0`. For :math:`M = 0`, :math:`z`
-    and :math:`p` are empty and :math:`k = D`. The zeros and poles have the
-    accuracy and gradients of those of :func:`tf2zpk`.
+    :math:`b_0 = D = 0`, gives a zero at ``inf``, listed after the finite ones;
+    a numerator whose coefficients are all zero gives :math:`k = 0` and
+    :math:`M` zeros at ``inf``. For :math:`M = 0`, :math:`z` and :math:`p` are
+    empty and :math:`k = D`. The zeros and poles have the accuracy and
+    gradients of those of :func:`tf2zpk`.
 
     Args:
         A (Tensor): state matrices, of shape :math:`(M, M)` or

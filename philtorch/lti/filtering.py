@@ -620,9 +620,10 @@ def latcfilt(
             MPS.
 
     See Also:
-        - :func:`~philtorch.lti.latc2tf`: the coefficients of this filter's
-          transfer function.
-        - :func:`waveguide`: the equivalent waveguide of an all-pole lattice.
+        - :func:`~philtorch.lti.latc2tf`
+        - :func:`~philtorch.lti.latc2ss`
+        - :func:`waveguide`: a digital waveguide, which can have the poles of a
+          lattice.
 
     Example::
 

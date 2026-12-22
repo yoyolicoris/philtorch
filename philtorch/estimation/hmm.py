@@ -497,7 +497,7 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
 
     See Also:
         - :func:`hmm_em_step`: re-estimate the transitions and the initial
-          distribution from these posteriors.
+          distribution by one Baum-Welch step.
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA

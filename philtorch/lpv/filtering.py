@@ -365,7 +365,9 @@ def latcfilt(
     The figure shows :math:`M_b = M`; otherwise the lattice has
     :math:`M' = \max(M, M_b)` stages, as :func:`philtorch.lti.latcfilt`
     explains. The structure is that of `Digital lattice and ladder filter
-    synthesis`_ (Gray and Markel, 1973).
+    synthesis`_ (Gray and Markel, 1973). The coefficients of step :math:`n` are
+    used at step :math:`n`, on the backward signals that earlier steps computed
+    with their own coefficients.
 
     With ``normalised=True``, the lattice is that of `A normalized digital
     filter structure`_ (Gray and Markel, 1975), with

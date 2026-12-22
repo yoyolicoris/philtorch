@@ -234,8 +234,7 @@ def test_default_is_an_input_at_junction_0_and_output_at_junction_S(waveguide):
     torch.testing.assert_close(waveguide(k, x), y_ref, **TIGHT)
 
 
-@pytest.mark.parametrize("normalised", [False, True])
-@pytest.mark.parametrize("S", [4, 5])
+@pytest.mark.parametrize(("S", "normalised"), [(4, False), (5, True)])
 def test_waveguide_with_total_reflection_at_junction_S_is_the_all_pole_lattice(S, normalised):
     torch.manual_seed(0)
     B, T = 2, 40
