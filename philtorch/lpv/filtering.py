@@ -269,8 +269,8 @@ def lfilter(
             ``'ssm'`` backend and ``'df2'`` with ``'torchlpc'``.
         backend (str, optional): ``'ssm'`` runs the filter as a state-space
             model of the :func:`~philtorch.mat.companion` matrices;
-            ``'torchlpc'`` runs ``allpole`` and ``fir``, and has no ``'tdf2'``.
-            Default: ``'ssm'``.
+            ``'torchlpc'`` runs :func:`allpole` and :func:`fir`, and has no
+            ``'tdf2'``. Default: ``'ssm'``.
         **kwargs: ``unroll_factor`` for the ``'ssm'`` backend, as in
             :func:`philtorch.lti.state_space_recursion`; ignored by
             ``'torchlpc'``.
@@ -562,7 +562,7 @@ def waveguide(
     entries, never increases from one step to the next, however the
     coefficients vary; with Kelly-Lochbaum junctions it can.
 
-    The transfer function that ``philtorch.lti.waveguide`` gives for
+    The transfer function that :func:`philtorch.lti.waveguide` gives for
     :math:`k_S = 1` holds only for constant coefficients.
 
     Args:
@@ -574,19 +574,20 @@ def waveguide(
         x (Tensor): input signals of :math:`N` steps, of shape
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with a column per
             input index and :math:`F = 0` with none, as in
-            ``philtorch.lti.waveguide``. An unbatched :attr:`x` counts as a
+            :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
             batch of one.
         right_in_idx (Tensor or int, optional): see
-            ``philtorch.lti.waveguide``. Default: ``0``, an input at junction 0.
+            :func:`philtorch.lti.waveguide`. Default: ``0``, an input at
+            junction 0.
         left_in_idx (Tensor or int, optional): see
-            ``philtorch.lti.waveguide``. Default: ``None``, no input.
+            :func:`philtorch.lti.waveguide`. Default: ``None``, no input.
         out_idx (Tensor or int, optional): see
-            ``philtorch.lti.waveguide``. Default: ``-1``, the wave variable at
-            junction :math:`S`.
+            :func:`philtorch.lti.waveguide`. Default: ``-1``, the wave
+            variable at junction :math:`S`.
         right_out_idx (Tensor or int, optional): see
-            ``philtorch.lti.waveguide``. Default: ``None``, no output.
+            :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
         left_out_idx (Tensor or int, optional): see
-            ``philtorch.lti.waveguide``. Default: ``None``, no output.
+            :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
         gain (Tensor, optional): the gains :math:`g_l[n]` of the sections, of
             shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share them,
             with step :math:`n` along the second-to-last dimension and
@@ -594,8 +595,8 @@ def waveguide(
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, as in
-            ``philtorch.lti.waveguide``, of shape :math:`(\text{batch}, S)` or
-            :math:`(S)`. Default: ``None``, all zero.
+            :func:`philtorch.lti.waveguide`, of shape :math:`(\text{batch}, S)`
+            or :math:`(S)`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in
             :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 

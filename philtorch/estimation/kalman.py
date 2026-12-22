@@ -412,9 +412,9 @@ def kalman_smoother(
     For the model of :func:`kalman_filter`, this returns the mean and
     covariance of each state given all the measurements, the lag-one
     cross-covariances :math:`\mathrm{Cov}(\mathbf{x}[n + 1], \mathbf{x}[n]
-    \mid \mathbf{y})`, and ``kalman_filter``'s log-likelihood: the results of
-    the Rauch--Tung--Striebel smoother, computed in parallel over time as in
-    `Temporal Parallelization of Bayesian Smoothers`_ (Särkkä and
+    \mid \mathbf{y})`, and :func:`kalman_filter`'s log-likelihood: the
+    results of the Rauch--Tung--Striebel smoother, computed in parallel over
+    time as in `Temporal Parallelization of Bayesian Smoothers`_ (Särkkä and
     García-Fernández, 2021); see also `On The Performance of Prefix-Sum
     Parallel Kalman Filters and Smoothers on GPUs`_ (Särkkä and
     García-Fernández, 2025). The cross-covariances satisfy
@@ -426,13 +426,13 @@ def kalman_smoother(
     :func:`kalman_em_step` runs its closed-form M-step.
 
     Args:
-        y (Tensor): as in ``kalman_filter``.
-        A (Tensor): as in ``kalman_filter``.
-        C (Tensor): as in ``kalman_filter``.
-        Q (Tensor): as in ``kalman_filter``.
-        R (Tensor): as in ``kalman_filter``.
-        m0 (Tensor): as in ``kalman_filter``.
-        P0 (Tensor): as in ``kalman_filter``.
+        y (Tensor): as in :func:`kalman_filter`.
+        A (Tensor): as in :func:`kalman_filter`.
+        C (Tensor): as in :func:`kalman_filter`.
+        Q (Tensor): as in :func:`kalman_filter`.
+        R (Tensor): as in :func:`kalman_filter`.
+        m0 (Tensor): as in :func:`kalman_filter`.
+        P0 (Tensor): as in :func:`kalman_filter`.
 
     Returns:
         A named tuple ``(means, covs, cross_covs, log_likelihood)`` of the
@@ -443,7 +443,7 @@ def kalman_smoother(
         (``torch.float64`` for ``torch.complex128``).
 
     Raises:
-        ValueError: as ``kalman_filter`` does for these arguments.
+        ValueError: as :func:`kalman_filter` does for these arguments.
 
     Example::
 

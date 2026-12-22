@@ -64,12 +64,12 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Math:** write inline math as `` :math:`...` `` and equations in a `.. math::` block.
   Use a raw `r"""` docstring.
   Write shapes as math, such as `` :math:`(*, N, M)` ``, where `*` is zero or more batch dimensions.
-- **References:** `` :attr:`x` `` for arguments, `` :func:`philtorch.lti.lfilter` `` for a function's first mention in a docstring, double backticks for later mentions and other code: `` ``torch.float32`` ``, `` ``'tdf2'`` ``.
+- **References:** `` :attr:`x` `` for arguments, `` :func:`philtorch.lti.lfilter` `` for functions, double backticks for other code: `` ``torch.float32`` ``, `` ``'tdf2'`` ``.
   Single backticks render italic.
 - **Citations:** cite as `` `Title`_ (Author, Year) `` in the text, with the target `` .. _Title: URL `` at the end of the docstring.
-  Escape a colon in the title as `\:`.
+  Escape a colon in the title as `\:`, which needs a raw docstring.
   Name one or two authors (`Smith and Gossett`), or the first of three or more with `et al.`.
-  Link the published version (DOI or proceedings), not a preprint, when one exists.
+  Link the published version (a DOI or the proceedings) rather than a preprint when one exists.
 - **Args:** `name (type): description`, with a lowercase description.
   Use PyTorch's types: `tuple of ints`, `Tensor or None`, `str` not `string`.
   Add `optional` after the type of an argument with a default, and end its description with `Default: ...`.
