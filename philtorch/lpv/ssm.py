@@ -201,7 +201,8 @@ def state_space(
             MPS.
 
     See Also:
-        - :func:`state_space_recursion`: the states alone.
+        - :func:`state_space_recursion`: the recursion alone, which returns
+          :math:`\mathbf{h}[1], \dots, \mathbf{h}[N]`.
 
     Example::
 

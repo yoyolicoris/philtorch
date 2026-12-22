@@ -117,7 +117,9 @@ def companion(a: Tensor) -> Tensor:
         ValueError: if :attr:`a` is 0-D.
 
     See Also:
-        - :func:`vandermonde`: the eigenvectors of these matrices.
+        - :func:`vandermonde`: the eigenvectors of these matrices, from their
+          eigenvalues.
+        - :func:`confluent_vandermonde`: the same for repeated eigenvalues.
 
     Example::
 

@@ -784,7 +784,8 @@ def residuez(
 
     See Also:
         - :func:`invresz`: the inverse.
-        - :func:`sos2pfe`: the same for second-order sections.
+        - :func:`sos2pfe`: expand second-order sections, into the form that
+          :func:`~philtorch.lti.pfefilt` takes.
         - :func:`unique_roots`
 
     Note:
@@ -2901,7 +2902,8 @@ def sos2pfe(
 
     See Also:
         - :func:`~philtorch.lti.pfefilt`
-        - :func:`residuez`: the same for a transfer function.
+        - :func:`residuez`: expand a transfer function, listing both poles of
+          each conjugate pair.
 
     Example::
 

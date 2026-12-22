@@ -457,6 +457,7 @@ def lfilter(
         - :func:`sosfilt`: filter with second-order sections, more precise for
           high-order filters.
         - :func:`filtfilt`: filter forward and backward for zero phase.
+        - :func:`fir`
 
     Note:
         Unlike :func:`scipy.signal.lfilter`, :attr:`b` and :attr:`a` may be
@@ -639,6 +640,7 @@ def latcfilt(
 
     See Also:
         - :func:`latcfir`
+        - :func:`~philtorch.lti.tf2latc`
         - :func:`~philtorch.lti.latc2tf`
         - :func:`~philtorch.lti.latc2ss`
         - :func:`waveguide`: a digital waveguide, which can have the poles of a
@@ -714,7 +716,8 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
 
     See Also:
         - :func:`latcfilt`
-        - :func:`~philtorch.lti.rc2poly`: the coefficients of this filter.
+        - :func:`~philtorch.lti.rc2poly`: the coefficients of this filter,
+          without the leading 1.
         - :func:`~philtorch.lti.poly2rc`
 
     Example::
@@ -1020,7 +1023,7 @@ def waveguide(
             takes the input, such as :math:`S > 128` on CUDA and MPS.
 
     See Also:
-        - :func:`~philtorch.lti.wg2ss`: the waveguide as a state-space model.
+        - :func:`~philtorch.lti.wg2ss`
         - :func:`latcfilt`: a lattice-ladder filter, which can have the poles of
           a waveguide.
 
@@ -1130,6 +1133,7 @@ def sosfilt(
             takes the dtype and device of :attr:`x`.
 
     See Also:
+        - :func:`lfilter`: the same for a transfer function.
         - :func:`sosfilt_zi`: the initial states for a steady step response.
         - :func:`sosfiltfilt`: filter forward and backward for zero phase.
         - :func:`~philtorch.lti.zpk2sos`: find the sections of a filter from its
@@ -1407,8 +1411,6 @@ def pfefilt(
     See Also:
         - :func:`~philtorch.lti.sos2pfe`: expand second-order sections into this
           form.
-        - :func:`~philtorch.lti.residuez`: expand a transfer function into
-          partial fractions.
 
     Example::
 
