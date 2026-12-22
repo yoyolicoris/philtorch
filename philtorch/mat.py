@@ -39,6 +39,10 @@ def find_eigenvectors(A: Tensor, eigenvalues: Tensor) -> Tensor:
         torch.linalg.LinAlgError: if an eigenvector's first component is zero,
             or an eigenvalue has more than one independent eigenvector.
 
+    See Also:
+        - :func:`vandermonde`: the eigenvectors of companion matrices, in closed
+          form.
+
     Example::
 
         >>> from philtorch.mat import find_eigenvectors
@@ -112,6 +116,9 @@ def companion(a: Tensor) -> Tensor:
     Raises:
         ValueError: if :attr:`a` is 0-D.
 
+    See Also:
+        - :func:`vandermonde`: the eigenvectors of these matrices.
+
     Example::
 
         >>> from philtorch.mat import companion
@@ -161,6 +168,7 @@ def vandermonde(poles: Tensor) -> Tensor:
         ValueError: if :attr:`poles` is 0-D or bool.
 
     See Also:
+        - :func:`companion`
         - :func:`confluent_vandermonde`: the matrix for repeated poles.
 
     Example::
@@ -232,6 +240,10 @@ def confluent_vandermonde(poles: Tensor, multiplicity: Tensor) -> Tensor:
         ValueError: if :attr:`multiplicity` is not ``torch.int32`` or
             ``torch.int64``, is not on the device of :attr:`poles`, is not of
             shape :math:`(U)`, or has an entry below 1.
+
+    See Also:
+        - :func:`vandermonde`
+        - :func:`companion`
 
     Example::
 

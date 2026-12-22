@@ -71,6 +71,10 @@ def comb_filter(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
 
+    See Also:
+        - :func:`~philtorch.lti.delay_state_space`: delay lines with a feedback
+          matrix, such as a feedback delay network.
+
     Example::
 
         >>> from philtorch.lti import comb_filter
@@ -152,6 +156,10 @@ def lfiltic(b: Tensor, a: Tensor, y: Tensor, x: Tensor | None = None) -> Tensor:
             1-D or 2-D, if :attr:`b` is empty, if they don't share a dtype and
             a device, or if two batched arguments have different batch sizes.
 
+    See Also:
+        - :func:`lfilter`
+        - :func:`lfilter_zi`: the state for a steady step response.
+
     Example::
 
         >>> from philtorch.lti import lfilter, lfiltic
@@ -232,6 +240,11 @@ def lfilter_zi(a: Tensor, b: Tensor | None = None, transpose: bool = True) -> Te
             arguments have different batch sizes, or if :attr:`a` and
             :attr:`b` don't share a dtype and a device.
 
+    See Also:
+        - :func:`lfilter`
+        - :func:`lfiltic`: the state from a signal's past.
+        - :func:`sosfilt_zi`: the same for second-order sections.
+
     Note:
         Unlike :func:`scipy.signal.lfilter_zi`, the arguments are
         ``(a, b)``, and a filter with a pole at :math:`z = 1`, where
@@ -304,6 +317,9 @@ def fir(
             for an unbatched :attr:`x`), :attr:`b` is empty, :attr:`zi` doesn't
             have :math:`M` states, or :attr:`b`, :attr:`x` and :attr:`zi` don't
             share a dtype and a device.
+
+    See Also:
+        - :func:`lfilter`: a filter with a denominator too.
 
     Example::
 
@@ -436,6 +452,8 @@ def lfilter(
             MPS with ``backend='ssm'``.
 
     See Also:
+        - :func:`lfiltic`: the initial state from a signal's past.
+        - :func:`lfilter_zi`: the initial state for a steady step response.
         - :func:`sosfilt`: filter with second-order sections, more precise for
           high-order filters.
         - :func:`filtfilt`: filter forward and backward for zero phase.
@@ -620,6 +638,7 @@ def latcfilt(
             MPS.
 
     See Also:
+        - :func:`latcfir`
         - :func:`~philtorch.lti.latc2tf`
         - :func:`~philtorch.lti.latc2ss`
         - :func:`waveguide`: a digital waveguide, which can have the poles of a
@@ -692,6 +711,11 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
             a batched argument has a batch size other than that of :attr:`x`
             (one for an unbatched :attr:`x`), or :attr:`zi` has a number of
             states other than :math:`M`.
+
+    See Also:
+        - :func:`latcfilt`
+        - :func:`~philtorch.lti.rc2poly`: the coefficients of this filter.
+        - :func:`~philtorch.lti.poly2rc`
 
     Example::
 
@@ -995,6 +1019,11 @@ def waveguide(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`S > 128` on CUDA and MPS.
 
+    See Also:
+        - :func:`~philtorch.lti.wg2ss`: the waveguide as a state-space model.
+        - :func:`latcfilt`: a lattice-ladder filter, which can have the poles of
+          a waveguide.
+
     Example::
 
         >>> from philtorch.lti import waveguide
@@ -1101,9 +1130,10 @@ def sosfilt(
             takes the dtype and device of :attr:`x`.
 
     See Also:
+        - :func:`sosfilt_zi`: the initial states for a steady step response.
+        - :func:`sosfiltfilt`: filter forward and backward for zero phase.
         - :func:`~philtorch.lti.zpk2sos`: find the sections of a filter from its
           zeros and poles.
-        - :func:`sosfiltfilt`: filter forward and backward for zero phase.
 
     Note:
         Unlike :func:`scipy.signal.sosfilt`, :attr:`zi` has the batch dimension
@@ -1247,6 +1277,10 @@ def sosfilt_zi(sos: Tensor, batch_index: Tensor | None = None) -> Tensor:
             not ``torch.int32`` or ``torch.int64``, not on :attr:`sos`'s device,
             or negative, or :attr:`sos` is not floating point or complex.
 
+    See Also:
+        - :func:`sosfilt`
+        - :func:`lfilter_zi`: the same for a transfer function.
+
     Example::
 
         >>> from philtorch.lti import sosfilt, sosfilt_zi
@@ -1369,6 +1403,12 @@ def pfefilt(
             a real pole has a complex residue or initial state, or
             :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
+
+    See Also:
+        - :func:`~philtorch.lti.sos2pfe`: expand second-order sections into this
+          form.
+        - :func:`~philtorch.lti.residuez`: expand a transfer function into
+          partial fractions.
 
     Example::
 
@@ -1665,6 +1705,7 @@ def filtfilt(
             ``backend='ssm'``.
 
     See Also:
+        - :func:`lfilter`
         - :func:`sosfiltfilt`: the same with second-order sections, more precise
           for high-order filters.
 
@@ -1795,6 +1836,10 @@ def sosfiltfilt(
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
+
+    See Also:
+        - :func:`sosfilt`
+        - :func:`filtfilt`: the same for a transfer function.
 
     Note:
         SciPy's default ``padtype='odd'`` has no equivalent here. SciPy's

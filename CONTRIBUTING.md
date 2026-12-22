@@ -80,8 +80,9 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   - With an initial state `zi`, the final state is returned only when `zi` is given.
     Give its shape, and say whether a shared `zi` gives one final state per signal.
   - Say when an output can be empty, such as a direct term of a filter with fewer zeros than poles.
-- **See Also:** after Raises and before any `Note:`, a bullet per related function the text doesn't link.
+- **See Also:** after Raises and before any `Note:`, a bullet per main related function, even one the text links.
   Say what it does unless its name does, such as `ss2tf` for `tf2ss`.
+  Leave out `lti`/`lpv` counterparts.
 - **Package conventions:** state them in Args, next to the argument they concern: `a` without its leading 1, and shapes batch first and time second.
   Don't mention the missing `axis` argument.
 - **Differences from SciPy:** a function that shares its name with a SciPy or NumPy one, such as `lfilter` or `filtfilt`, states each difference that changes how a call is written or what it returns, in one sentence: "Unlike :func:`scipy.signal.lfilter_zi`, this function takes ``(a, b)``."
@@ -100,7 +101,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   Use a symbol only for what the function takes, returns or computes, and words for what the caller handles alone.
 - **Numbers by example, not in the text.** Measured errors, timings and speed-ups go in pull requests and issue artifacts.
   State accuracy qualitatively, as SciPy's `sosfilt` does ("designed to minimize numerical precision errors for high-order filters").
-  - An example may show the stabler of two ways, as NumPy's `expm1` does, printing both on a case where they plainly differ.
+  - An example may show the stabler of two ways, as NumPy's `expm1` does, printing both where they plainly differ.
   - Don't show tolerances or thresholds, such as `atol`.
 - **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy or NumPy function that changes a call or its output.
   It doesn't state a limitation that no argument avoids, or repeat Args, Returns, Raises, the main text or a package convention.

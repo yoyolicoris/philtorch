@@ -300,6 +300,10 @@ def sos2ss(sos: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tens
         ValueError: if :attr:`sos` or :attr:`batch_index` is invalid, as in
             :func:`sos2tf`.
 
+    See Also:
+        - :func:`~philtorch.lti.state_space`
+        - :func:`cascade_ss`: combine any state-space models in cascade.
+
     Example::
 
         >>> from philtorch.lti import sos2ss, sosfilt, state_space
@@ -502,6 +506,10 @@ def wg2ss(
             different batch sizes; or if an index is neither an integer nor a
             1-D integer tensor on :attr:`k`'s device, or is out of range.
 
+    See Also:
+        - :func:`~philtorch.lti.waveguide`
+        - :func:`~philtorch.lti.state_space`
+
     Example::
 
         >>> from philtorch.lti import state_space, wg2ss
@@ -676,6 +684,9 @@ def unique_roots(
         ValueError: if :attr:`p` is not 1-D or 2-D, or neither floating-point
             nor complex, or :attr:`rtype` is unknown.
 
+    See Also:
+        - :func:`residuez`: expand a transfer function into partial fractions.
+
     Note:
         Unlike :func:`scipy.signal.unique_roots`, which groups the roots
         greedily in their order, a chain of roots, each within :attr:`tol` of
@@ -773,6 +784,8 @@ def residuez(
 
     See Also:
         - :func:`invresz`: the inverse.
+        - :func:`sos2pfe`: the same for second-order sections.
+        - :func:`unique_roots`
 
     Note:
         Unlike :func:`scipy.signal.residuez`, no zero coefficients are
@@ -899,6 +912,9 @@ def invresz(
             one precision mix), if two batched arguments have different batch
             sizes, :attr:`r` and :attr:`p` differ in length, or :attr:`rtype`
             is unknown.
+
+    See Also:
+        - :func:`residuez`: the inverse.
 
     Note:
         Unlike :func:`scipy.signal.invresz`, no zero coefficients are
@@ -1153,6 +1169,11 @@ def zpk2tf(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor]:
             not 0-D or 1-D, any is not integer, floating-point or complex, if
             :attr:`z`, :attr:`p` and :attr:`k` differ in precision or device,
             or if two batched arguments have different batch sizes.
+
+    See Also:
+        - :func:`tf2zpk`
+        - :func:`zpk2sos`: second-order sections, more precise for high-order
+          filters.
 
     Note:
         Unlike :func:`scipy.signal.zpk2tf`, which returns infinite coefficients
@@ -1694,6 +1715,7 @@ def zpk2sos(
 
     See Also:
         - :func:`sos2zpk`
+        - :func:`~philtorch.lti.sosfilt`
         - :func:`sos2tf`
         - :func:`sos2ss`
 
@@ -1794,6 +1816,8 @@ def tf2sos(b: Tensor, a: Tensor, pairing: str = "nearest") -> Tensor | tuple[Ten
 
     See Also:
         - :func:`sos2tf`
+        - :func:`~philtorch.lti.sosfilt`
+        - :func:`zpk2sos`
 
     Note:
         Unlike :func:`scipy.signal.tf2sos`, this function keeps the leading
@@ -1871,6 +1895,7 @@ def tf2ss(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
 
     See Also:
         - :func:`ss2tf`
+        - :func:`~philtorch.lti.state_space`
         - :func:`sos2ss`: a better-conditioned model of a high-order filter,
           from its sections.
 
@@ -2053,6 +2078,9 @@ def zpk2ss(z: Tensor, p: Tensor, k: Tensor) -> tuple[Tensor, Tensor, Tensor, Ten
 
     See Also:
         - :func:`ss2zpk`
+        - :func:`~philtorch.lti.state_space`
+        - :func:`sos2ss`: a better-conditioned model of a high-order filter,
+          from its sections.
 
     Note:
         Unlike :func:`scipy.signal.zpk2ss`, which delays the filter by
@@ -2278,6 +2306,8 @@ def rc2poly(k: Tensor) -> Tensor:
 
     See Also:
         - :func:`poly2rc`
+        - :func:`~philtorch.lti.latcfilt`
+        - :func:`~philtorch.lti.latcfir`
 
     Example::
 
@@ -2322,6 +2352,11 @@ def poly2rc(a: Tensor) -> Tensor:
     Raises:
         ValueError: if :attr:`a` is not 1-D or 2-D, or is not floating-point
             or complex.
+
+    See Also:
+        - :func:`rc2poly`
+        - :func:`~philtorch.lti.latcfilt`
+        - :func:`~philtorch.lti.latcfir`
 
     Example::
 
@@ -2371,6 +2406,9 @@ def levinson(r: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     Raises:
         ValueError: if :attr:`r` is not 1-D or 2-D, has no :math:`r[0]`, or
             is not floating-point or complex.
+
+    See Also:
+        - :func:`poly2rc`
 
     Example::
 
@@ -2433,6 +2471,9 @@ def rc2lar(k: Tensor) -> Tensor:
     Raises:
         ValueError: if :attr:`k` is not real floating-point.
 
+    See Also:
+        - :func:`lar2rc`
+
     Example::
 
         >>> from philtorch.lti import rc2lar
@@ -2467,6 +2508,9 @@ def lar2rc(lar: Tensor) -> Tensor:
 
     Raises:
         ValueError: if :attr:`lar` is not real floating-point.
+
+    See Also:
+        - :func:`rc2lar`
 
     Example::
 
@@ -2524,6 +2568,11 @@ def latc2tf(k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
             integer, floating-point or complex, if :attr:`k` and :attr:`v`
             don't share a dtype and a device, if two batched arguments have
             different batch sizes, or if :attr:`v` has no coefficient.
+
+    See Also:
+        - :func:`tf2latc`
+        - :func:`latc2ss`
+        - :func:`~philtorch.lti.latcfilt`
 
     Example::
 
@@ -2591,6 +2640,10 @@ def tf2latc(b: Tensor, a: Tensor) -> tuple[Tensor, Tensor]:
             floating-point or complex, if :attr:`b` and :attr:`a` don't share
             a dtype and a device, if two batched arguments have different
             batch sizes, or if :attr:`b` has no coefficient.
+
+    See Also:
+        - :func:`latc2tf`
+        - :func:`~philtorch.lti.latcfilt`
 
     Example::
 
@@ -2717,6 +2770,11 @@ def latc2ss(
             different batch sizes, if :attr:`v` has no coefficient, or if they
             are integer with ``normalised=True``.
 
+    See Also:
+        - :func:`latc2tf`
+        - :func:`~philtorch.lti.latcfilt`
+        - :func:`~philtorch.lti.state_space`
+
     Example::
 
         >>> from philtorch.lti import latc2ss, latcfilt, state_space
@@ -2840,6 +2898,10 @@ def sos2pfe(
             unknown, or :attr:`batch_index` is not of shape :math:`(S)`, not
             ``torch.int32`` or ``torch.int64``, not on :attr:`sos`'s device,
             or negative.
+
+    See Also:
+        - :func:`~philtorch.lti.pfefilt`
+        - :func:`residuez`: the same for a transfer function.
 
     Example::
 
@@ -3027,6 +3089,10 @@ def cascade_ss(
             number of outputs differs from the next one's number of inputs, a
             scalar counting as 1.
         TypeError: if an element of the arguments is not a tensor.
+
+    See Also:
+        - :func:`~philtorch.lti.state_space`
+        - :func:`sos2ss`: a cascade of second-order sections as one model.
 
     Example::
 

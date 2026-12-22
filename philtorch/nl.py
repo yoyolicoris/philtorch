@@ -347,6 +347,9 @@ def newton_solve(
             at its default, ``None``, and no native kernel takes the input,
             such as :math:`M > 128` on CUDA and MPS.
 
+    See Also:
+        - :func:`philtorch.lpv.state_space_recursion`: the linear case.
+
     Example::
 
         >>> from philtorch.nl import newton_solve

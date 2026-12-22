@@ -55,6 +55,12 @@ def state_space_recursion(
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
 
+    See Also:
+        - :func:`state_space`: a model with input, output and feedthrough
+          matrices.
+        - :func:`~philtorch.lpv.linear_recurrence`: the scalar case.
+        - :func:`philtorch.nl.newton_solve`: non-linear recurrences.
+
     Example::
 
         >>> from philtorch.lpv import state_space_recursion
@@ -193,6 +199,9 @@ def state_space(
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
+
+    See Also:
+        - :func:`state_space_recursion`: the states alone.
 
     Example::
 

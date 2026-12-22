@@ -426,7 +426,10 @@ def hmm_filter(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[T
         RuntimeError: if Triton is not installed.
 
     See Also:
+        - :func:`hmm_smoother`
         - :func:`hmm_viterbi`: the most probable state sequence.
+        - :func:`hmm_em_step`: re-estimate the transitions and the initial
+          distribution by one Baum-Welch step.
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
@@ -496,6 +499,8 @@ def hmm_smoother(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple
         RuntimeError: if Triton is not installed.
 
     See Also:
+        - :func:`hmm_filter`
+        - :func:`hmm_viterbi`: the most probable state sequence.
         - :func:`hmm_em_step`: re-estimate the transitions and the initial
           distribution by one Baum-Welch step.
 
@@ -562,6 +567,10 @@ def hmm_viterbi(log_emit: Tensor, log_trans: Tensor, log_init: Tensor) -> tuple[
     Raises:
         ValueError: as :func:`hmm_filter` does for these arguments.
         RuntimeError: if Triton is not installed.
+
+    See Also:
+        - :func:`hmm_filter`
+        - :func:`hmm_smoother`: the posterior probabilities of the states.
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA
@@ -631,6 +640,11 @@ def hmm_em_step(
         ValueError: if the inputs aren't CUDA tensors, aren't floating point,
             have unsupported shapes or don't share a dtype and a device.
         RuntimeError: if Triton is not installed.
+
+    See Also:
+        - :func:`~philtorch.estimation.em`: repeat the step until it converges.
+        - :func:`hmm_filter`
+        - :func:`hmm_smoother`
 
     Note:
         Runs only on CUDA GPUs, as Triton kernels: the inputs must be CUDA

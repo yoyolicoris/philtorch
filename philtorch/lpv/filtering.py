@@ -73,6 +73,10 @@ def fir(
             :attr:`x`), if :attr:`b` has no coefficients, or if the other
             shapes do not match.
 
+    See Also:
+        - :func:`lfilter`: a filter with a denominator too.
+        - :func:`allpole`
+
     Example::
 
         >>> from philtorch.lpv import fir
@@ -177,6 +181,10 @@ def allpole(
             ``torch.complex32``, ``torch.complex64`` and ``torch.complex128``
             only.
         RuntimeError: on CUDA and MPS, if :math:`M` is larger than 1024.
+
+    See Also:
+        - :func:`lfilter`: a filter with a numerator too.
+        - :func:`fir`
 
     Example::
 
@@ -306,6 +314,10 @@ def lfilter(
         RuntimeError: with ``backend='torchlpc'``, on CUDA and MPS, if the order
             of :attr:`a` is larger than 1024.
 
+    See Also:
+        - :func:`fir`
+        - :func:`allpole`
+
     Example::
 
         >>> from philtorch.lpv import lfilter
@@ -426,6 +438,9 @@ def latcfilt(
             takes the input, such as :math:`M' > 128` (64 complex) on CUDA and
             MPS.
 
+    See Also:
+        - :func:`latcfir`
+
     Example::
 
         >>> from philtorch.lpv import latcfilt
@@ -493,6 +508,9 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
             size other than that of :attr:`x` (one for an unbatched :attr:`x`),
             if the numbers of steps of :attr:`k` and :attr:`x` differ, or if
             :attr:`zi` has a number of states other than :math:`M`.
+
+    See Also:
+        - :func:`latcfilt`
 
     Example::
 

@@ -66,6 +66,11 @@ def state_space_recursion(
             takes the input, such as :math:`M > 128` (64 complex) on CUDA and
             MPS.
 
+    See Also:
+        - :func:`state_space`: a model with input, output and feedthrough
+          matrices.
+        - :func:`~philtorch.lti.linear_recurrence`: the scalar case.
+
     Example::
 
         >>> from philtorch.lti import state_space_recursion
@@ -179,6 +184,7 @@ def state_space(
             MPS.
 
     See Also:
+        - :func:`state_space_recursion`: the states alone.
         - :func:`diag_state_space`: the same outputs through the
           eigendecomposition of :attr:`A`.
         - :func:`~philtorch.lti.delay_state_space`: a model with a delay line
@@ -499,6 +505,9 @@ def diag_state_space(
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the dtype and device of :attr:`x`.
+
+    See Also:
+        - :func:`state_space`
 
     Note:
         With :attr:`zi`, one input (a 2-D :attr:`x`) and one output

@@ -381,6 +381,11 @@ def kalman_filter(
             :attr:`Q`, :attr:`R`, :attr:`m0`, :attr:`P0` and :attr:`y` aren't
             floating-point or complex tensors of one dtype and device.
 
+    See Also:
+        - :func:`kalman_smoother`
+        - :func:`kalman_em_step`: re-estimate the model by one step of
+          expectation-maximisation.
+
     Example::
 
         >>> from philtorch.estimation import kalman_filter
@@ -444,6 +449,11 @@ def kalman_smoother(
 
     Raises:
         ValueError: as :func:`kalman_filter` does for these arguments.
+
+    See Also:
+        - :func:`kalman_filter`
+        - :func:`kalman_em_step`: re-estimate the model by one step of
+          expectation-maximisation.
 
     Example::
 
@@ -517,6 +527,11 @@ def kalman_em_step(
             and :attr:`P0` differ in layout, or if :attr:`A`, :attr:`C`,
             :attr:`Q`, :attr:`R`, :attr:`m0`, :attr:`P0` and :attr:`y` aren't
             floating-point or complex tensors of one dtype and device.
+
+    See Also:
+        - :func:`~philtorch.estimation.em`: repeat the step until it converges.
+        - :func:`kalman_filter`
+        - :func:`kalman_smoother`
 
     Example::
 

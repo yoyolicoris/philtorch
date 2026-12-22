@@ -42,6 +42,10 @@ def linear_recurrence(
             the input; an integer :attr:`unroll_factor` runs PyTorch ops, on
             any device.
 
+    See Also:
+        - :func:`~philtorch.lti.state_space_recursion`: the same for a vector of
+          states.
+
     Example::
 
         >>> from philtorch.lti import linear_recurrence

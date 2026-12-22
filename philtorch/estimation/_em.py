@@ -39,6 +39,10 @@ def em(
     Raises:
         ValueError: if :attr:`max_iter` is not a positive integer.
 
+    See Also:
+        - :func:`~philtorch.estimation.kalman_em_step`
+        - :func:`~philtorch.estimation.hmm_em_step`
+
     Example::
 
         >>> from functools import partial

@@ -273,6 +273,10 @@ def delay_state_space(
             ``unroll_factor=None``, if no native kernel takes the input, such
             as :math:`2K > 128` (64 complex) on CUDA and MPS.
 
+    See Also:
+        - :func:`~philtorch.lti.state_space`
+        - :func:`~philtorch.lti.comb_filter`: a single delay line with feedback.
+
     Example::
 
         >>> from philtorch.lti import delay_state_space
