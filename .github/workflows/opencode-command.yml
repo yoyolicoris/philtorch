@@ -36,6 +36,11 @@ jobs:
             echo "::error::/review doesn't run on pull requests from forks"
             exit 1
           fi
+      - name: React to the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT: ${{ github.event.comment.id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT/reactions" -f content=eyes
       - uses: actions/checkout@v7
         with:
           ref: refs/pull/${{ github.event.issue.number }}/head
