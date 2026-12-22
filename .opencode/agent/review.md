@@ -4,32 +4,23 @@ description: >-
   Reads files and runs read-only git and gh; never edits, approves or merges.
 mode: all
 model: model_api/muse-ember-1.1
-tools:
-  read: true
-  grep: true
-  glob: true
-  list: true
-  bash: true
-  write: false
-  edit: false
-  patch: false
-  webfetch: false
-  task: false
-permission:
-  edit: deny
-  webfetch: deny
-  external_directory: deny
-  # The last matching rule wins: the catch-all comes first.
-  bash:
-    "*": deny
-    "git diff*": allow
-    "git show*": allow
-    "git log*": allow
-    "git blame*": allow
-    "git status*": allow
-    "gh pr view*": allow
-    "gh pr diff*": allow
-    "git * --output*": deny
+# The last matching rule wins: deny everything, then allow what a review reads.
+permissions:
+  - { action: "*", resource: "*", effect: deny }
+  - { action: read, resource: "*", effect: allow }
+  - { action: read, resource: "*.env*", effect: deny }
+  - { action: glob, resource: "*", effect: allow }
+  - { action: grep, resource: "*", effect: allow }
+  - { action: skill, resource: "*", effect: allow }
+  - { action: shell, resource: "git diff *", effect: allow }
+  - { action: shell, resource: "git show *", effect: allow }
+  - { action: shell, resource: "git log *", effect: allow }
+  - { action: shell, resource: "git blame *", effect: allow }
+  - { action: shell, resource: "git status *", effect: allow }
+  - { action: shell, resource: "gh pr view *", effect: allow }
+  - { action: shell, resource: "gh pr diff *", effect: allow }
+  - { action: shell, resource: "git * --output*", effect: deny }
+  - { action: shell, resource: "*>*", effect: deny }
 ---
 Review the pull request or diff you are given by following
 `.github/skills/philtorch-code-review/SKILL.md`.

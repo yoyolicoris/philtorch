@@ -38,17 +38,25 @@ jobs:
           fi
       - uses: actions/checkout@v7
         with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
           fetch-depth: 0 # the base branch too, to diff against
           persist-credentials: false
-      - uses: anomalyco/opencode/github@f4e363c8295fa90a03dddc451882fffe8fbce357 # v1.19.6
+      # Pinned: commands and the config format change between releases.
+      - name: Install OpenCode
+        run: npm install --global @opencode/cli@2.6.7
+      - name: Review
         env:
           MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # The action's `agent` input is never read: the session takes the
-          # config's default agent, so the read-only review agent is set there.
-          OPENCODE_CONFIG_CONTENT: '{"default_agent": "review"}'
-        with:
-          model: model_api/muse-ember-1.1
-          use_github_token: true
-          # A fixed prompt: the comment's text is not passed on as instructions.
-          prompt: Review this pull request.
+          GH_TOKEN: ${{ github.token }} # for the agent's gh pr view and gh pr diff
+          PR: ${{ github.event.issue.number }}
+        # A fixed prompt: the comment's text is not passed on as instructions.
+        # The last text is the review; those before it are the agent's progress.
+        shell: bash # with pipefail, so that a failed run fails the step
+        run: |
+          opencode run --standalone --agent review --format json "Review pull request $PR." | tee "$RUNNER_TEMP/events.jsonl"
+          jq -ers 'map(select(.type == "text")) | last | .part.text' "$RUNNER_TEMP/events.jsonl" > "$RUNNER_TEMP/review.md"
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+        run: gh pr comment "$PR" --body-file "$RUNNER_TEMP/review.md"
