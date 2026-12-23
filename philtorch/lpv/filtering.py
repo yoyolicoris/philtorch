@@ -567,8 +567,13 @@ def waveguide(
 
     Junction :math:`j` scatters with :math:`k_j[n]`, at step :math:`n` for an
     even :math:`j` and half a sample later for an odd one, and the waves that
-    leave it take the gain :math:`g_l[n]` of the section they enter. With
-    ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
+    leave it take the gain :math:`g_l[n]` of the section they enter. If the
+    coefficients follow a trajectory :math:`k_j(t)`, with :math:`t` in samples,
+    pass :math:`k_j[n] = k_j(n)` for an even :math:`j` and
+    :math:`k_j[n] = k_j(n + 1/2)` for an odd one, for example the midpoint of
+    :math:`k_j(n)` and :math:`k_j(n + 1)`.
+
+    With ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
     junctions:
 
     .. image:: /figures/waveguide_junction_normalised_lpv.svg
