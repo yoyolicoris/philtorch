@@ -336,8 +336,8 @@ z
     </g>
    </g>
    <g id="text_2">
-    <!-- $g_{j}$ -->
-    <g transform="translate(183.756083 38.892118) scale(0.11 -0.11)">
+    <!-- $g_{j+1}$ -->
+    <g transform="translate(177.321083 38.892118) scale(0.11 -0.11)">
      <defs>
       <path id="Cmmi10-2f" d="M 91 -916 
 Q 91 -759 198 -642 
@@ -386,33 +386,31 @@ Q 934 509 1034 337
 Q 1134 166 1338 166 
 z
 " transform="scale(0.015625)"/>
-     </defs>
-     <use xlink:href="#Cmmi10-2f" transform="translate(0 0.8125)"/>
-     <use xlink:href="#Cmmi10-69" transform="translate(47.705078 -14.187462) scale(0.7)"/>
-    </g>
-   </g>
-   <g id="text_3">
-    <!-- $c_{j}$ -->
-    <g transform="translate(114.51 110.195793) scale(0.11 -0.11)">
-     <use xlink:href="#Cmmi10-7f" transform="translate(0 0.8125)"/>
-     <use xlink:href="#Cmmi10-69" transform="translate(43.212891 -14.187462) scale(0.7)"/>
-    </g>
-   </g>
-   <g id="text_4">
-    <!-- $g_{j-1}$ -->
-    <g transform="translate(38.278917 83.456915) scale(0.11 -0.11)">
-     <defs>
-      <path id="Cmsy10-11" d="M 653 1472 
-Q 600 1472 565 1512 
-Q 531 1553 531 1600 
-Q 531 1647 565 1687 
-Q 600 1728 653 1728 
-L 4325 1728 
-Q 4375 1728 4408 1687 
-Q 4441 1647 4441 1600 
-Q 4441 1553 4408 1512 
-Q 4375 1472 4325 1472 
-L 653 1472 
+      <path id="Cmr10-4c" d="M 481 1472 
+Q 428 1472 393 1512 
+Q 359 1553 359 1600 
+Q 359 1647 393 1687 
+Q 428 1728 481 1728 
+L 2363 1728 
+L 2363 3616 
+Q 2363 3666 2400 3698 
+Q 2438 3731 2491 3731 
+Q 2538 3731 2578 3698 
+Q 2619 3666 2619 3616 
+L 2619 1728 
+L 4500 1728 
+Q 4547 1728 4581 1687 
+Q 4616 1647 4616 1600 
+Q 4616 1553 4581 1512 
+Q 4547 1472 4500 1472 
+L 2619 1472 
+L 2619 -416 
+Q 2619 -466 2578 -498 
+Q 2538 -531 2491 -531 
+Q 2438 -531 2400 -498 
+Q 2363 -466 2363 -416 
+L 2363 1472 
+L 481 1472 
 z
 " transform="scale(0.015625)"/>
       <path id="Cmr10-64" d="M 594 0 
@@ -434,8 +432,22 @@ z
      </defs>
      <use xlink:href="#Cmmi10-2f" transform="translate(0 0.8125)"/>
      <use xlink:href="#Cmmi10-69" transform="translate(47.705078 -14.187462) scale(0.7)"/>
-     <use xlink:href="#Cmsy10-11" transform="translate(90.484415 -14.187462) scale(0.7)"/>
+     <use xlink:href="#Cmr10-4c" transform="translate(90.484415 -14.187462) scale(0.7)"/>
      <use xlink:href="#Cmr10-64" transform="translate(158.864338 -14.187462) scale(0.7)"/>
+    </g>
+   </g>
+   <g id="text_3">
+    <!-- $c_{j}$ -->
+    <g transform="translate(114.51 110.195793) scale(0.11 -0.11)">
+     <use xlink:href="#Cmmi10-7f" transform="translate(0 0.8125)"/>
+     <use xlink:href="#Cmmi10-69" transform="translate(43.212891 -14.187462) scale(0.7)"/>
+    </g>
+   </g>
+   <g id="text_4">
+    <!-- $g_{j}$ -->
+    <g transform="translate(44.713917 83.456915) scale(0.11 -0.11)">
+     <use xlink:href="#Cmmi10-2f" transform="translate(0 0.8125)"/>
+     <use xlink:href="#Cmmi10-69" transform="translate(47.705078 -14.187462) scale(0.7)"/>
     </g>
    </g>
    <g id="text_5">
@@ -509,14 +521,29 @@ z
    <g id="text_6">
     <!-- $-k_{j}$ -->
     <g transform="translate(171.163636 60.321277) scale(0.11 -0.11)">
+     <defs>
+      <path id="Cmsy10-11" d="M 653 1472 
+Q 600 1472 565 1512 
+Q 531 1553 531 1600 
+Q 531 1647 565 1687 
+Q 600 1728 653 1728 
+L 4325 1728 
+Q 4375 1728 4408 1687 
+Q 4441 1647 4441 1600 
+Q 4441 1553 4408 1512 
+Q 4375 1472 4325 1472 
+L 653 1472 
+z
+" transform="scale(0.015625)"/>
+     </defs>
      <use xlink:href="#Cmsy10-11" transform="translate(0 0.609375)"/>
      <use xlink:href="#Cmmi10-3e" transform="translate(77.685547 0.609375)"/>
      <use xlink:href="#Cmmi10-69" transform="translate(129.6875 -14.390587) scale(0.7)"/>
     </g>
    </g>
    <g id="text_7">
-    <!-- $f_{j-1}^+[n-1]$ -->
-    <g transform="translate(14.191605 10.86) scale(0.11 -0.11)">
+    <!-- $f_{j}^+[n-1]$ -->
+    <g transform="translate(16.776605 10.86) scale(0.11 -0.11)">
      <defs>
       <path id="Cmmi10-57" d="M 622 -1056 
 Q 741 -1147 909 -1147 
@@ -566,33 +593,6 @@ Q 816 -459 887 -523
 Q 959 -588 959 -691 
 Q 959 -828 857 -942 
 Q 756 -1056 622 -1056 
-z
-" transform="scale(0.015625)"/>
-      <path id="Cmr10-4c" d="M 481 1472 
-Q 428 1472 393 1512 
-Q 359 1553 359 1600 
-Q 359 1647 393 1687 
-Q 428 1728 481 1728 
-L 2363 1728 
-L 2363 3616 
-Q 2363 3666 2400 3698 
-Q 2438 3731 2491 3731 
-Q 2538 3731 2578 3698 
-Q 2619 3666 2619 3616 
-L 2619 1728 
-L 4500 1728 
-Q 4547 1728 4581 1687 
-Q 4616 1647 4616 1600 
-Q 4616 1553 4581 1512 
-Q 4547 1472 4500 1472 
-L 2619 1472 
-L 2619 -416 
-Q 2619 -466 2578 -498 
-Q 2538 -531 2491 -531 
-Q 2438 -531 2400 -498 
-Q 2363 -466 2363 -416 
-L 2363 1472 
-L 481 1472 
 z
 " transform="scale(0.015625)"/>
       <path id="Cmr10-3e" d="M 756 -1600 
@@ -673,51 +673,51 @@ z
      </defs>
      <use xlink:href="#Cmmi10-57" transform="translate(0 0.902953)"/>
      <use xlink:href="#Cmr10-4c" transform="translate(79.666081 42.192188) scale(0.7)"/>
-     <use xlink:href="#Cmmi10-69" transform="translate(48.876953 -35.242188) scale(0.7)"/>
-     <use xlink:href="#Cmsy10-11" transform="translate(91.65629 -35.242188) scale(0.7)"/>
-     <use xlink:href="#Cmr10-64" transform="translate(160.036213 -35.242188) scale(0.7)"/>
-     <use xlink:href="#Cmr10-3e" transform="translate(200.756628 0.902953)"/>
-     <use xlink:href="#Cmmi10-7a" transform="translate(228.442175 0.902953)"/>
-     <use xlink:href="#Cmsy10-11" transform="translate(308.451998 0.902953)"/>
-     <use xlink:href="#Cmr10-64" transform="translate(406.137602 0.902953)"/>
-     <use xlink:href="#Cmr10-48" transform="translate(456.137602 0.902953)"/>
-    </g>
-   </g>
-   <g id="text_8">
-    <!-- $f_{j-1}^-[n]$ -->
-    <g transform="translate(23.376605 108.792553) scale(0.11 -0.11)">
-     <use xlink:href="#Cmmi10-57"/>
-     <use xlink:href="#Cmsy10-11" transform="translate(79.666081 41.289234) scale(0.7)"/>
-     <use xlink:href="#Cmmi10-69" transform="translate(48.876953 -30.337328) scale(0.7)"/>
-     <use xlink:href="#Cmsy10-11" transform="translate(91.65629 -30.337328) scale(0.7)"/>
-     <use xlink:href="#Cmr10-64" transform="translate(160.036213 -30.337328) scale(0.7)"/>
-     <use xlink:href="#Cmr10-3e" transform="translate(200.756628 0)"/>
-     <use xlink:href="#Cmmi10-7a" transform="translate(228.442175 0)"/>
-     <use xlink:href="#Cmr10-48" transform="translate(288.451941 0)"/>
-    </g>
-   </g>
-   <g id="text_9">
-    <!-- $f_{j}^+[n]$ -->
-    <g transform="translate(177.481915 10.86) scale(0.11 -0.11)">
-     <use xlink:href="#Cmmi10-57" transform="translate(0 0.902953)"/>
-     <use xlink:href="#Cmr10-4c" transform="translate(79.666081 42.192188) scale(0.7)"/>
      <use xlink:href="#Cmmi10-69" transform="translate(48.876953 -34.892187) scale(0.7)"/>
      <use xlink:href="#Cmr10-3e" transform="translate(153.76642 0.902953)"/>
      <use xlink:href="#Cmmi10-7a" transform="translate(181.451967 0.902953)"/>
-     <use xlink:href="#Cmr10-48" transform="translate(241.461732 0.902953)"/>
+     <use xlink:href="#Cmsy10-11" transform="translate(261.461789 0.902953)"/>
+     <use xlink:href="#Cmr10-64" transform="translate(359.147393 0.902953)"/>
+     <use xlink:href="#Cmr10-48" transform="translate(409.147393 0.902953)"/>
     </g>
    </g>
-   <g id="text_10">
-    <!-- $f_{j}^-[n-1]$ -->
-    <g transform="translate(168.296915 108.792553) scale(0.11 -0.11)">
+   <g id="text_8">
+    <!-- $f_{j}^-[n]$ -->
+    <g transform="translate(25.961605 108.792553) scale(0.11 -0.11)">
      <use xlink:href="#Cmmi10-57"/>
      <use xlink:href="#Cmsy10-11" transform="translate(79.666081 41.289234) scale(0.7)"/>
      <use xlink:href="#Cmmi10-69" transform="translate(48.876953 -29.987328) scale(0.7)"/>
      <use xlink:href="#Cmr10-3e" transform="translate(153.76642 0)"/>
      <use xlink:href="#Cmmi10-7a" transform="translate(181.451967 0)"/>
-     <use xlink:href="#Cmsy10-11" transform="translate(261.461789 0)"/>
-     <use xlink:href="#Cmr10-64" transform="translate(359.147393 0)"/>
-     <use xlink:href="#Cmr10-48" transform="translate(409.147393 0)"/>
+     <use xlink:href="#Cmr10-48" transform="translate(241.461732 0)"/>
+    </g>
+   </g>
+   <g id="text_9">
+    <!-- $f_{j+1}^+[n]$ -->
+    <g transform="translate(174.896915 10.86) scale(0.11 -0.11)">
+     <use xlink:href="#Cmmi10-57" transform="translate(0 0.902953)"/>
+     <use xlink:href="#Cmr10-4c" transform="translate(79.666081 42.192188) scale(0.7)"/>
+     <use xlink:href="#Cmmi10-69" transform="translate(48.876953 -35.242188) scale(0.7)"/>
+     <use xlink:href="#Cmr10-4c" transform="translate(91.65629 -35.242188) scale(0.7)"/>
+     <use xlink:href="#Cmr10-64" transform="translate(160.036213 -35.242188) scale(0.7)"/>
+     <use xlink:href="#Cmr10-3e" transform="translate(200.756628 0.902953)"/>
+     <use xlink:href="#Cmmi10-7a" transform="translate(228.442175 0.902953)"/>
+     <use xlink:href="#Cmr10-48" transform="translate(288.451941 0.902953)"/>
+    </g>
+   </g>
+   <g id="text_10">
+    <!-- $f_{j+1}^-[n-1]$ -->
+    <g transform="translate(165.711915 108.792553) scale(0.11 -0.11)">
+     <use xlink:href="#Cmmi10-57"/>
+     <use xlink:href="#Cmsy10-11" transform="translate(79.666081 41.289234) scale(0.7)"/>
+     <use xlink:href="#Cmmi10-69" transform="translate(48.876953 -30.337328) scale(0.7)"/>
+     <use xlink:href="#Cmr10-4c" transform="translate(91.65629 -30.337328) scale(0.7)"/>
+     <use xlink:href="#Cmr10-64" transform="translate(160.036213 -30.337328) scale(0.7)"/>
+     <use xlink:href="#Cmr10-3e" transform="translate(200.756628 0)"/>
+     <use xlink:href="#Cmmi10-7a" transform="translate(228.442175 0)"/>
+     <use xlink:href="#Cmsy10-11" transform="translate(308.451998 0)"/>
+     <use xlink:href="#Cmr10-64" transform="translate(406.137602 0)"/>
+     <use xlink:href="#Cmr10-48" transform="translate(456.137602 0)"/>
     </g>
    </g>
    <g id="patch_16">

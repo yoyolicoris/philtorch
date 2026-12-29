@@ -344,7 +344,7 @@ def test_half_rate_is_the_native_chain_at_alternate_steps(waveguide, S):
         return torch.where(junctions % 2 == 0, t[:, 0::2], t[:, 1::2])
 
     j = torch.arange(S)
-    state = torch.where(j % 2 == 0, S + j, j)  # f_j^- for an even j, f_j^+ for an odd one
+    state = torch.where(j % 2 == 0, S + j, j)  # f_{j+1}^- for an even j, f_{j+1}^+ for an odd one
     k_half = taken(k, torch.arange(S + 1)) if steps else k
     y_half, zf_half = waveguide(
         k_half, taken(x, inputs), gain=gain, half_rate=True, zi=zi[:, state], **indices

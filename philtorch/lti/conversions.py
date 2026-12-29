@@ -404,8 +404,8 @@ def _waveguide_indices(
 
 
 def _transmission(k: Tensor, normalised: bool) -> tuple[Tensor, Tensor]:
-    """Return the transmission coefficients ``rr``, from f_{j-1}^+ into f_j^+, and
-    ``ll``, from f_j^- into f_{j-1}^-, of the junctions j, each ``(..., S + 1)``.
+    """Return the transmission coefficients ``rr``, from f_j^+ into f_{j+1}^+, and
+    ``ll``, from f_{j+1}^- into f_j^-, of the junctions j, each ``(..., S + 1)``.
 
     With ``normalised``, both are c_j at the inner junctions, ``ll`` is 1 - k_0 at
     junction 0, where the wave variable is read with it in both forms and it meets no
@@ -421,14 +421,14 @@ def _transmission(k: Tensor, normalised: bool) -> tuple[Tensor, Tensor]:
 
 def _waveguide_outputs(k: Tensor, ll: Tensor, indices: _Indices) -> Tensor:
     """Return the matrix of shape ``(..., P, 2S)`` that reads the outputs at
-    ``indices`` from the waves in the sections, (f_0^+, ..., f_{S-1}^+, f_0^-, ...,
-    f_{S-1}^-), with ``ll`` from :func:`_transmission`."""
+    ``indices`` from the waves in the sections, (f_1^+, ..., f_S^+, f_1^-, ...,
+    f_S^-), with ``ll`` from :func:`_transmission`."""
     S = k.size(-1) - 1
     _, _, out, right_out, left_out = indices
 
-    # Columns j and S + 1 + j hold the waves that arrive at junction j, f_{j-1}^+
-    # and f_j^-. Columns 0 and 2S + 1, f_{-1}^+ and f_S^- from beyond the ends, are
-    # cropped.
+    # Columns j and S + 1 + j hold the waves that arrive at junction j, f_j^+
+    # and f_{j+1}^-. Columns 0 and 2S + 1, f_0^+ and f_{S+1}^- from beyond the ends,
+    # are cropped.
     order = torch.cat([out, right_out, left_out])
     q = torch.arange(order.numel(), device=k.device)
     Y = k.new_zeros(*k.shape[:-1], order.numel(), 2 * S + 2)
@@ -448,10 +448,11 @@ def _native_model(
     batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
     gain = gain.expand(*batch, S)
     rr, ll = _transmission(k, normalised)
-    # The state is the waves that enter the sections, (f_0^+, ..., f_{S-1}^+,
-    # f_0^-, ..., f_{S-1}^-): f_j^+ enters section j, between junctions j and j + 1,
-    # at junction j and f_j^- at junction j + 1. A has four diagonals, written at
-    # once, so that the backward gathers them from the gradient once.
+    # The state is the waves that enter the sections, (f_1^+, ..., f_S^+,
+    # f_1^-, ..., f_S^-): f_j^+ enters section j, between junctions j - 1 and j, at
+    # junction j - 1 and f_j^- at junction j. ``section`` holds j - 1 for section j. A
+    # has four diagonals, written at once, so that the backward gathers them from the
+    # gradient once.
     section = torch.arange(S, device=k.device)
     rows = torch.cat([section[1:], section, S + section, S + section[:-1]])
     cols = torch.cat([section[:-1], S + section, section, S + section[1:]])
@@ -489,8 +490,8 @@ def _half_model(
     of ``k``, scatter at the first of the two steps, the others at the second.
     ``gain1`` and ``gain2``, ``(..., S)``, are the gains of the waves that enter their
     sections at the first and at the second step. State entry j is the wave in section
-    j, between junctions j and j + 1, that arrives at whichever of the two has parity
-    ``first``: f_j^- if j has that parity, and f_j^+ otherwise.
+    j + 1, between junctions j and j + 1, that arrives at whichever of the two has
+    parity ``first``: f_{j+1}^- if j has that parity, and f_{j+1}^+ otherwise.
     """
     S = k.size(-1) - 1
     right_in, left_in, out, right_out, left_out = indices
@@ -501,7 +502,7 @@ def _half_model(
     first = first.expand(batch)[..., None]
 
     # The junction's matrix [[rr, lr], [rl, ll]] takes the waves that arrive at
-    # junction j, f_{j-1}^+ and f_j^-, to those that leave it.
+    # junction j, f_j^+ and f_{j+1}^-, to those that leave it.
     rr, ll = _transmission(k, normalised)
     # A scatter matrix takes the waves arriving at the junctions of one step to the
     # waves after their next section. It is tridiagonal, kept as its diagonals,
@@ -539,7 +540,7 @@ def _half_model(
     E2 = gain2[..., None] * E * second_in
     B = _times_tridiagonal(E1.mT, d2, u2, l2).mT + E2
 
-    # Entry j of the state is one of the two waves in section j.
+    # Entry j of the state is one of the two waves in section j + 1.
     Y = _waveguide_outputs(k, ll, indices)
     Y = Y[..., :S] + Y[..., S:]
     second_out = (order % 2 != first)[..., None]
@@ -569,21 +570,21 @@ def wg2ss(
     :func:`~philtorch.lti.waveguide`, which defines its waves :math:`f_j^+` and
     :math:`f_j^-`, its inputs and outputs, and the arguments. The state
     :math:`\mathbf{h}[n]` holds the waves that arrive at the junctions at step
-    :math:`n`: :math:`f_0^+[n-1], \dots, f_{S-1}^+[n-1]`, then
-    :math:`f_0^-[n-1], \dots, f_{S-1}^-[n-1]`. In blocks of :math:`S` rows and
-    columns, each numbered from 0 to :math:`S - 1`,
+    :math:`n`: :math:`f_1^+[n-1], \dots, f_S^+[n-1]`, then
+    :math:`f_1^-[n-1], \dots, f_S^-[n-1]`. In blocks of :math:`S` rows and
+    columns, each numbered from 1 to :math:`S`,
 
     .. math::
         A = \begin{bmatrix}
             A^{++} & A^{+-} \\
             A^{-+} & A^{--}
         \end{bmatrix}, \qquad
-        A^{++}_{j,j-1} = g_j (1 + k_j), \quad
-        A^{+-}_{j,j} = -g_j k_j,
+        A^{++}_{j,j-1} = g_j (1 + k_{j-1}), \quad
+        A^{+-}_{j,j} = -g_j k_{j-1},
 
     .. math::
-        A^{-+}_{j,j} = g_j k_{j+1}, \quad
-        A^{--}_{j,j+1} = g_j (1 - k_{j+1}),
+        A^{-+}_{j,j} = g_j k_j, \quad
+        A^{--}_{j,j+1} = g_j (1 - k_j),
 
     and the other entries are 0. With ``normalised=True``,
     :math:`c_j = \sqrt{1 - k_j^2}` replaces :math:`1 + k_j` and
@@ -591,9 +592,9 @@ def wg2ss(
 
     :math:`B` has a column per input, in the order of :attr:`right_in_idx` and
     then :attr:`left_in_idx`. The column of an input at junction :math:`j` has
-    one nonzero entry: :math:`g_j` in the row of :math:`f_j^+` for
-    :attr:`right_in_idx`, or :math:`g_{j-1}` in the row of :math:`f_{j-1}^-`
-    for :attr:`left_in_idx`. :math:`C` has a row per output, in the order of
+    one nonzero entry: :math:`g_{j+1}` in the row of :math:`f_{j+1}^+` for
+    :attr:`right_in_idx`, or :math:`g_j` in the row of :math:`f_j^-` for
+    :attr:`left_in_idx`. :math:`C` has a row per output, in the order of
     :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`. In the
     column of each wave, it holds the wave's factor in that output, as
     :func:`~philtorch.lti.waveguide` gives it. :math:`D` is 0.
@@ -661,8 +662,8 @@ def wg2ss(
         >>> A, B, C, D = wg2ss(k)
         >>> A.shape
         torch.Size([4, 4])
-        >>> # the input is added to f_0^+, entry 0 of h, and the output is
-        >>> # (1 + k_2) times f_1^+, entry 1
+        >>> # the input is added to f_1^+, entry 0 of h, and the output is
+        >>> # (1 + k_2) times f_2^+, entry 1
         >>> B.flatten(), C.flatten()
         (tensor([1., 0., 0., 0.]), tensor([0., 1., 0., 0.]))
         >>> # the input crosses the two sections in two steps: y[n] = x[n - 2]

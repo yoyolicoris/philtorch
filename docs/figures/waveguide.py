@@ -100,19 +100,19 @@ def scatter(d, x0, j, n):
 
 
 def draw_chain(n=""):
-    """The chain: the junctions 0, 1, S-1 and S, with the sections 0, 1, S-2
-    and S-1 between them and a dashed gap for those left out.
+    """The chain: the junctions 0, 1, S-1 and S, with the sections 1, 2, S-1
+    and S between them and a dashed gap for those left out.
 
     ``n`` is appended to the coefficients: ``"[n]"`` for time-varying ones.
     """
     d = schemdraw.Drawing(show=False)
-    x = section(d, scatter(d, 0, "0", n), "0", n)
-    x = section(d, scatter(d, x, "1", n), "1", n)
+    x = section(d, scatter(d, 0, "0", n), "1", n)
+    x = section(d, scatter(d, x, "1", n), "2", n)
     gap = x + GAP
     wire(d, (x, ROW), (gap, ROW), head=False, dashed=True)
     wire(d, (gap, 0), (x, 0), head=False, dashed=True)
-    x = section(d, gap, "S-2", n)
-    x = section(d, scatter(d, x, "S-1", n), "S-1", n)
+    x = section(d, gap, "S-1", n)
+    x = section(d, scatter(d, x, "S-1", n), "S", n)
     scatter(d, x, "S", n)
     return d
 
@@ -136,19 +136,19 @@ def draw_junction(n="", normalised=False):
     f, b = adder(d, right, ROW), adder(d, left, 0)
     wire(d, (0, ROW), ft.center, head=False)
     gain(d, ft.center, f.W, up, 0.5, (0, 0.6))
-    gain(d, f.E, (end, ROW), f"$g_{{j}}{n}$", 0.3, (0, -0.6))
+    gain(d, f.E, (end, ROW), f"$g_{{j+1}}{n}$", 0.3, (0, -0.6))
     wire(d, (end, 0), bt.center, head=False)
     gain(d, bt.center, b.E, down, 0.5, (0, -0.6))
-    gain(d, b.W, (0, 0), f"$g_{{j-1}}{n}$", 0.3, (0, 0.6))
+    gain(d, b.W, (0, 0), f"$g_{{j}}{n}$", 0.3, (0, 0.6))
     # The labels of the vertical branches are aligned away from them.
     gain(d, ft.center, b.N, "", 0.5, (0, 0))
     gain(d, bt.center, f.S, "", 0.5, (0, 0))
     tag(d, left - 0.35, ROW / 2, f"$k_{{j}}{n}$", "right")
     tag(d, right + 0.35, ROW / 2, f"$-k_{{j}}{n}$", "left")
-    tag(d, left / 2, ROW + 0.7, "$f_{j-1}^+[n-1]$")
-    tag(d, left / 2, -0.7, "$f_{j-1}^-[n]$")
-    tag(d, (right + end) / 2, ROW + 0.7, "$f_{j}^+[n]$")
-    tag(d, (right + end) / 2, -0.7, "$f_{j}^-[n-1]$")
+    tag(d, left / 2, ROW + 0.7, "$f_{j}^+[n-1]$")
+    tag(d, left / 2, -0.7, "$f_{j}^-[n]$")
+    tag(d, (right + end) / 2, ROW + 0.7, "$f_{j+1}^+[n]$")
+    tag(d, (right + end) / 2, -0.7, "$f_{j+1}^-[n-1]$")
     return d
 
 

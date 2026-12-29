@@ -551,18 +551,18 @@ def waveguide(
 
     .. image:: /figures/waveguide_lpv.svg
         :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
-            its reflection coefficient k_j[n], joined by the sections 0 to
-            S - 1. Section j carries the right-going wave f_j^+[n] on the
-            upper path and the left-going wave f_j^-[n] on the lower path,
-            each marked after the gain g_j[n] and before the delay z^-1.
+            its reflection coefficient k_j[n], joined by the sections 1 to S.
+            Section j carries the right-going wave f_j^+[n] on the upper path
+            and the left-going wave f_j^-[n] on the lower path, each marked
+            after the gain g_j[n] and before the delay z^-1.
 
     .. image:: /figures/waveguide_junction_lpv.svg
         :align: center
-        :alt: An inner junction j: f_{j-1}^+[n-1] passes through the gain
-            1 + k_j[n] and f_j^-[n-1] through -k_j[n] into a sum, scaled by
-            g_j[n] to f_j^+[n]; f_{j-1}^+[n-1] passes through k_j[n] and
-            f_j^-[n-1] through 1 - k_j[n] into a sum, scaled by g_{j-1}[n] to
-            f_{j-1}^-[n].
+        :alt: An inner junction j: f_j^+[n-1] passes through the gain
+            1 + k_j[n] and f_{j+1}^-[n-1] through -k_j[n] into a sum, scaled by
+            g_{j+1}[n] to f_{j+1}^+[n]; f_j^+[n-1] passes through k_j[n] and
+            f_{j+1}^-[n-1] through 1 - k_j[n] into a sum, scaled by g_j[n] to
+            f_j^-[n].
 
     With ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
     junctions:
@@ -661,7 +661,7 @@ def waveguide(
         >>> from philtorch.lpv import waveguide
         >>> # 4 sections in volume-velocity waves, k from the section areas, the
         >>> # last area shrinking; ends k_0 = 0.75, k_4 = 0.85; an impulse into
-        >>> # f_0^+, and the wave variable at junction 4 as the output.
+        >>> # f_1^+, and the wave variable at junction 4 as the output.
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
