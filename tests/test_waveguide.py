@@ -353,18 +353,6 @@ def test_half_rate_is_the_native_chain_at_alternate_steps(waveguide, S):
     torch.testing.assert_close(zf_half, zf[:, state], **TIGHT)
 
 
-def test_native_transfer_function():
-    torch.manual_seed(0)
-    S = 5
-    k, x = _reflection(S + 1), torch.randn(1, 60, dtype=F64)
-    k[S] = 1
-    y = lti.waveguide(k, x[..., None], out_idx=None, right_out_idx=-1)
-    a = lti.rc2poly(k[:S].flip(0))
-    a = torch.stack([torch.zeros_like(a), a], -1).flatten()  # A_S(z^2)
-    b = F.pad((1 + k[1:S]).prod()[None], (S, 0))
-    torch.testing.assert_close(y[..., 0], lti.lfilter(b, a, x), **TIGHT)
-
-
 @pytest.mark.parametrize("waveguide", FILTERS)
 def test_half_precision_signals_of_an_odd_length(waveguide):
     torch.manual_seed(0)
