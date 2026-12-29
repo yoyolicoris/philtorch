@@ -854,6 +854,8 @@ def _run_waveguide(
 
     # The halves run as one batch of 2 * batch signals, except that shared coefficients
     # take one call per half, as a batch would copy A for every signal.
+    # Time-invariant halves are the same filter, the second one step later. Running them
+    # as one filter is mostly no faster, and would need extra steps for zi.
     per_half = batch > 1 and k.dim() == coef_dim and (gain is None or gain.dim() == coef_dim)
     junctions = torch.arange(S + 1, device=k.device)
     k_half = k.expand(1 if per_half else batch, *k.shape[-coef_dim:])
