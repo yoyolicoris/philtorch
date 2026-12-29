@@ -544,35 +544,25 @@ def waveguide(
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with a time-varying digital waveguide.
 
-    This is :func:`philtorch.lti.waveguide`, which explains the waves, the
-    junctions and the arguments, with the reflection coefficients
-    :math:`k_j[n]` and the gains :math:`g_l[n]` of the sections
-    :math:`l = 1, \dots, S` of step :math:`n`, section :math:`l` lying between
-    junctions :math:`l - 1` and :math:`l`.
-    As there, the waves :math:`R_j` (right-going) and :math:`L_{j+1}`
-    (left-going) arrive at junction :math:`j`, and :math:`R'_j` and
-    :math:`L'_j` leave it:
+    This is :func:`philtorch.lti.waveguide`, which explains the waves
+    :math:`f_j^+` and :math:`f_j^-`, the junctions and the arguments, but the
+    reflection coefficients :math:`k_j[n]` of the junctions and the gains
+    :math:`g_j[n]` of the sections vary with the step :math:`n`:
 
     .. image:: /figures/waveguide_lpv.svg
         :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
-            its reflection coefficient k_j[n], joined by the sections 1 to S,
-            which carry the right-going waves on the upper path and the
-            left-going waves on the lower path, each through the gain g_l[n]
-            and half a sample of delay.
+            its reflection coefficient k_j[n], joined by the sections 0 to
+            S - 1. Section j carries the right-going wave f_j^+[n] on the
+            upper path and the left-going wave f_j^-[n] on the lower path,
+            each marked after the gain g_j[n] and before the delay z^-1.
 
     .. image:: /figures/waveguide_junction_lpv.svg
         :align: center
-        :alt: An inner junction j: R_j reaches R'_j through the gain
-            1 + k_j[n] and L'_j through k_j[n], and L_{j+1} reaches L'_j
-            through 1 - k_j[n] and R'_j through -k_j[n].
-
-    Junction :math:`j` scatters with :math:`k_j[n]`, at step :math:`n` for an
-    even :math:`j` and half a sample later for an odd one, and the waves that
-    leave it take the gain :math:`g_l[n]` of the section they enter. If the
-    coefficients follow a trajectory :math:`k_j(t)`, with :math:`t` in samples,
-    pass :math:`k_j[n] = k_j(n)` for an even :math:`j` and
-    :math:`k_j[n] = k_j(n + 1/2)` for an odd one, for example the midpoint of
-    :math:`k_j(n)` and :math:`k_j(n + 1)`.
+        :alt: An inner junction j: f_{j-1}^+[n-1] passes through the gain
+            1 + k_j[n] and f_j^-[n-1] through -k_j[n] into a sum, scaled by
+            g_j[n] to f_j^+[n]; f_{j-1}^+[n-1] passes through k_j[n] and
+            f_j^-[n-1] through 1 - k_j[n] into a sum, scaled by g_{j-1}[n] to
+            f_{j-1}^-[n].
 
     With ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
     junctions:
@@ -582,10 +572,21 @@ def waveguide(
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
-    Then, if :math:`|k_j[n]| \le 1` and :math:`|g_l[n]| \le 1` at every step
-    and there is no input, the energy of the state, the sum of squares of its
-    entries, never increases from one step to the next, however the
-    coefficients vary; with Kelly-Lochbaum junctions it can.
+    With these junctions, if :math:`|k_j[n]| \le 1` and
+    :math:`|g_j[n]| \le 1` at every step and there is no input, the energy of
+    the state, the sum of squares of its entries, never increases from one step
+    to the next, however the coefficients vary; with Kelly-Lochbaum junctions
+    it can increase.
+
+    With ``half_rate=True``, step :math:`n` of :attr:`x` covers the steps
+    :math:`2n` and :math:`2n + 1` of the chain. :attr:`gain` has a row for each
+    of the two, and a wave takes the gain of the step at which it enters its
+    section. :attr:`k` has one row for both, used at step :math:`2n` for an
+    even :math:`j` and at step :math:`2n + 1` for an odd one. If the reflection
+    coefficients follow a trajectory :math:`k_j(t)`, with :math:`t` in steps
+    of :attr:`x`, pass :math:`k_j[n] = k_j(n)` for an even :math:`j` and
+    :math:`k_j[n] = k_j(n + 1/2)` for an odd one, or approximately the
+    midpoint of :math:`k_j(n)` and :math:`k_j(n + 1)`.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
@@ -610,18 +611,15 @@ def waveguide(
             :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
         left_out_idx (Tensor or int, optional): see
             :func:`philtorch.lti.waveguide`. Default: ``None``, no output.
-        gain (Tensor, optional): the gains :math:`g_l[n]` of the sections, of
-            shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share them,
-            with step :math:`n` along the second-to-last dimension and
-            :math:`g_1, \dots, g_S` along the last. With ``half_rate=True``, it
-            has :math:`2N` steps instead, rows :math:`2n` and :math:`2n + 1`
-            for the two halves of step :math:`n`: a wave takes the gain of the
-            row at which it enters its section. Default: ``None``, all 1.
+        gain (Tensor, optional): the gains :math:`g_j[n]` of the sections, of
+            shape :math:`(\text{batch}, N, S)`, or :math:`(N, S)` to share
+            them, with :math:`2N` steps rather than :math:`N` if
+            ``half_rate=True``. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
-        half_rate (bool, optional): run the half-rate waveguide, as in
-            :func:`philtorch.lti.waveguide`. Default: ``False``.
-        zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, as in
+        half_rate (bool, optional): run two steps of the chain per step of
+            :attr:`x`. Default: ``False``.
+        zi (Tensor, optional): the initial state, laid out as in
             :func:`philtorch.lti.waveguide`, of shape :math:`(\text{batch}, M)`
             or :math:`(M)`, where :math:`M = 2S`, or :math:`S` with
             ``half_rate=True``. Default: ``None``, all zero.
@@ -663,7 +661,7 @@ def waveguide(
         >>> from philtorch.lpv import waveguide
         >>> # 4 sections in volume-velocity waves, k from the section areas, the
         >>> # last area shrinking; ends k_0 = 0.75, k_4 = 0.85; an impulse into
-        >>> # R'_0, and the wave variable at junction 4 as the output.
+        >>> # f_0^+, and the wave variable at junction 4 as the output.
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])

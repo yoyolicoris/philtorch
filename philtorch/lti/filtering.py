@@ -648,7 +648,7 @@ def latcfilt(
         - :func:`~philtorch.lti.latc2tf`
         - :func:`~philtorch.lti.latc2ss`
         - :func:`waveguide`: a digital waveguide, which can have the poles of a
-          lattice.
+          lattice with ``half_rate=True``.
 
     Example::
 
@@ -911,46 +911,50 @@ def waveguide(
     r"""Filter signals with a digital waveguide.
 
     The waveguide is a chain of :math:`S` sections, joined at the junctions
-    :math:`j = 0, \dots, S`. Section :math:`l` lies between junctions
-    :math:`l - 1` and :math:`l`, so junctions 0 and :math:`S` are the chain's
-    ends.
-    Junction :math:`j` scatters the waves that arrive at it, :math:`R_j` from
-    the left and :math:`L_{j+1}` from the right, into the waves that leave it,
-    :math:`R'_j` and :math:`L'_j`. These cross the next sections in half a
-    sample, scaled by their gains :math:`g_l`, and arrive at the next
-    junctions as :math:`R_{j+1} = g_{j+1} R'_j` and :math:`L_j = g_j L'_j`:
+    :math:`j = 0, \dots, S`. Section :math:`j` lies between junctions :math:`j`
+    and :math:`j + 1`, so junctions 0 and :math:`S` are the chain's ends. At
+    step :math:`n`, a right-going wave :math:`f_j^+[n]` enters section
+    :math:`j` at junction :math:`j` and a left-going wave :math:`f_j^-[n]`
+    enters it at junction :math:`j + 1`, both scaled by the section's gain
+    :math:`g_j`. Each arrives at the other end of the section one step later:
 
     .. image:: /figures/waveguide.svg
         :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
-            its reflection coefficient k_j, joined by the sections 1 to S,
-            which carry the right-going waves on the upper path and the
-            left-going waves on the lower path, each through the gain g_l
-            and half a sample of delay.
+            its reflection coefficient k_j, joined by the sections 0 to S - 1.
+            Section j carries the right-going wave f_j^+[n] on the upper path
+            and the left-going wave f_j^-[n] on the lower path, each marked
+            after the gain g_j and before the delay z^-1.
 
-    With the reflection coefficient :math:`k_j` that a right-going wave sees
-    there, the junction is that of `Kelly-Lochbaum Scattering Junctions`_
-    (Smith, 2010):
+    Junction :math:`j`, with the reflection coefficient :math:`k_j` that a
+    right-going wave sees there, is that of `Kelly-Lochbaum Scattering
+    Junctions`_ (Smith, 2010):
 
     .. image:: /figures/waveguide_junction.svg
         :align: center
-        :alt: An inner junction j: R_j reaches R'_j through the gain 1 + k_j
-            and L'_j through k_j, and L_{j+1} reaches L'_j through 1 - k_j
-            and R'_j through -k_j.
+        :alt: An inner junction j: f_{j-1}^+[n-1] passes through the gain
+            1 + k_j and f_j^-[n-1] through -k_j into a sum, scaled by g_j to
+            f_j^+[n]; f_{j-1}^+[n-1] passes through k_j and f_j^-[n-1]
+            through 1 - k_j into a sum, scaled by g_{j-1} to f_{j-1}^-[n].
 
     .. math::
-        R'_j &= (1 + k_j) R_j - k_j L_{j+1}, \\
-        L'_j &= k_j R_j + (1 - k_j) L_{j+1}.
+        f_j^+[n] &= g_j \bigl((1 + k_j) f_{j-1}^+[n-1]
+            - k_j f_j^-[n-1]\bigr), \\
+        f_{j-1}^-[n] &= g_{j-1} \bigl(k_j f_{j-1}^+[n-1]
+            + (1 - k_j) f_j^-[n-1]\bigr),
 
-    Nothing arrives from beyond the ends, :math:`R_0 = L_{S+1} = 0`, so the
-    ends only reflect: :math:`R'_0 = -k_0 L_1` and :math:`L'_S = k_S R_S`.
+    the first for :math:`j = 0, \dots, S - 1` and the second for
+    :math:`j = 1, \dots, S`. Nothing arrives from beyond the ends,
+    :math:`f_{-1}^+ = f_S^- = 0`, so the ends only reflect. Smith names the
+    left-going wave after its delay: his :math:`f_j^-` at step :math:`n + 1`
+    is :math:`f_j^-[n]` here.
 
     The waves are pressure waves or volume-velocity waves, whichever
     :math:`k_j` describe, the volume velocity being positive towards larger
     :math:`j`; the wave variable, the sum of the right- and left-going waves
     at a point, is the pressure or the volume velocity. In pressure waves,
     :math:`k_0 = -1` and :math:`k_S = 1` close the ends and :math:`k_0 = 1`
-    and :math:`k_S = -1` open them; volume-velocity waves have the opposite
-    signs.
+    and :math:`k_S = -1` open them; in volume-velocity waves, every
+    :math:`k_j` has the opposite sign.
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with
@@ -963,39 +967,38 @@ def waveguide(
             gain c_j in place of 1 + k_j and 1 - k_j.
 
     .. math::
-        R'_j &= c_j R_j - k_j L_{j+1}, \\
-        L'_j &= k_j R_j + c_j L_{j+1}.
+        f_j^+[n] &= g_j \bigl(c_j f_{j-1}^+[n-1] - k_j f_j^-[n-1]\bigr), \\
+        f_{j-1}^-[n] &= g_{j-1} \bigl(k_j f_{j-1}^+[n-1]
+            + c_j f_j^-[n-1]\bigr).
 
-    Its waves, and so :attr:`x` and the outputs, are normalised: a pressure
-    divided by the square root of an impedance, or a volume velocity multiplied
-    by it. The caller scales the inputs and undoes it on the outputs, with the
-    impedance of the section a wave travels in, or of the section left of
-    junction :math:`j`, section :math:`l = j`, for the wave variable there, and
-    of section 1 at junction 0. At an inner junction with :math:`|k_j| = 1`, the
-    gradient with respect to :math:`k_j` can be infinite or NaN: pass such a
-    fixed :math:`k_j` as a constant.
+    The waves, and so :attr:`x` and the outputs, are then normalised: a pressure
+    divided, or a volume velocity multiplied, by the square root of an
+    impedance. The caller scales the inputs and undoes the scaling on the
+    outputs, with the impedance of the section a wave travels in, or, for the
+    wave variable at junction :math:`j`, of the section to its left, section
+    :math:`j - 1`, and of section 0 at junction 0. At an inner junction with
+    :math:`|k_j| = 1`, the gradient with respect to :math:`k_j` can be infinite
+    or NaN: pass such a fixed :math:`k_j` as a constant.
 
-    As in `Half-Rate Ladder Waveguide Filters`_ (Smith, 2010), the even
-    junctions scatter at step :math:`n` and the odd ones half a sample later,
-    when their inputs and outputs of step :math:`n` are taken.
+    An input at junction :math:`j` is added inside the brackets, before the
+    gain: to :math:`f_j^+[n]` for :attr:`right_in_idx` and to
+    :math:`f_{j-1}^-[n]` for :attr:`left_in_idx`. A junction listed twice adds
+    up its inputs. A source inside the chain feeds both waves of its junction:
+    list its junction in both indices, with the source's signal weighted for
+    each wave.
 
-    An input is added to the wave that leaves its junction, :math:`R'_j` for
-    :attr:`right_in_idx` and :math:`L'_j` for :attr:`left_in_idx`, before it
-    crosses its section, and a junction listed twice adds up its inputs. A
-    source inside the chain feeds both waves of its junction: list its
-    junction in both indices, with the source's signal weighted for each wave.
-
-    The outputs come in the order :attr:`out_idx`, :attr:`right_out_idx`,
-    :attr:`left_out_idx`, one column per index:
+    The outputs at step :math:`n` come in the order :attr:`out_idx`,
+    :attr:`right_out_idx`, :attr:`left_out_idx`, one column per index:
 
     - :attr:`out_idx`: the wave variable at junction :math:`j`, from the waves
       that arrive there, before its own inputs are added:
-      :math:`(1 + k_j) R_j + (1 - k_j) L_{j+1}`, or
-      :math:`(1 + k_j) R_j + c_j L_{j+1}` with ``normalised=True``; at the
-      ends, in both forms, :math:`(1 - k_0) L_1` at junction 0 and
-      :math:`(1 + k_S) R_S` at junction :math:`S`;
-    - :attr:`right_out_idx`: the arriving wave :math:`R_j`;
-    - :attr:`left_out_idx`: the arriving wave :math:`L_{j+1}`.
+      :math:`(1 + k_j) f_{j-1}^+[n-1] + (1 - k_j) f_j^-[n-1]`, or
+      :math:`(1 + k_j) f_{j-1}^+[n-1] + c_j f_j^-[n-1]` with
+      ``normalised=True``; at the ends, in both forms,
+      :math:`(1 - k_0) f_0^-[n-1]` at junction 0 and
+      :math:`(1 + k_S) f_{S-1}^+[n-1]` at junction :math:`S`;
+    - :attr:`right_out_idx`: the arriving wave :math:`f_{j-1}^+[n-1]`;
+    - :attr:`left_out_idx`: the arriving wave :math:`f_j^-[n-1]`.
 
     Each index argument is an integer or a 1-D integer tensor of junctions,
     and a negative index counts back from junction :math:`S`, as in Python:
@@ -1003,20 +1006,33 @@ def waveguide(
     to drop a default index, such as ``out_idx=None`` to output only the
     junctions of :attr:`right_out_idx`.
 
-    With :math:`k_S = 1` and every :math:`g_l = 1`, the waveguide has the
-    poles of the lattice of :func:`latcfilt` with :math:`S` stages, numbered
-    from the other end: junction :math:`j < S` is stage :math:`S - j`. From an
-    input at junction 0 to the arriving wave :math:`R_S`, its transfer function
-    is
+    With :math:`k_S = 1` and every :math:`g_j = 1`, the transfer function from
+    an input in :attr:`right_in_idx` at junction 0 to the output of
+    :attr:`right_out_idx` at junction :math:`S` is
 
     .. math::
-        H(z) = \frac{z^{-\lfloor S/2 \rfloor} \prod_{j=1}^{S-1} (1 + k_j)}
-            {A_S(z)},
+        H(z) = \frac{z^{-S} \prod_{j=1}^{S-1} (1 + k_j)}{A_S(z^2)},
 
     where :math:`c_j` replaces :math:`1 + k_j` if ``normalised=True``, and
     :math:`A_S(z)` is the polynomial that :func:`~philtorch.lti.rc2poly` gives
     for the coefficients :math:`k_{S-1}, \dots, k_0`, in this order. The wave
-    variable at junction :math:`S` is :math:`2 R_S`.
+    variable at junction :math:`S` is twice that output. With any coefficients,
+    the magnitude response from one input to one output is symmetric about a
+    quarter of the sampling rate, as the paths between two junctions take
+    either all an even or all an odd number of steps.
+
+    With ``half_rate=True``, as in `Half-Rate Ladder Waveguide Filters`_
+    (Smith, 2010), a step of :attr:`x`, one audio sample, covers two steps of
+    the chain, so a section is half an audio sample long rather than one, and
+    the response has no such symmetry. Nothing is resampled: :attr:`x` and the
+    outputs still have :math:`N` steps, and step :math:`n` at junction
+    :math:`j` is step :math:`2n + (j \bmod 2)` of the chain. With
+    :math:`z^{-1}` still one step of the chain, one audio sample is
+    :math:`z^{-2}`, so the poles of :math:`H(z)`, as values of :math:`z^2`, are
+    those of the lattice of :func:`latcfilt` with :math:`S` stages, numbered
+    from the other end: junction :math:`j < S` is stage :math:`S - j`. The
+    delay is :math:`\lfloor S/2 \rfloor` audio samples, as an odd junction
+    :math:`S` is read one step of the chain after junction 0.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
@@ -1025,42 +1041,44 @@ def waveguide(
             with :math:`S \ge 1`.
         x (Tensor): input signals of :math:`N` steps, of shape
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`. The first
-            columns, one per index of :attr:`right_in_idx`, feed it in order,
-            and the rest feed :attr:`left_in_idx`, so :math:`F` is the total
+            columns are the inputs of :attr:`right_in_idx`, in order, and the
+            rest those of :attr:`left_in_idx`, so :math:`F` is the total
             number of input indices. With both input indices ``None``,
             :math:`F = 0`: :attr:`x` only sets :math:`N`, and the filter runs
             from :attr:`zi` alone. An unbatched :attr:`x` counts as a batch
             of one.
         right_in_idx (Tensor or int, optional): the junctions :math:`0` to
-            :math:`S - 1` whose :math:`R'_j` receive inputs. Default: ``0``,
-            an input at junction 0.
+            :math:`S - 1` where an input is added to the right-going wave.
+            Default: ``0``, an input at junction 0.
         left_in_idx (Tensor or int, optional): the junctions :math:`1` to
-            :math:`S` whose :math:`L'_j` receive inputs. Default: ``None``, no
-            input.
+            :math:`S` where an input is added to the left-going wave.
+            Default: ``None``, no input.
         out_idx (Tensor or int, optional): the junctions :math:`0` to
             :math:`S` whose wave variable is output; with ``None``, every
             junction when :attr:`right_out_idx` and :attr:`left_out_idx` are
             also ``None``, and none otherwise. Default: ``-1``, junction
             :math:`S`.
         right_out_idx (Tensor or int, optional): the junctions :math:`1` to
-            :math:`S` whose arriving :math:`R_j` is output. Default: ``None``,
-            no output.
-        left_out_idx (Tensor or int, optional): the junctions :math:`0` to
-            :math:`S - 1` whose arriving :math:`L_{j+1}` is output. Default:
+            :math:`S` whose arriving right-going wave is output. Default:
             ``None``, no output.
-        gain (Tensor, optional): the gains :math:`g_l` of the sections, of
-            shape :math:`(\text{batch}, S)`, or :math:`(S)` to share them, with
-            :math:`g_1, \dots, g_S` along the last dimension. Default: ``None``,
-            all 1.
+        left_out_idx (Tensor or int, optional): the junctions :math:`0` to
+            :math:`S - 1` whose arriving left-going wave is output. Default:
+            ``None``, no output.
+        gain (Tensor, optional): the gains :math:`g_0, \dots, g_{S-1}` of the
+            sections, of shape :math:`(\text{batch}, S)`, or :math:`(S)` to
+            share them. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
-        half_rate (bool, optional): run the half-rate waveguide, whose even
-            junctions scatter at step :math:`n` and odd ones half a sample
-            later, with :math:`M = S` states rather than :math:`M = 2S`.
-            Default: ``False``.
-        zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, laid
-            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, M)` or
-            :math:`(M)`. Default: ``None``, all zero.
+        half_rate (bool, optional): run two steps of the chain per step of
+            :attr:`x`. Default: ``False``.
+        zi (Tensor, optional): the initial state: the :math:`M = 2S` waves
+            :math:`f_0^+[-1], \dots, f_{S-1}^+[-1]`,
+            :math:`f_0^-[-1], \dots, f_{S-1}^-[-1]`, of shape
+            :math:`(\text{batch}, M)` or :math:`(M)`. With
+            ``half_rate=True``, the :math:`M = S` of them that arrive at the
+            even junctions: for :math:`j = 0, \dots, S - 1`,
+            :math:`f_j^-[-1]` if :math:`j` is even and :math:`f_j^+[-1]` if it
+            is odd. Default: ``None``, all zero.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
@@ -1095,7 +1113,7 @@ def waveguide(
     See Also:
         - :func:`~philtorch.lti.wg2ss`
         - :func:`latcfilt`: a lattice-ladder filter, which can have the poles of
-          a waveguide.
+          a half-rate waveguide.
 
     Example::
 
@@ -1103,13 +1121,19 @@ def waveguide(
         >>> # A pressure tube of 2 sections with a matched left end, k_0 = 0,
         >>> # and a closed right end, k_2 = 1. An impulse enters the right-going
         >>> # wave at junction 0, and the pressure at junction 2 is output: 2
-        >>> # samples later, twice the arriving wave, as at a closed end.
+        >>> # steps later, twice the arriving wave, as at a closed end.
         >>> k = torch.tensor([0.0, 0.0, 1.0])
         >>> x = torch.tensor([[1.0], [0.0], [0.0], [0.0]])
         >>> waveguide(k, x, right_in_idx=0, out_idx=-1)
         tensor([[0.],
                 [0.],
                 [2.],
+                [0.]])
+        >>> # at half rate, the 2 sections take one step of x
+        >>> waveguide(k, x, right_in_idx=0, out_idx=-1, half_rate=True)
+        tensor([[0.],
+                [2.],
+                [0.],
                 [0.]])
 
     .. _Kelly-Lochbaum Scattering Junctions:
