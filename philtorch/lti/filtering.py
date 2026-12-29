@@ -647,8 +647,8 @@ def latcfilt(
         - :func:`~philtorch.lti.tf2latc`
         - :func:`~philtorch.lti.latc2tf`
         - :func:`~philtorch.lti.latc2ss`
-        - :func:`waveguide`: a digital waveguide, which can have the poles of a
-          lattice with ``half_rate=True``.
+        - :func:`waveguide`: a digital waveguide, which with ``half_rate=True``
+          can have the poles of a lattice.
 
     Example::
 
@@ -1031,8 +1031,8 @@ def waveguide(
     :math:`z^{-2}`, so the poles of :math:`H(z)`, as values of :math:`z^2`, are
     those of the lattice of :func:`latcfilt` with :math:`S` stages, numbered
     from the other end: junction :math:`j < S` is stage :math:`S - j`. The
-    delay is :math:`\lfloor S/2 \rfloor` audio samples, as an odd junction
-    :math:`S` is read one step of the chain after junction 0.
+    delay in :math:`H(z)` is then :math:`\lfloor S/2 \rfloor` audio samples, as
+    an odd junction :math:`S` is read one step of the chain after junction 0.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape

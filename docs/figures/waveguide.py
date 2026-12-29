@@ -164,7 +164,7 @@ if __name__ == "__main__":
             at_scale(draw(n)).savefig(
                 here / f"{name}{suffix}.svg",
                 bbox_inches="tight",
-                pad_inches=0.02,
+                pad_inches=0.05,
                 transparent=True,
                 metadata={"Date": None},
             )
