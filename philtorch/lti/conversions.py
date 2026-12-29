@@ -514,7 +514,6 @@ def _half_model(
     sub = gain[..., 1:] * (rr * mask)[..., 1:S]
     sup = gain[..., :-1] * (ll * mask)[..., 1:S]
     (d1, d2), (l1, l2), (u1, u2) = diag, sub, sup
-    pad_sub, pad_sup = F.pad(sub, (1, 1)), F.pad(sup, (1, 1))
     # The five bands are written at once: one write, whose backward gathers
     # the bands from the gradient, rather than one copy of it per band.
     offsets = (0, -1, 1, -2, 2)
@@ -524,9 +523,7 @@ def _half_model(
     A = k.new_zeros(*batch, S, S)
     A[..., torch.cat(rows), torch.cat(cols)] = torch.cat(
         [
-            d2 * d1
-            + pad_sub[1, ..., :-1] * pad_sup[0, ..., :-1]
-            + pad_sup[1, ..., 1:] * pad_sub[0, ..., 1:],
+            d2 * d1,  # u1 l2 and l1 u2 are 0: a junction scatters at one step only
             d2[..., 1:] * l1 + l2 * d1[..., :-1],
             d2[..., :-1] * u1 + u2 * d1[..., 1:],
             l2[..., 1:] * l1[..., :-1],
