@@ -14,7 +14,7 @@ from ..lti.filtering import (
     _check_kwargs,
     _check_lattice_args,
     _fir_lattice,
-    _waveguide_model,
+    _run_waveguide,
 )
 from ..mat import companion
 from ..utils import (
@@ -538,6 +538,7 @@ def waveguide(
     left_out_idx: Tensor | int | None = None,
     gain: Tensor | None = None,
     normalised: bool = False,
+    half_rate: bool = False,
     zi: Tensor | None = None,
     unroll_factor: int | None = None,
 ) -> Tensor | tuple[Tensor, Tensor]:
@@ -612,12 +613,18 @@ def waveguide(
         gain (Tensor, optional): the gains :math:`g_l[n]` of the sections, of
             shape :math:`(\text{batch}, N, S)` or :math:`(N, S)` to share them,
             with step :math:`n` along the second-to-last dimension and
-            :math:`g_1, \dots, g_S` along the last. Default: ``None``, all 1.
+            :math:`g_1, \dots, g_S` along the last. With ``half_rate=True``, it
+            has :math:`2N` steps instead, rows :math:`2n` and :math:`2n + 1`
+            for the two halves of step :math:`n`: a wave takes the gain of the
+            row at which it enters its section. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
+        half_rate (bool, optional): run the half-rate waveguide, as in
+            :func:`philtorch.lti.waveguide`. Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, as in
-            :func:`philtorch.lti.waveguide`, of shape :math:`(\text{batch}, S)`
-            or :math:`(S)`. Default: ``None``, all zero.
+            :func:`philtorch.lti.waveguide`, of shape :math:`(\text{batch}, M)`
+            or :math:`(M)`, where :math:`M = 2S`, or :math:`S` with
+            ``half_rate=True``. Default: ``None``, all zero.
         unroll_factor (int, optional): as in
             :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 
@@ -626,9 +633,9 @@ def waveguide(
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
         indices, 1 by default, or :math:`S + 1` when every output index is
         ``None``. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
-        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, S)`. Both
+        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, M)`. Both
         have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
-        :math:`(S)` when the given :attr:`k` (of shape :math:`(N, S + 1)`),
+        :math:`(M)` when the given :attr:`k` (of shape :math:`(N, S + 1)`),
         :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
         :attr:`zi` with batched signals still gives one final state per signal.
         :math:`\mathbf{y}` is empty when :math:`P = 0`.
@@ -639,14 +646,14 @@ def waveguide(
             ``torch.float64``, they don't share a dtype and a device, or one has
             the wrong number of dimensions; a batched argument has a batch size
             other than that of :attr:`x` (one for an unbatched :attr:`x`); the
-            numbers of steps of :attr:`k`, :attr:`x` and :attr:`gain` differ;
-            :attr:`k` has fewer than 2 junctions; an index is neither an
-            integer nor a 1-D integer tensor on the device of :attr:`k`, or
-            is out of range; the number of columns of :attr:`x` differs from
-            the number of input indices; :attr:`zi` has other than
-            :math:`S` entries per signal, or
-            :attr:`gain` other than :math:`S` per step; or :attr:`unroll_factor`
-            is below 1.
+            numbers of steps of :attr:`k` and :attr:`x` differ, or
+            :attr:`gain` has other than :math:`N` steps, :math:`2N` with
+            ``half_rate=True``; :attr:`k` has fewer than 2 junctions; an index
+            is neither an integer nor a 1-D integer tensor on the device of
+            :attr:`k`, or is out of range; the number of columns of :attr:`x`
+            differs from the number of input indices; :attr:`zi` has other
+            than :math:`M` entries per signal, or :attr:`gain` other than
+            :math:`S` per step; or :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`S > 128` on CUDA and MPS.
@@ -666,10 +673,10 @@ def waveguide(
         >>> x[:, 0] = 1.0
         >>> y = waveguide(k[None], x, right_in_idx=0, out_idx=-1)
         >>> y.flatten()
-        tensor([ 0.0000,  0.0000,  2.0468,  0.6013, -1.1965, -0.3697, -0.2379,
-                -0.5734])
+        tensor([0.0000, 0.0000, 0.0000, 0.0000, 1.8930, 0.0000, 0.8155, 0.0000])
     """
-    A, B, C, D, x, unbatched = _waveguide_model(
+    return _run_waveguide(
+        state_space,
         True,
         k,
         x,
@@ -680,10 +687,10 @@ def waveguide(
         left_out_idx,
         gain,
         normalised,
+        half_rate,
         zi,
+        unroll_factor,
     )
-    out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
-    return _squeeze_first_result(out, unbatched)
 
 
 def _torchlpc_lfilter(

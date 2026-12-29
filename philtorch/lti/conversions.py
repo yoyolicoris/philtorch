@@ -362,9 +362,12 @@ def _waveguide_indices(
     right_out_idx: Tensor | int | None,
     left_out_idx: Tensor | int | None,
 ) -> _Indices:
-    """Check :func:`wg2ss`'s indices for the chain of ``k``, and return each as a
-    long tensor of junctions, negative ones counted from junction S, and empty for
-    ``None``; when the three output indices are ``None``, ``out`` has every junction."""
+    """Check the dtype of ``k`` and :func:`wg2ss`'s indices for its chain, and return
+    each index as a long tensor of junctions, negative ones counted from junction S,
+    and empty for ``None``; when the three output indices are ``None``, ``out`` has
+    every junction."""
+    if k.dtype not in _REAL_DTYPES:
+        raise ValueError(f"k must be float16, bfloat16, float32 or float64, got {k.dtype}.")
     S = k.size(-1) - 1
     indices = []
     for name, idx, low, high in (
@@ -433,6 +436,41 @@ def _waveguide_outputs(k: Tensor, ll: Tensor, indices: _Indices) -> Tensor:
     Y[..., q[: out.numel()], S + 1 + out] = ll[..., out]
     Y[..., q[out.numel() :], torch.cat([right_out, S + 1 + left_out])] = 1
     return Y[..., 1 : 2 * S + 1]
+
+
+@_in_accumulation_dtype
+def _native_model(
+    k: Tensor, gain: Tensor, indices: _Indices, normalised: bool
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    """Return A, B, C and D, which is zero, of the chain read and written at every
+    junction on every step."""
+    S = k.size(-1) - 1
+    batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
+    gain = gain.expand(*batch, S)
+    rr, ll = _transmission(k, normalised)
+    # The state is the waves that enter the sections, (f_0^+, ..., f_{S-1}^+,
+    # f_0^-, ..., f_{S-1}^-): f_j^+ enters section j, between junctions j and j + 1,
+    # at junction j and f_j^- at junction j + 1. A has four diagonals, written at
+    # once, so that the backward gathers them from the gradient once.
+    section = torch.arange(S, device=k.device)
+    rows = torch.cat([section[1:], section, S + section, S + section[:-1]])
+    cols = torch.cat([section[:-1], S + section, section, S + section[1:]])
+    A = k.new_zeros(*batch, 2 * S, 2 * S)
+    A[..., rows, cols] = torch.cat(
+        [
+            gain[..., 1:] * rr[..., 1:S],
+            -gain * k[..., :-1],
+            gain * k[..., 1:],
+            gain[..., :-1] * ll[..., 1:S],
+        ],
+        -1,
+    )
+    # Each input enters the state of its wave, scaled by that section's gain.
+    right_in, left_in = indices[:2]
+    state = torch.cat([right_in, S + left_in - 1])  # the state entry each input enters
+    B = torch.cat([gain, gain], -1)[..., None] * F.one_hot(state, 2 * S).T.to(k.dtype)
+    C = _waveguide_outputs(k.expand(*batch, S + 1), ll, indices)
+    return A, B, C, k.new_zeros(*batch, C.size(-2), state.numel())
 
 
 @_in_accumulation_dtype
@@ -697,8 +735,6 @@ def wg2ss(
         >>> state_space(A, x[..., None], B, C, D).flatten()
         tensor([0., 0., 1.])
     """
-    if k.dtype not in _REAL_DTYPES:
-        raise ValueError(f"k must be float16, bfloat16, float32 or float64, got {k.dtype}.")
     if k.dim() not in (1, 2):
         raise ValueError(f"k must be 1D or 2D, got {tuple(k.shape)}.")
     S = k.size(-1) - 1
@@ -718,35 +754,9 @@ def wg2ss(
     if half_rate:
         first = k.new_zeros((), dtype=torch.long)
         A, B, C, D = _half_model(k, gain, gain, first, indices, normalised)
-        return A, B, C, D if D.size(-1) else None
-
-    batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
-    gain = gain.expand(*batch, S)
-    rr, ll = _transmission(k, normalised)
-    # The state is the waves that enter the sections, (f_0^+, ..., f_{S-1}^+,
-    # f_0^-, ..., f_{S-1}^-): f_j^+ enters section j, between junctions j and j + 1,
-    # at junction j and f_j^- at junction j + 1. A has four diagonals, written at
-    # once, so that the backward gathers them from the gradient once.
-    section = torch.arange(S, device=k.device)
-    rows = torch.cat([section[1:], section, S + section, S + section[:-1]])
-    cols = torch.cat([section[:-1], S + section, section, S + section[1:]])
-    A = k.new_zeros(*batch, 2 * S, 2 * S)
-    A[..., rows, cols] = torch.cat(
-        [
-            gain[..., 1:] * rr[..., 1:S],
-            -gain * k[..., :-1],
-            gain * k[..., 1:],
-            gain[..., :-1] * ll[..., 1:S],
-        ],
-        -1,
-    )
-    # Each input enters the state of its wave, scaled by that section's gain.
-    right_in, left_in = indices[:2]
-    state = torch.cat([right_in, S + left_in - 1])  # the state entry each input enters
-    B = torch.cat([gain, gain], -1)[..., None] * F.one_hot(state, 2 * S).T.to(k.dtype)
-    C = _waveguide_outputs(k.expand(*batch, S + 1), ll, indices)
-    D = k.new_zeros(*batch, C.size(-2), state.numel()) if state.numel() else None
-    return A, B, C, D
+    else:
+        A, B, C, D = _native_model(k, gain, indices, normalised)
+    return A, B, C, D if D.size(-1) else None
 
 
 @_in_accumulation_dtype

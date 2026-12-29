@@ -23,9 +23,11 @@ from ..utils import (
 from .conversions import (
     _as_batch,
     _check_sos,
+    _half_model,
+    _native_model,
     _sections_by_row,
+    _waveguide_indices,
     latc2ss,
-    wg2ss,
 )
 from .recur import linear_recurrence
 from .ssm import _pfefilt, diag_state_space, state_space, state_space_recursion
@@ -741,7 +743,15 @@ def latcfir(k: Tensor, x: Tensor, zi: Tensor | None = None) -> Tensor | tuple[Te
     return _squeeze_first_result(out if zi is not None else out[0], squeeze_first)
 
 
-def _waveguide_model(
+def _swap_odd(a: Tensor, b: Tensor, junctions: Tensor) -> tuple[Tensor, Tensor]:
+    """Return ``a`` and ``b``, whose last dimension runs over ``junctions``, with the
+    entries of the odd junctions swapped between them."""
+    odd = junctions % 2 == 1
+    return torch.where(odd, b, a), torch.where(odd, a, b)
+
+
+def _run_waveguide(
+    state_space: Callable,
     time_varying: bool,
     k: Tensor,
     x: Tensor,
@@ -752,20 +762,25 @@ def _waveguide_model(
     left_out_idx: Tensor | int | None,
     gain: Tensor | None,
     normalised: bool,
+    half_rate: bool,
     zi: Tensor | None,
-) -> tuple[Tensor, Tensor, Tensor, Tensor | None, Tensor, bool]:
+    unroll_factor: int | None,
+) -> Tensor | tuple[Tensor, Tensor]:
     """Check the arguments of :func:`waveguide`, or with ``time_varying`` those of
-    :func:`philtorch.lpv.waveguide`, and return the matrices A, B, C and D of its
-    state-space model, ``x`` with a batch dimension, and whether the result is unbatched.
+    :func:`philtorch.lpv.waveguide`, and run it with that module's ``state_space``.
 
-    ``k`` and ``gain`` of the time-varying filter have a step dimension before the last, and
-    their steps go into :func:`wg2ss`'s batch dimension.
+    With ``half_rate``, the filter is one model of :func:`_half_model`. The chain at the
+    native rate is two independent halves: at step n, junction j with its inputs and
+    outputs belongs to half (j + n) % 2. Each half is such a model, of two steps of the
+    chain to one, and the last step of an odd number of steps is run by the matrices of
+    :func:`_native_model`.
     """
     _check_shared(k=k, x=x, gain=gain, zi=zi)
     if x.dim() not in (2, 3):
         raise ValueError(f"x must be 2D or 3D, got {tuple(x.shape)}.")
     if zi is not None and zi.dim() not in (1, 2):
         raise ValueError(f"zi must be 1D or 2D, got {tuple(zi.shape)}.")
+    N = x.size(-2)
     coef_dim = 1 + time_varying  # the dimensions of an unbatched k or gain
     for name, t in (("k", k), ("gain", gain)):
         if t is None:
@@ -773,10 +788,17 @@ def _waveguide_model(
         if t.dim() not in (coef_dim, coef_dim + 1):
             dims = f"{coef_dim}D or {coef_dim + 1}D"
             raise ValueError(f"{name} must be {dims}, got {tuple(t.shape)}.")
-        if time_varying and t.size(-2) != x.size(-2):
+        if not time_varying:
+            continue
+        if name == "gain" and half_rate:
+            if t.size(-2) != 2 * N:
+                raise ValueError(
+                    "gain must have two steps per step of x with half_rate=True, "
+                    f"{2 * N}, got {t.size(-2)}"
+                )
+        elif t.size(-2) != N:
             raise ValueError(
-                f"{name} and x must have the same number of steps, "
-                f"got {name}: {t.size(-2)}, x: {x.size(-2)}"
+                f"{name} and x must have the same number of steps, got {name}: {t.size(-2)}, x: {N}"
             )
     batch = x.size(0) if x.dim() == 3 else 1
     for name, t, dim in (("k", k, coef_dim), ("gain", gain, coef_dim), ("zi", zi, 1)):
@@ -796,41 +818,80 @@ def _waveguide_model(
     )
     if x.size(-1) != n_in:
         raise ValueError(f"x must have one column per input index, {n_in}, got {x.size(-1)}.")
-    if zi is not None and zi.size(-1) != S:
-        raise ValueError(f"zi must have {S} states, got {zi.size(-1)}.")
+    M = S if half_rate else 2 * S
+    if zi is not None and zi.size(-1) != M:
+        raise ValueError(f"zi must have {M} states, got {zi.size(-1)}.")
+    indices = _waveguide_indices(k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx)
 
-    N = x.size(-2)
-    if batch == 0 and k.dim() == coef_dim:
-        # no signals: a model of none, rather than a shared one, which lpv builds per step
-        k = k.expand(0, *k.shape)
-    batched = time_varying and any(t is not None and t.dim() == 3 for t in (k, gain))
-
-    def per_step(t: Tensor | None) -> Tensor | None:
-        return t if t is None or not batched else t.expand(batch, -1, -1).flatten(0, 1)
-
-    A, B, C, D = wg2ss(
-        per_step(k),
-        right_in_idx,
-        left_in_idx,
-        out_idx,
-        right_out_idx,
-        left_out_idx,
-        per_step(gain),
-        normalised,
-        half_rate=True,
-    )
-    if batched:
-        A, B, C, D = (t if t is None else t.unflatten(0, (batch, N)) for t in (A, B, C, D))
     unbatched_result = x.dim() == 2 and all(
         t is None or t.dim() == dim for t, dim in ((k, coef_dim), (gain, coef_dim), (zi, 1))
     )
     if x.dim() == 2:
         x = x.unsqueeze(0)
-    if not time_varying:
-        # state_space reads a shared C with as many outputs as signals as one output
-        # per signal, so give it a batch dimension.
-        C = C.expand(batch, *C.shape[-2:])
-    return A, B, C, D, x, unbatched_result
+
+    # A half model has one step per two of the chain, its first and second.
+    steps = N if half_rate else N // 2
+    first_steps, second_steps = slice(0, 2 * steps, 2), slice(1, 2 * steps, 2)
+    if time_varying and gain is not None:
+        gain1, gain2 = gain[..., first_steps, :], gain[..., second_steps, :]
+    else:
+        gain1 = gain2 = k.new_ones(S) if gain is None else gain
+
+    def run(model, x, zi):
+        A, B, C, D = model
+        if not time_varying:
+            # state_space reads a shared C with as many outputs as signals as one output
+            # per signal, so give it a batch dimension.
+            C = C.expand(x.size(0), *C.shape[-2:])
+        return state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
+
+    if half_rate:
+        if batch == 0 and k.dim() == coef_dim:
+            # no signals: a model of none, rather than a shared one, which lpv builds per step
+            k = k.expand(0, *k.shape)
+        first = k.new_zeros((), dtype=torch.long)
+        out = run(_half_model(k, gain1, gain2, first, indices, normalised), x, zi)
+        return _squeeze_first_result(out, unbatched_result)
+
+    # The halves run as one batch of 2 * batch signals, except that shared coefficients
+    # take one call per half, as a batch would copy A for every signal.
+    per_half = batch > 1 and k.dim() == coef_dim and (gain is None or gain.dim() == coef_dim)
+    junctions = torch.arange(S + 1, device=k.device)
+    k_half = k.expand(1 if per_half else batch, *k.shape[-coef_dim:])
+    if time_varying:
+        k_half = torch.stack(_swap_odd(k_half[:, first_steps], k_half[:, second_steps], junctions))
+    first = torch.arange(2, device=k.device).view(2, *[1] * coef_dim)
+    model = _half_model(k_half, gain1, gain2, first, indices, normalised)
+
+    x_half = torch.stack(_swap_odd(x[:, first_steps], x[:, second_steps], torch.cat(indices[:2])))
+    # The state is (f_0^+, ..., f_{S-1}^+, f_0^-, ..., f_{S-1}^-), of which half h holds
+    # f_j^- if j % 2 == h and f_j^+ otherwise. perm, its own inverse, lists the entries
+    # of half 0 and then those of half 1.
+    j = junctions[:S]
+    perm = torch.cat(_swap_odd(S + j, j, j))
+    zi_full = x.new_zeros(batch, M) if zi is None else zi.expand(batch, M)
+    zi_half = zi_full[:, perm].unflatten(1, (2, S)).movedim(1, 0)
+
+    if per_half:
+        runs = [run([t[h, 0] for t in model], x_half[h], zi_half[h]) for h in range(2)]
+        y, zf = (torch.stack(t) for t in zip(*runs))
+    else:
+        y, zf = run([t.flatten(0, 1) for t in model], x_half.flatten(0, 1), zi_half.flatten(0, 1))
+        y, zf = y.unflatten(0, (2, batch)), zf.unflatten(0, (2, batch))
+    y = torch.stack(_swap_odd(y[0], y[1], torch.cat(indices[2:])), 2).flatten(1, 2)
+    zf = zf.movedim(0, 1).flatten(1)[:, perm]
+
+    if N % 2:
+        if gain is None:
+            gain = gain1
+        elif time_varying:
+            gain = gain[..., -1, :]
+        k = k[..., -1, :] if time_varying else k
+        A, B, C, _ = _native_model(k, gain, indices, normalised)
+        h = zf.unsqueeze(-1)
+        y = torch.cat([y, (C @ h).mT], 1)
+        zf = (A @ h + B @ x[:, -1:].mT).squeeze(-1)
+    return _squeeze_first_result(y if zi is None else (y, zf), unbatched_result)
 
 
 def waveguide(
@@ -843,6 +904,7 @@ def waveguide(
     left_out_idx: Tensor | int | None = None,
     gain: Tensor | None = None,
     normalised: bool = False,
+    half_rate: bool = False,
     zi: Tensor | None = None,
     unroll_factor: int | None = None,
 ) -> Tensor | tuple[Tensor, Tensor]:
@@ -992,9 +1054,13 @@ def waveguide(
             all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
+        half_rate (bool, optional): run the half-rate waveguide, whose even
+            junctions scatter at step :math:`n` and odd ones half a sample
+            later, with :math:`M = S` states rather than :math:`M = 2S`.
+            Default: ``False``.
         zi (Tensor, optional): the initial state :math:`\mathbf{z}_i`, laid
-            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, S)` or
-            :math:`(S)`. Default: ``None``, all zero.
+            out as in :func:`wg2ss`, of shape :math:`(\text{batch}, M)` or
+            :math:`(M)`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 
@@ -1003,9 +1069,9 @@ def waveguide(
         :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
         indices, 1 by default, or :math:`S + 1` when every output index is
         ``None``. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
-        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, S)`. Both
+        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, M)`. Both
         have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
-        :math:`(S)` when the given :attr:`k`,
+        :math:`(M)` when the given :attr:`k`,
         :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
         :attr:`zi` with batched signals still gives one final state per signal.
         :math:`\mathbf{y}` is empty when :math:`P = 0`.
@@ -1019,8 +1085,9 @@ def waveguide(
             :attr:`k` has fewer than 2 junctions; an index is neither an
             integer nor a 1-D integer tensor on the device of :attr:`k`, or is
             out of range; the number of columns of :attr:`x` differs from the
-            number of input indices; :attr:`gain` or :attr:`zi` has other than
-            :math:`S` entries per signal; or :attr:`unroll_factor` is below 1.
+            number of input indices; :attr:`gain` has other than :math:`S`
+            entries per signal, or :attr:`zi` other than :math:`M`; or
+            :attr:`unroll_factor` is below 1.
         TypeError: if :attr:`unroll_factor` is not an integer.
         NotImplementedError: with ``unroll_factor=None``, if no native kernel
             takes the input, such as :math:`S > 128` on CUDA and MPS.
@@ -1035,14 +1102,14 @@ def waveguide(
         >>> from philtorch.lti import waveguide
         >>> # A pressure tube of 2 sections with a matched left end, k_0 = 0,
         >>> # and a closed right end, k_2 = 1. An impulse enters the right-going
-        >>> # wave at junction 0, and the pressure at junction 2 is output: 1
-        >>> # sample later, twice the arriving wave, as at a closed end.
+        >>> # wave at junction 0, and the pressure at junction 2 is output: 2
+        >>> # samples later, twice the arriving wave, as at a closed end.
         >>> k = torch.tensor([0.0, 0.0, 1.0])
         >>> x = torch.tensor([[1.0], [0.0], [0.0], [0.0]])
         >>> waveguide(k, x, right_in_idx=0, out_idx=-1)
         tensor([[0.],
-                [2.],
                 [0.],
+                [2.],
                 [0.]])
 
     .. _Kelly-Lochbaum Scattering Junctions:
@@ -1055,7 +1122,8 @@ def waveguide(
         https://ccrma.stanford.edu/~jos/pasp/
         Half_Rate_Ladder_Waveguide_Filters.html
     """
-    A, B, C, D, x, unbatched = _waveguide_model(
+    return _run_waveguide(
+        state_space,
         False,
         k,
         x,
@@ -1066,10 +1134,10 @@ def waveguide(
         left_out_idx,
         gain,
         normalised,
+        half_rate,
         zi,
+        unroll_factor,
     )
-    out = state_space(A, x, B, C, D, zi=zi, unroll_factor=unroll_factor)
-    return _squeeze_first_result(out, unbatched)
 
 
 def sosfilt(

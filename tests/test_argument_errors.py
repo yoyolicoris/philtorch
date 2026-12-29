@@ -203,11 +203,13 @@ _LPV_FILTERING_CASES = [
         )
         for backend in ("ssm", "torchlpc")
     ),
-    # waveguide(k, x, right_in_idx, ..., gain, zi): x, gain and zi of k's dtype and device, k 2D
-    # or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, a batched k of the batch size of x,
-    # k of at least 2 junctions, checked before gain with S sections and zi with S states, and
-    # one column of x per input index; lti.waveguide runs the same checks, and the checks of
-    # wg2ss and of state_space are made by the other functions' cases
+    # waveguide(k, x, right_in_idx, ..., gain, half_rate, zi): x, gain and zi of k's dtype and
+    # device, k 2D or 3D, x 2D or 3D, zi 1D or 2D, one number of steps, but two per step of x
+    # for gain with half_rate=True, a batched k of the batch size of x, k of at least 2
+    # junctions, checked before gain with S sections and zi with 2S states, S with
+    # half_rate=True, and one column of x per input index; lti.waveguide runs the same checks,
+    # and the checks of k's dtype, of the indices and of state_space are made by the other
+    # functions' cases
     pytest.param(
         lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1).float()),
         "k and x must share a dtype and a device",
@@ -255,8 +257,18 @@ _LPV_FILTERING_CASES = [
     ),
     pytest.param(
         lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(3)),
-        "zi must have 4 states, got 3",
+        "zi must have 8 states, got 3",
         id="waveguide-zi-states",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), half_rate=True, zi=_zeros(8)),
+        "zi must have 4 states, got 8",
+        id="waveguide-half-rate-zi-states",
+    ),
+    pytest.param(
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), gain=_ones(6, 4), half_rate=True),
+        "gain must have two steps per step of x with half_rate=True, 12, got 6",
+        id="waveguide-half-rate-gain-steps",
     ),
     pytest.param(
         lambda: lpv.waveguide(_zeros(6, 0), _ones(6, 0), zi=_zeros(3)),
@@ -1231,7 +1243,7 @@ _LTI_FILTERING_CASES = [
     # wg2ss(k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx, gain): k 1D or 2D
     # of real values with S + 1 > 1 junctions, gain of S sections and k's dtype, device and
     # batch size, 1-D integer indices on k's device within their ranges; lti.waveguide and
-    # lpv.waveguide make these checks through it
+    # lpv.waveguide share the checks of k's dtype and of the indices
     pytest.param(
         lambda: lti.wg2ss(torch.zeros(5, dtype=torch.complex128)),
         "k must be float16, bfloat16, float32 or float64",
