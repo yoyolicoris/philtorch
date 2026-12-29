@@ -984,16 +984,6 @@ def waveguide(
     junction is output. An index is an integer or a 1-D integer tensor, and a
     negative one counts back from junction :math:`S`.
 
-    With :math:`k_S = 1` and all gains 1, the transfer function from
-    ``right_in_idx=0`` to ``right_out_idx=-1`` is
-
-    .. math::
-        H(z) = \frac{z^{-S} \prod_{j=1}^{S-1} (1 + k_j)}{A_S(z^2)},
-
-    where :math:`A_S(z)` is the polynomial that
-    :func:`~philtorch.lti.rc2poly` gives for :math:`k_{S-1}, \dots, k_0`. With
-    ``normalised=True``, :math:`c_j` replaces :math:`1 + k_j`.
-
     The magnitude response from any input to any output is symmetric about a
     quarter of the sampling rate. ``half_rate=True`` avoids this. Each step of
     :attr:`x` is then two steps of the chain, as in `Half-Rate Ladder Waveguide
