@@ -970,8 +970,8 @@ def waveguide(
     volume velocity multiplied, by the square root of the impedance of its
     section. For the wave variable at junction :math:`j`, this is section
     :math:`j`, or section 1 at junction 0. :math:`c_j` is NaN if
-    :math:`|k_j| > 1`. If :math:`|k_j| = 1`, the gradient of :math:`k_j` can be
-    infinite or NaN, so detach it.
+    :math:`|k_j| > 1`, and the gradient of :math:`k_j` can be infinite or NaN if
+    :math:`|k_j| = 1`.
 
     An input at junction :math:`j` joins a wave that leaves the junction, before
     the gain: :math:`f_{j+1}^+[n]` for :attr:`right_in_idx`, and

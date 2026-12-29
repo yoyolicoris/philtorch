@@ -578,9 +578,9 @@ def waveguide(
 
     With ``half_rate=True``, each step of :attr:`x` is two steps of the chain,
     and :attr:`gain` has a row for each. The even junctions scatter at the first
-    of the two, and the odd ones at the second. So if :math:`k_j` changes
-    smoothly, sample it at time :math:`n` for an even :math:`j` and at
-    :math:`n + 1/2` for an odd one.
+    of the two, and the odd ones at the second, so :math:`k_j[n]` is the
+    coefficient at time :math:`n` for an even :math:`j` and at :math:`n + 1/2`
+    for an odd one.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
