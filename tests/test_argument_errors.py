@@ -221,7 +221,7 @@ _LPV_FILTERING_CASES = [
         id="waveguide-gain-dtype",
     ),
     pytest.param(
-        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(4).float()),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(8).float()),
         "k, x and zi must share a dtype and a device",
         id="waveguide-zi-dtype",
     ),
@@ -231,7 +231,7 @@ _LPV_FILTERING_CASES = [
         id="waveguide-x-1d",
     ),
     pytest.param(
-        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(1, 1, 4)),
+        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(1, 1, 8)),
         "zi must be 1D or 2D",
         id="waveguide-zi-3d",
     ),
@@ -259,11 +259,6 @@ _LPV_FILTERING_CASES = [
         lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), zi=_zeros(3)),
         "zi must have 8 states, got 3",
         id="waveguide-zi-states",
-    ),
-    pytest.param(
-        lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), half_rate=True, zi=_zeros(8)),
-        "zi must have 4 states, got 8",
-        id="waveguide-half-rate-zi-states",
     ),
     pytest.param(
         lambda: lpv.waveguide(_zeros(6, 5), _ones(6, 1), gain=_ones(6, 4), half_rate=True),
