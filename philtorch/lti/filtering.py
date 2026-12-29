@@ -817,6 +817,7 @@ def _waveguide_model(
         left_out_idx,
         per_step(gain),
         normalised,
+        half_rate=True,
     )
     if batched:
         A, B, C, D = (t if t is None else t.unflatten(0, (batch, N)) for t in (A, B, C, D))

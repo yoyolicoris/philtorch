@@ -351,6 +351,170 @@ def _times_tridiagonal(v: Tensor, diag: Tensor, sub: Tensor, sup: Tensor) -> Ten
     return out
 
 
+_Indices = tuple[Tensor, Tensor, Tensor, Tensor, Tensor]
+
+
+def _waveguide_indices(
+    k: Tensor,
+    right_in_idx: Tensor | int | None,
+    left_in_idx: Tensor | int | None,
+    out_idx: Tensor | int | None,
+    right_out_idx: Tensor | int | None,
+    left_out_idx: Tensor | int | None,
+) -> _Indices:
+    """Check :func:`wg2ss`'s indices for the chain of ``k``, and return each as a
+    long tensor of junctions, negative ones counted from junction S, and empty for
+    ``None``; when the three output indices are ``None``, ``out`` has every junction."""
+    S = k.size(-1) - 1
+    indices = []
+    for name, idx, low, high in (
+        ("right_in_idx", right_in_idx, 0, S - 1),
+        ("left_in_idx", left_in_idx, 1, S),
+        ("out_idx", out_idx, 0, S),
+        ("right_out_idx", right_out_idx, 1, S),
+        ("left_out_idx", left_out_idx, 0, S - 1),
+    ):
+        if idx is None:
+            indices.append(k.new_empty(0, dtype=torch.long))
+            continue
+        if not isinstance(idx, Tensor):
+            if (value := _as_index(idx)) is None:
+                raise ValueError(f"{name} must be an integer or a 1-D integer tensor, got {idx!r}.")
+            idx = k.new_tensor([value], dtype=torch.long)
+        if idx.dim() != 1:
+            raise ValueError(f"{name} must be 1D, got {tuple(idx.shape)}.")
+        _check_integer(name, idx)
+        if idx.device != k.device:
+            raise ValueError(f"{name} must be on k's device, {k.device}, got {idx.device}.")
+        # long first: PyTorch compares no unsigned type wider than 8 bits on CPU
+        idx = idx.long()
+        idx = torch.where(idx < 0, idx + S + 1, idx)  # negative: from junction S, as in Python
+        if ((idx < low) | (idx > high)).any():
+            raise ValueError(
+                f"{name} must be from {low} to {high}, or {low - S - 1} to {high - S - 1}."
+            )
+        indices.append(idx)
+    right_in, left_in, out, right_out, left_out = indices
+    if out_idx is None and right_out_idx is None and left_out_idx is None:
+        out = torch.arange(S + 1, device=k.device)
+    return right_in, left_in, out, right_out, left_out
+
+
+def _transmission(k: Tensor, normalised: bool) -> tuple[Tensor, Tensor]:
+    """Return the transmission coefficients ``rr``, from f_{j-1}^+ into f_j^+, and
+    ``ll``, from f_j^- into f_{j-1}^-, of the junctions j, each ``(..., S + 1)``.
+
+    With ``normalised``, both are c_j at the inner junctions, ``ll`` is 1 - k_0 at
+    junction 0, where the wave variable is read with it in both forms and it meets no
+    wave in A, and the entries that nothing reads are 0.
+    """
+    if not normalised:
+        return 1 + k, 1 - k
+    # One square root for both, so that an infinite derivative of c_j is not split
+    # over two square roots that cancel to NaN.
+    rr = F.pad((1 - k[..., 1:-1].square()).sqrt(), (1, 1))
+    return rr, torch.cat([1 - k[..., :1], rr[..., 1:]], -1)
+
+
+def _waveguide_outputs(k: Tensor, ll: Tensor, indices: _Indices) -> Tensor:
+    """Return the matrix of shape ``(..., P, 2S)`` that reads the outputs at
+    ``indices`` from the waves in the sections, (f_0^+, ..., f_{S-1}^+, f_0^-, ...,
+    f_{S-1}^-), with ``ll`` from :func:`_transmission`."""
+    S = k.size(-1) - 1
+    _, _, out, right_out, left_out = indices
+
+    # Columns j and S + 1 + j hold the waves that arrive at junction j, f_{j-1}^+
+    # and f_j^-. Columns 0 and 2S + 1, f_{-1}^+ and f_S^- from beyond the ends, are
+    # cropped.
+    order = torch.cat([out, right_out, left_out])
+    q = torch.arange(order.numel(), device=k.device)
+    Y = k.new_zeros(*k.shape[:-1], order.numel(), 2 * S + 2)
+    Y[..., q[: out.numel()], out] = (1 + k)[..., out]
+    Y[..., q[: out.numel()], S + 1 + out] = ll[..., out]
+    Y[..., q[out.numel() :], torch.cat([right_out, S + 1 + left_out])] = 1
+    return Y[..., 1 : 2 * S + 1]
+
+
+@_in_accumulation_dtype
+def _half_model(
+    k: Tensor,
+    gain1: Tensor,
+    gain2: Tensor,
+    first: Tensor,
+    indices: _Indices,
+    normalised: bool,
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    """Return A, B, C and D of the chain read and written at each junction on every
+    other step, two steps of the chain to one of the model.
+
+    The junctions of parity ``first``, 0 or 1, broadcasting with the batch dimensions
+    of ``k``, scatter at the first of the two steps, the others at the second.
+    ``gain1`` and ``gain2``, ``(..., S)``, are the gains of the waves that enter their
+    sections at the first and at the second step. State entry j is the wave in section
+    j, between junctions j and j + 1, that arrives at whichever of the two has parity
+    ``first``: f_j^- if j has that parity, and f_j^+ otherwise.
+    """
+    S = k.size(-1) - 1
+    right_in, left_in, out, right_out, left_out = indices
+    state = torch.cat([right_in, left_in - 1])  # the state entry each input enters
+    order = torch.cat([out, right_out, left_out])
+    batch = torch.broadcast_shapes(k.shape[:-1], gain1.shape[:-1], gain2.shape[:-1], first.shape)
+    gain1, gain2 = gain1.expand(*batch, S), gain2.expand(*batch, S)
+    first = first.expand(batch)[..., None]
+
+    # The junction's matrix [[rr, lr], [rl, ll]] takes the waves that arrive at
+    # junction j, f_{j-1}^+ and f_j^-, to those that leave it.
+    rr, ll = _transmission(k, normalised)
+    # A scatter matrix takes the waves arriving at the junctions of one step to the
+    # waves after their next section. It is tridiagonal, kept as its diagonals,
+    # of which the first dimension is the step; A, the product of the two, is
+    # pentadiagonal.
+    mask = torch.arange(S + 1, device=k.device) % 2 == first
+    mask = torch.stack([mask, ~mask])
+    gain = torch.stack([gain1, gain2])
+    diag = gain * torch.where(mask[..., 1:], k[..., 1:], -k[..., :-1])
+    sub = gain[..., 1:] * (rr * mask)[..., 1:S]
+    sup = gain[..., :-1] * (ll * mask)[..., 1:S]
+    (d1, d2), (l1, l2), (u1, u2) = diag, sub, sup
+    pad_sub, pad_sup = F.pad(sub, (1, 1)), F.pad(sup, (1, 1))
+    # The five bands are written at once: one write, whose backward gathers
+    # the bands from the gradient, rather than one copy of it per band.
+    offsets = (0, -1, 1, -2, 2)
+    section = torch.arange(S, device=k.device)
+    rows = [section[max(0, -o) : S - max(0, o)] for o in offsets]  # empty for a short S
+    cols = [r + o for r, o in zip(rows, offsets)]
+    A = k.new_zeros(*batch, S, S)
+    A[..., torch.cat(rows), torch.cat(cols)] = torch.cat(
+        [
+            d2 * d1
+            + pad_sub[1, ..., :-1] * pad_sup[0, ..., :-1]
+            + pad_sup[1, ..., 1:] * pad_sub[0, ..., 1:],
+            d2[..., 1:] * l1 + l2 * d1[..., :-1],
+            d2[..., :-1] * u1 + u2 * d1[..., 1:],
+            l2[..., 1:] * l1[..., :-1],
+            u2[..., :-1] * u1[..., 1:],
+        ],
+        -1,
+    )
+
+    # Each input enters the state of its wave, scaled by that section's gain.
+    second_in = (torch.cat([right_in, left_in]) % 2 != first)[..., None, :]
+    E = F.one_hot(state, S).T.to(k.dtype)
+    E1 = gain1[..., None] * E * ~second_in
+    E2 = gain2[..., None] * E * second_in
+    B = _times_tridiagonal(E1.mT, d2, u2, l2).mT + E2
+
+    # Entry j of the state is one of the two waves in section j.
+    Y = _waveguide_outputs(k, ll, indices)
+    Y = Y[..., :S] + Y[..., S:]
+    second_out = (order % 2 != first)[..., None]
+    C = torch.where(second_out, _times_tridiagonal(Y, d1, l1, u1), Y)
+
+    # An output at a junction of the second step reads an input at one of the first.
+    D = torch.where(second_out & ~second_in, Y[..., state] * gain1[..., None, state], 0)
+    return A, B, C, D
+
+
 @_in_accumulation_dtype
 def wg2ss(
     k: Tensor,
@@ -361,6 +525,7 @@ def wg2ss(
     left_out_idx: Tensor | int | None = None,
     gain: Tensor | None = None,
     normalised: bool = False,
+    half_rate: bool = False,
 ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
     r"""Convert a waveguide to a state-space model.
 
@@ -486,15 +651,20 @@ def wg2ss(
             shared across the batch. Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
+        half_rate (bool, optional): give the model of the half-rate waveguide,
+            whose even junctions scatter at step :math:`n` and odd ones half a
+            sample later, with :math:`M = S` states rather than
+            :math:`M = 2S`. Default: ``False``.
 
     Returns:
         the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
-        :attr:`k`'s dtype, of shapes :math:`(\text{batch}, S, S)`,
-        :math:`(\text{batch}, S, F)`, :math:`(\text{batch}, P, S)` and
-        :math:`(\text{batch}, P, F)`, or without the batch dimension when
+        :attr:`k`'s dtype, of shapes :math:`(\text{batch}, M, M)`,
+        :math:`(\text{batch}, M, F)`, :math:`(\text{batch}, P, M)` and
+        :math:`(\text{batch}, P, F)`, where :math:`M = 2S`, or :math:`S` with
+        ``half_rate=True``; without the batch dimension when
         :attr:`k` and :attr:`gain` are unbatched. :math:`D` is ``None`` when
         there is no input index, :math:`F = 0`; then :math:`B` is empty, of
-        shape :math:`(\text{batch}, S, 0)`.
+        shape :math:`(\text{batch}, M, 0)`.
 
     Raises:
         ValueError: if :attr:`k` is not ``torch.float16``, ``torch.bfloat16``,
@@ -517,14 +687,15 @@ def wg2ss(
         >>> # by default, an input at junction 0 and the output at junction S
         >>> A, B, C, D = wg2ss(k)
         >>> A.shape
-        torch.Size([2, 2])
-        >>> # the input enters entry 1 of h, R_2; the output is (1 + k_2) R_2
+        torch.Size([4, 4])
+        >>> # the input enters entry 0 of h, the right-going wave in section 1;
+        >>> # the output is (1 + k_2) times entry 1, that wave in section 2
         >>> B.flatten(), C.flatten()
-        (tensor([0., 1.]), tensor([0., 1.]))
-        >>> # the input crosses the two sections in one sample: y[n] = x[n - 1]
+        (tensor([1., 0., 0., 0.]), tensor([0., 1., 0., 0.]))
+        >>> # the input crosses the two sections in two steps: y[n] = x[n - 2]
         >>> x = torch.tensor([[1.0, 2.0, 3.0]])
         >>> state_space(A, x[..., None], B, C, D).flatten()
-        tensor([0., 1., 2.])
+        tensor([0., 0., 1.])
     """
     if k.dtype not in _REAL_DTYPES:
         raise ValueError(f"k must be float16, bfloat16, float32 or float64, got {k.dtype}.")
@@ -543,107 +714,38 @@ def wg2ss(
             f"k and gain must have the same batch size, got k: {k.size(0)}, gain: {gain.size(0)}."
         )
 
-    indices = []
-    for name, idx, low, high in (
-        ("right_in_idx", right_in_idx, 0, S - 1),
-        ("left_in_idx", left_in_idx, 1, S),
-        ("out_idx", out_idx, 0, S),
-        ("right_out_idx", right_out_idx, 1, S),
-        ("left_out_idx", left_out_idx, 0, S - 1),
-    ):
-        if idx is None:
-            indices.append(k.new_empty(0, dtype=torch.long))
-            continue
-        if not isinstance(idx, Tensor):
-            if (value := _as_index(idx)) is None:
-                raise ValueError(f"{name} must be an integer or a 1-D integer tensor, got {idx!r}.")
-            idx = k.new_tensor([value], dtype=torch.long)
-        if idx.dim() != 1:
-            raise ValueError(f"{name} must be 1D, got {tuple(idx.shape)}.")
-        _check_integer(name, idx)
-        if idx.device != k.device:
-            raise ValueError(f"{name} must be on k's device, {k.device}, got {idx.device}.")
-        # long first: PyTorch compares no unsigned type wider than 8 bits on CPU
-        idx = idx.long()
-        idx = torch.where(idx < 0, idx + S + 1, idx)  # negative: from junction S, as in Python
-        if ((idx < low) | (idx > high)).any():
-            raise ValueError(
-                f"{name} must be from {low} to {high}, or {low - S - 1} to {high - S - 1}."
-            )
-        indices.append(idx)
-    right_in, left_in, out, right_out, left_out = indices
-    if out_idx is None and right_out_idx is None and left_out_idx is None:
-        out = torch.arange(S + 1, device=k.device)
-    state = torch.cat([right_in, left_in - 1])  # the state entry each input enters
-    order = torch.cat([out, right_out, left_out])
-    batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
+    indices = _waveguide_indices(k, right_in_idx, left_in_idx, out_idx, right_out_idx, left_out_idx)
+    if half_rate:
+        first = k.new_zeros((), dtype=torch.long)
+        A, B, C, D = _half_model(k, gain, gain, first, indices, normalised)
+        return A, B, C, D if D.size(-1) else None
 
-    # The junction's matrix [[rr, lr], [rl, ll]]; the waves are R_j and L_{j+1}
-    # arriving at junction j.
-    if normalised:  # c_0 and c_S meet no wave in A
-        rr = ll = F.pad((1 - k[..., 1:S].square()).sqrt(), (1, 1))
-    else:
-        rr, ll = 1 + k, 1 - k
-    # State p holds R_{p+1} or L_{p+1}, whichever arrives at an even junction. A scatter
-    # matrix takes the waves arriving at the junctions of one parity to the
-    # waves after their next section. It is tridiagonal, kept as its diagonals,
-    # of which the first dimension is the parity; A, the product of the two, is
-    # pentadiagonal.
-    parity = torch.arange(2, device=k.device).view(2, *[1] * max(k.dim(), gain.dim()))
-    mask = torch.arange(S + 1, device=k.device) % 2 == parity
-    diag = gain * torch.where(mask[..., 1:], k[..., 1:], -k[..., :-1])
-    sub = gain[..., 1:] * (rr * mask)[..., 1:S]
-    sup = gain[..., :-1] * (ll * mask)[..., 1:S]
-    (de, do), (le, lo), (ue, uo) = diag, sub, sup
-    pad_sub, pad_sup = F.pad(sub, (1, 1)), F.pad(sup, (1, 1))
-    # The five bands are written at once: one write, whose backward gathers
-    # the bands from the gradient, rather than one copy of it per band.
-    offsets = (0, -1, 1, -2, 2)
+    batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-1])
+    gain = gain.expand(*batch, S)
+    rr, ll = _transmission(k, normalised)
+    # The state is the waves that enter the sections, (f_0^+, ..., f_{S-1}^+,
+    # f_0^-, ..., f_{S-1}^-): f_j^+ enters section j, between junctions j and j + 1,
+    # at junction j and f_j^- at junction j + 1. A has four diagonals, written at
+    # once, so that the backward gathers them from the gradient once.
     section = torch.arange(S, device=k.device)
-    rows = [section[max(0, -o) : S - max(0, o)] for o in offsets]  # empty for a short S
-    cols = [r + o for r, o in zip(rows, offsets)]
-    A = k.new_zeros(*batch, S, S)
-    A[..., torch.cat(rows), torch.cat(cols)] = torch.cat(
+    rows = torch.cat([section[1:], section, S + section, S + section[:-1]])
+    cols = torch.cat([section[:-1], S + section, section, S + section[1:]])
+    A = k.new_zeros(*batch, 2 * S, 2 * S)
+    A[..., rows, cols] = torch.cat(
         [
-            do * de
-            + pad_sub[1, ..., :-1] * pad_sup[0, ..., :-1]
-            + pad_sup[1, ..., 1:] * pad_sub[0, ..., 1:],
-            do[..., 1:] * le + lo * de[..., :-1],
-            do[..., :-1] * ue + uo * de[..., 1:],
-            lo[..., 1:] * le[..., :-1],
-            uo[..., :-1] * ue[..., 1:],
+            gain[..., 1:] * rr[..., 1:S],
+            -gain * k[..., :-1],
+            gain * k[..., 1:],
+            gain[..., :-1] * ll[..., 1:S],
         ],
         -1,
     )
-
     # Each input enters the state of its wave, scaled by that section's gain.
-    odd_in = torch.cat([right_in, left_in]) % 2 == 1
-    E = gain[..., None] * F.one_hot(state, S).T.to(k.dtype)
-    Eo = E * odd_in
-    B = _times_tridiagonal((E - Eo).mT, do, uo, lo).mT + Eo
-
-    # Output rows over columns 0 to S + 1, one per section, sections 0 and S + 1
-    # lying beyond the ends; they are cropped to the S sections of the chain.
-    if normalised:
-        # The inner c_j come from rr, so that an infinite derivative of c_j is
-        # not split over two square roots that cancel to NaN; c_S is padded,
-        # as L_{S+1} = 0. Junction 0 is read from section 1, R'_0 + L_1.
-        ll_out = (1 - k[..., out]).where(out == 0, rr[..., out])
-    else:
-        ll_out = 1 - k[..., out]
-    q = torch.arange(order.numel(), device=k.device)
-    Y = k.new_zeros(*k.shape[:-1], order.numel(), S + 2)
-    Y[..., q[: out.numel()], out] = (1 + k)[..., out]
-    Y[..., q[: out.numel()], out + 1] = ll_out
-    Y[..., q[out.numel() :], torch.cat([right_out, left_out + 1])] = 1
-    Y = Y[..., 1 : S + 1]
-    odd = (order % 2 == 1)[:, None]
-    C = torch.where(odd, _times_tridiagonal(Y, de, le, ue), Y)
-
-    if not state.numel():
-        return A, B, C, None
-    # An output at an odd junction reads an input at an even one in the same step.
-    D = torch.where(odd & ~odd_in, Y[..., state] * gain[..., None, state], 0)
+    right_in, left_in = indices[:2]
+    state = torch.cat([right_in, S + left_in - 1])  # the state entry each input enters
+    B = torch.cat([gain, gain], -1)[..., None] * F.one_hot(state, 2 * S).T.to(k.dtype)
+    C = _waveguide_outputs(k.expand(*batch, S + 1), ll, indices)
+    D = k.new_zeros(*batch, C.size(-2), state.numel()) if state.numel() else None
     return A, B, C, D
 
 

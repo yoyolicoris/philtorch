@@ -53,20 +53,27 @@ def _reference(
     out_idx=None,
     right_out_idx=None,
     left_out_idx=None,
+    half_rate=False,
 ):
-    """Both wave classes of the chain, every junction scattering on every half step.
+    """Both waves of every section of the chain, one native step at a time.
 
-    k is (B, T, S + 1), gain (B, T, S), x (B, T, F) and zi (B, S). The wave R[:, j]
-    arrives at junction j from the left and L[:, j + 1] from the right; a section
-    delays a wave by one half step. Even junctions take their inputs and outputs at
-    the first half step of a sample, odd ones at the second, with the coefficients of
-    the sample. The state is the waves that arrive at the even junctions at the start
-    of a sample: entry i - 1 is R_i for even i and L_i for odd i, i = 1, ..., S.
+    k is (B, T, S + 1), gain (B, steps, S), one row per step, x (B, T, F) and zi
+    (B, 2S). The wave R[:, j] arrives at junction j from the left and L[:, j + 1]
+    from the right; a section delays a wave by one step. Every junction takes its
+    inputs and outputs on every step, steps = T, and the state is the right-going
+    waves of the sections, then the left-going ones.
+
+    With half_rate, steps = 2T and zi is (B, S). Even junctions take their inputs and
+    outputs at the first step of a sample, odd ones at the second, with the
+    coefficients of the sample. The state is the waves that arrive at the even
+    junctions at the start of a sample: entry i - 1 is R_i for even i and L_i for odd
+    i, i = 1, ..., S.
     """
     B, T, S1 = k.shape
     S = S1 - 1
+    steps = 2 * T if half_rate else T
     if gain is None:
-        gain = k.new_ones(B, T, S)
+        gain = k.new_ones(B, steps, S)
     inputs = [(j, "R") for j in (right_in_idx if right_in_idx is not None else [])]
     inputs += [(j, "L") for j in (left_in_idx if left_in_idx is not None else [])]
     outputs = [(j, "sum") for j in (out_idx if out_idx is not None else [])]
@@ -75,19 +82,20 @@ def _reference(
     R, L = k.new_zeros(2, B, S + 2)
     i = torch.arange(1, S + 1)
     even = i % 2 == 0
-    if zi is not None:
-        R[:, i[even]] = zi[:, i[even] - 1]
-        L[:, i[~even]] = zi[:, i[~even] - 1]
+    if zi is not None and half_rate:
+        R[:, i[even]], L[:, i[~even]] = zi[:, i[even] - 1], zi[:, i[~even] - 1]
+    elif zi is not None:
+        R[:, i], L[:, i] = zi[:, :S], zi[:, S:]
     y = k.new_zeros(B, T, len(outputs))
-    for n in range(2 * T):
-        t = n // 2
+    for n in range(steps):
+        t = n // 2 if half_rate else n
         R_next, L_next = torch.zeros_like(R), torch.zeros_like(L)
         for j in range(S + 1):
             kj = k[:, t, j]
             rr, ll = ((1 - kj**2).sqrt(),) * 2 if normalised else (1 + kj, 1 - kj)
             R_out = rr * R[:, j] - kj * L[:, j + 1]
             L_out = kj * R[:, j] + ll * L[:, j + 1]
-            if j % 2 == n % 2:
+            if not half_rate or j % 2 == n % 2:
                 for p, (junction, wave) in enumerate(inputs):
                     if junction == j and wave == "R":
                         R_out = R_out + x[:, t, p]
@@ -103,10 +111,12 @@ def _reference(
                             "L": L[:, j + 1],
                         }[wave]
             if j < S:
-                R_next[:, j + 1] = gain[:, t, j] * R_out
+                R_next[:, j + 1] = gain[:, n, j] * R_out
             if j > 0:
-                L_next[:, j] = gain[:, t, j - 1] * L_out
+                L_next[:, j] = gain[:, n, j - 1] * L_out
         R, L = R_next, L_next
+    if not half_rate:
+        return y, torch.cat([R[:, i], L[:, i]], 1)
     return y, torch.where(even, R[:, 1 : S + 1], L[:, 1 : S + 1])
 
 
@@ -133,10 +143,11 @@ def test_waveguide_matches_the_half_step_chain(waveguide, S, normalised):
     y_ref, zf_ref = _reference(
         over_time(k),
         x,
-        over_time(gain),
+        over_time(gain).repeat_interleave(2, 1),
         zi,
         normalised,
         **{n: i.tolist() for n, i in indices.items()},
+        half_rate=True,
     )
     assert y.shape == (B, T, 9)
     torch.testing.assert_close(y, y_ref, **TIGHT)
@@ -200,24 +211,57 @@ def test_without_indices_runs_from_the_initial_state_and_outputs_every_junction(
     # no output index either: every junction's wave variable is output
     y, zf = waveguide(k, x, right_in_idx=None, out_idx=None, zi=zi)
     k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
-    y_ref, zf_ref = _reference(k_t, x, zi=zi, out_idx=list(range(S + 1)))
+    y_ref, zf_ref = _reference(k_t, x, zi=zi, out_idx=list(range(S + 1)), half_rate=True)
     torch.testing.assert_close(y, y_ref, **TIGHT)
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
 
 
-def test_wg2ss_of_an_empty_batch_with_no_input_or_output():
+def _every_junction(S: int) -> dict[str, torch.Tensor]:
+    """An input and an output of every kind at every junction that has it."""
+    return dict(
+        right_in_idx=_index(*range(S)),
+        left_in_idx=_index(*range(1, S + 1)),
+        out_idx=_index(*range(S + 1)),
+        right_out_idx=_index(*range(1, S + 1)),
+        left_out_idx=_index(*range(S)),
+    )
+
+
+@pytest.mark.parametrize("normalised", [False, True])
+@pytest.mark.parametrize("S", [1, 2, 5])
+def test_wg2ss_of_each_step_runs_the_native_chain(S, normalised):
+    torch.manual_seed(0)
+    T, indices = 12, _every_junction(S)
+    k, gain = _reflection(T, S + 1), _gain(T, S)
+    x, zi = torch.randn(1, T, 2 * S, dtype=F64), torch.randn(1, 2 * S, dtype=F64)
+    A, B, C, D = lti.wg2ss(k, gain=gain, normalised=normalised, **indices)
+    assert A.shape == (T, 2 * S, 2 * S) and D.count_nonzero() == 0
+    y, zf = lpv.state_space(A, x, B, C, D, zi=zi)
+    y_ref, zf_ref = _reference(
+        k[None], x, gain[None], zi, normalised, **{n: i.tolist() for n, i in indices.items()}
+    )
+    torch.testing.assert_close(y, y_ref, **TIGHT)
+    torch.testing.assert_close(zf, zf_ref, **TIGHT)
+
+
+@pytest.mark.parametrize("half_rate", [False, True])
+def test_wg2ss_of_an_empty_batch_with_no_input_or_output(half_rate):
     # unsigned indices, which wg2ss casts before checking their range
     no_index = torch.tensor([], dtype=torch.uint16)
-    A, B, C, D = lti.wg2ss(_reflection(0, 6), right_in_idx=no_index, out_idx=no_index)
-    assert (A.shape, B.shape, C.shape, D) == ((0, 5, 5), (0, 5, 0), (0, 0, 5), None)
+    k = _reflection(0, 6)
+    A, B, C, D = lti.wg2ss(k, right_in_idx=no_index, out_idx=no_index, half_rate=half_rate)
+    M = 5 if half_rate else 10
+    assert (A.shape, B.shape, C.shape, D) == ((0, M, M), (0, M, 0), (0, 0, M), None)
 
 
-def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once():
+@pytest.mark.parametrize("half_rate", [False, True])
+def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once(half_rate):
     torch.manual_seed(0)
     B, S = 2, 5
     k, gain = _reflection(B, S + 1).half(), _gain(B, S).half()
-    half = lti.wg2ss(k, gain=gain, normalised=True, **_indices(S))
-    single = lti.wg2ss(k.float(), gain=gain.float(), normalised=True, **_indices(S))
+    options = dict(normalised=True, half_rate=half_rate, **_indices(S))
+    half = lti.wg2ss(k, gain=gain, **options)
+    single = lti.wg2ss(k.float(), gain=gain.float(), **options)
     for h, s in zip(half, single):
         assert h.dtype == torch.float16
         torch.testing.assert_close(h, s.half(), rtol=0, atol=0)
@@ -230,7 +274,7 @@ def test_default_is_an_input_at_junction_0_and_output_at_junction_S(waveguide):
     k = _reflection(B, *_steps(waveguide, T), S + 1)
     x = torch.randn(B, T, 1, dtype=F64)
     k_t = k if k.dim() == 3 else k[:, None].expand(-1, T, -1)
-    y_ref, _ = _reference(k_t, x, right_in_idx=[0], out_idx=[S])
+    y_ref, _ = _reference(k_t, x, right_in_idx=[0], out_idx=[S], half_rate=True)
     torch.testing.assert_close(waveguide(k, x), y_ref, **TIGHT)
 
 
