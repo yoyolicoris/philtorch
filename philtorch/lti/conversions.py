@@ -565,10 +565,10 @@ def wg2ss(
 ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
     r"""Convert a waveguide to a state-space model.
 
-    The model has the form of :func:`~philtorch.lti.state_space`, and the
-    waveguide, of :math:`S` sections, is that of
-    :func:`~philtorch.lti.waveguide`, which defines its waves :math:`f_j^+` and
-    :math:`f_j^-`, its inputs and outputs, and the arguments. The state
+    The model has the form of :func:`~philtorch.lti.state_space`. The waveguide
+    is that of :func:`~philtorch.lti.waveguide`, with :math:`S` sections, which
+    explains the waves :math:`f_j^+` and :math:`f_j^-`, the inputs and outputs,
+    and the arguments. The state
     :math:`\mathbf{h}[n]` holds the waves that arrive at the junctions at step
     :math:`n`: :math:`f_1^+[n-1], \dots, f_S^+[n-1]`, then
     :math:`f_1^-[n-1], \dots, f_S^-[n-1]`. In blocks of :math:`S` rows and

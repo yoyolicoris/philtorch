@@ -647,8 +647,7 @@ def latcfilt(
         - :func:`~philtorch.lti.tf2latc`
         - :func:`~philtorch.lti.latc2tf`
         - :func:`~philtorch.lti.latc2ss`
-        - :func:`waveguide`: a digital waveguide, which with ``half_rate=True``
-          can have the poles of a lattice.
+        - :func:`waveguide`: a digital waveguide.
 
     Example::
 
@@ -911,8 +910,7 @@ def waveguide(
     r"""Filter signals with a digital waveguide.
 
     The waveguide is a chain of :math:`S` sections. Section
-    :math:`j = 1, \dots, S` lies between junctions :math:`j - 1` and :math:`j`,
-    so the chain starts at junction 0 and ends at junction :math:`S`.
+    :math:`j = 1, \dots, S` lies between junctions :math:`j - 1` and :math:`j`.
 
     Each section carries two waves. At step :math:`n`, :math:`f_j^+[n]` enters
     it from the left and :math:`f_j^-[n]` from the right, both scaled by the
@@ -945,7 +943,7 @@ def waveguide(
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with :math:`c_j = \sqrt{1 - k_j^2}`
-    at the inner junctions:
+    at the inner junctions, 1 to :math:`S - 1`:
 
     .. image:: /figures/waveguide_junction_normalised.svg
         :align: center
@@ -957,9 +955,9 @@ def waveguide(
             - k_j f_{j+1}^-[n-1]\bigr), \\
         f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1] + c_j f_{j+1}^-[n-1]\bigr).
 
-    The inputs and outputs are then normalised by the impedance of their
-    section. The wave variable at junction :math:`j` uses section :math:`j`, or
-    section 1 at junction 0. :math:`c_j` is NaN if
+    Each wave, input and output is then scaled by the square root of the
+    impedance of its section. An output of :attr:`out_idx` at junction :math:`j`
+    takes section :math:`j`, or section 1 at junction 0. :math:`c_j` is NaN if
     :math:`|k_j| > 1`, and the gradient of :math:`k_j` can be infinite or NaN if
     :math:`|k_j| = 1`.
 
@@ -971,8 +969,7 @@ def waveguide(
     The outputs at junction :math:`j` are read from the waves that arrive there,
     before the inputs join. They have one column per index, in this order:
 
-    - :attr:`out_idx`: the wave variable, which is the sum of the two waves at
-      the junction,
+    - :attr:`out_idx`: the wave variable,
       :math:`(1 + k_j) f_j^+[n-1] + (1 - k_j) f_{j+1}^-[n-1]`, or, at the
       inner junctions with ``normalised=True``,
       :math:`(1 + k_j) f_j^+[n-1] + c_j f_{j+1}^-[n-1]`;
@@ -1000,7 +997,7 @@ def waveguide(
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with one column per
             input: those of :attr:`right_in_idx`, then those of
             :attr:`left_in_idx`. Without inputs, :math:`F = 0` and :attr:`x`
-            only sets :math:`N`. An unbatched :attr:`x` counts as a batch of
+            only sets the batch size and :math:`N`. An unbatched :attr:`x` counts as a batch of
             one.
         right_in_idx (Tensor or int, optional): the junctions :math:`0` to
             :math:`S - 1` where an input is added to the right-going wave.
@@ -1062,8 +1059,7 @@ def waveguide(
 
     See Also:
         - :func:`~philtorch.lti.wg2ss`
-        - :func:`latcfilt`: a lattice-ladder filter, which can have the poles of
-          a half-rate waveguide.
+        - :func:`latcfilt`: a lattice-ladder filter.
 
     Example::
 

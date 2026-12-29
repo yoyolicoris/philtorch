@@ -571,10 +571,9 @@ def waveguide(
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
-    The energy of the state, the sum of its squared entries, then never grows
-    without an input, however the coefficients vary, if
-    :math:`|k_j[n]| \le 1` and :math:`|g_j[n]| \le 1`. With Kelly-Lochbaum
-    junctions it can.
+    If :math:`|k_j[n]| \le 1` and :math:`|g_j[n]| \le 1`, the energy of the
+    state, the sum of its squared entries, then never grows without an input.
+    With Kelly-Lochbaum junctions it can.
 
     With ``half_rate=True``, each step of :attr:`x` is two steps of the chain,
     and :attr:`gain` has a row for each. The even junctions scatter at the first
@@ -648,8 +647,8 @@ def waveguide(
     Example::
 
         >>> from philtorch.lpv import waveguide
-        >>> # 4 sections, of which the last shrinks, with k from their areas for
-        >>> # volume-velocity waves; an impulse enters at junction 0
+        >>> # 4 sections, of which the last shrinks, with k from their areas; an
+        >>> # impulse enters at junction 0
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
