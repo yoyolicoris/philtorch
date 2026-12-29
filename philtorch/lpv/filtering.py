@@ -571,9 +571,9 @@ def waveguide(
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
-    If :math:`|k_j[n]| \le 1` and :math:`|g_j[n]| \le 1`, the energy of the
-    state, the sum of its squared entries, then never grows without an input.
-    With Kelly-Lochbaum junctions it can.
+    With these junctions, the energy of the state, the sum of its squared
+    entries, never grows without an input if :math:`|k_j[n]| \le 1` and
+    :math:`|g_j[n]| \le 1`. With Kelly-Lochbaum junctions it can.
 
     With ``half_rate=True``, each step of :attr:`x` is two steps of the chain,
     and :attr:`gain` has a row for each. The even junctions scatter at the first
@@ -647,18 +647,13 @@ def waveguide(
     Example::
 
         >>> from philtorch.lpv import waveguide
-        >>> # 4 sections, of which the last shrinks, with k from their areas; an
-        >>> # impulse enters at junction 0
-        >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
-        >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
-        >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])
-        >>> ends = torch.tensor([0.75, 0.85]).expand(8, 2)
-        >>> k = torch.cat([ends[:, :1], k, ends[:, 1:]], 1)
-        >>> x = torch.zeros(1, 8, 1)
-        >>> x[:, 0] = 1.0
-        >>> y = waveguide(k[None], x, right_in_idx=0, out_idx=-1)
-        >>> y.flatten()
-        tensor([0.0000, 0.0000, 0.0000, 0.0000, 1.8930, 0.0000, 0.8155, 0.0000])
+        >>> # an impulse through 4 sections, while k_3 falls from 0.4 to 0
+        >>> k = torch.tensor([0.75, -0.3, 0.5, 0.4, 0.85]).repeat(8, 1)
+        >>> k[:, 3] = torch.linspace(0.4, 0.0, 8)
+        >>> x = torch.zeros(8, 1)
+        >>> x[0] = 1.0
+        >>> waveguide(k, x).flatten()
+        tensor([0.0000, 0.0000, 0.0000, 0.0000, 2.3865, 0.0000, 0.3325, 0.0000])
     """
     return _run_waveguide(
         state_space,

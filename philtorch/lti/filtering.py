@@ -647,7 +647,7 @@ def latcfilt(
         - :func:`~philtorch.lti.tf2latc`
         - :func:`~philtorch.lti.latc2tf`
         - :func:`~philtorch.lti.latc2ss`
-        - :func:`waveguide`: a digital waveguide.
+        - :func:`waveguide`
 
     Example::
 
@@ -828,13 +828,17 @@ def _run_waveguide(
     if x.dim() == 2:
         x = x.unsqueeze(0)
 
+    if gain is None:
+        gain = k.new_ones(S)
+        if time_varying:
+            gain = gain.expand(2 * N if half_rate else N, S)
+
     # A half model has one step per two of the chain, its first and second.
     steps = N if half_rate else N // 2
     first_steps, second_steps = slice(0, 2 * steps, 2), slice(1, 2 * steps, 2)
-    if time_varying and gain is not None:
+    gain1 = gain2 = gain
+    if time_varying:
         gain1, gain2 = gain[..., first_steps, :], gain[..., second_steps, :]
-    else:
-        gain1 = gain2 = k.new_ones(S) if gain is None else gain
 
     def run(model, x, zi):
         A, B, C, D = model
@@ -854,9 +858,10 @@ def _run_waveguide(
 
     # The halves run as one batch of 2 * batch signals, except that shared coefficients
     # take one call per half, as a batch would copy A for every signal.
-    # Time-invariant halves are the same filter, the second one step later. Running them
-    # as one filter is mostly no faster, and would need extra steps for zi.
-    per_half = batch > 1 and k.dim() == coef_dim and (gain is None or gain.dim() == coef_dim)
+    # Time-invariant halves are the same filter, the second one step later. One filter for
+    # both is faster only on small inputs with shared coefficients, and needs extra steps
+    # for zi.
+    per_half = batch > 1 and k.dim() == gain.dim() == coef_dim
     junctions = torch.arange(S + 1, device=k.device)
     k_half = k.expand(1 if per_half else batch, *k.shape[-coef_dim:])
     if time_varying:
@@ -883,11 +888,8 @@ def _run_waveguide(
     zf = zf.movedim(0, 1).flatten(1)[:, perm]
 
     if N % 2:
-        if gain is None:
-            gain = gain1
-        elif time_varying:
-            gain = gain[..., -1, :]
-        k = k[..., -1, :] if time_varying else k
+        if time_varying:
+            k, gain = k[..., -1, :], gain[..., -1, :]
         A, B, C, _ = _native_model(k, gain, indices, normalised)
         h = zf.unsqueeze(-1)
         y = torch.cat([y, (C @ h).mT], 1)
@@ -941,7 +943,9 @@ def waveguide(
         f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1]
             + (1 - k_j) f_{j+1}^-[n-1]\bigr).
 
-    Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`.
+    Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`. The ends
+    reflect by :math:`k_0` and :math:`k_S`: fully if they are :math:`\pm 1`, and
+    not at all if they are 0.
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with :math:`c_j = \sqrt{1 - k_j^2}`
@@ -957,11 +961,11 @@ def waveguide(
             - k_j f_{j+1}^-[n-1]\bigr), \\
         f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1] + c_j f_{j+1}^-[n-1]\bigr).
 
-    Each wave, input and output is then scaled by the square root of the
-    impedance of its section. An output of :attr:`out_idx` at junction :math:`j`
-    takes section :math:`j`, or section 1 at junction 0. :math:`c_j` is NaN if
-    :math:`|k_j| > 1`, and the gradient of :math:`k_j` can be infinite or NaN if
-    :math:`|k_j| = 1`.
+    Each wave, input and output is then divided (pressure) or multiplied (volume
+    velocity) by the square root of the impedance of its section. An output of
+    :attr:`out_idx` at junction :math:`j` takes section :math:`j`, or section 1
+    at junction 0. :math:`c_j` is NaN if :math:`|k_j| > 1`, and the gradient of
+    an inner :math:`k_j` can be infinite or NaN if :math:`|k_j| = 1`.
 
     An input at junction :math:`j` joins a wave that leaves the junction, before
     the gain: :math:`f_{j+1}^+[n]` for :attr:`right_in_idx`, and
@@ -978,8 +982,8 @@ def waveguide(
     - :attr:`right_out_idx`: :math:`f_j^+[n-1]`;
     - :attr:`left_out_idx`: :math:`f_{j+1}^-[n-1]`.
 
-    Pass ``right_in_idx=None`` or ``out_idx=None`` to remove the default input or
-    output. With all three output indices ``None``, the wave variable at every
+    Pass ``right_in_idx=None`` or ``out_idx=None`` to remove the default input
+    or output. With all three output indices ``None``, the wave variable at every
     junction is output. An index is an integer or a 1-D integer tensor, and a
     negative one counts back from junction :math:`S`.
 

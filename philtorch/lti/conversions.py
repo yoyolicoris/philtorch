@@ -551,7 +551,6 @@ def _half_model(
     return A, B, C, D
 
 
-@_in_accumulation_dtype
 def wg2ss(
     k: Tensor,
     right_in_idx: Tensor | int | None = 0,
@@ -565,10 +564,9 @@ def wg2ss(
 ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
     r"""Convert a waveguide to a state-space model.
 
-    The model has the form of :func:`~philtorch.lti.state_space`. The waveguide
-    is that of :func:`~philtorch.lti.waveguide`, with :math:`S` sections, which
-    explains the waves :math:`f_j^+` and :math:`f_j^-`, the inputs and outputs,
-    and the arguments. The state
+    The model has the form of :func:`~philtorch.lti.state_space`. The waveguide,
+    of :math:`S` sections, and its waves :math:`f_j^+` and :math:`f_j^-`, inputs,
+    outputs and arguments are those of :func:`~philtorch.lti.waveguide`. The state
     :math:`\mathbf{h}[n]` holds the waves that arrive at the junctions at step
     :math:`n`: :math:`f_1^+[n-1], \dots, f_S^+[n-1]`, then
     :math:`f_1^-[n-1], \dots, f_S^-[n-1]`. In blocks of :math:`S` rows and
@@ -620,9 +618,8 @@ def wg2ss(
             :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
         left_out_idx (Tensor or int, optional): see
             :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
-        gain (Tensor, optional): see :func:`~philtorch.lti.waveguide`. If
-            only one of :attr:`k` and :attr:`gain` is batched, the other is
-            shared across the batch. Default: ``None``, all 1.
+        gain (Tensor, optional): see :func:`~philtorch.lti.waveguide`.
+            Default: ``None``, all 1.
         normalised (bool, optional): use normalised junctions.
             Default: ``False``.
         half_rate (bool, optional): give the model of the half-rate waveguide.
@@ -637,7 +634,8 @@ def wg2ss(
         :math:`S` with ``half_rate=True``, and :math:`F` and :math:`P` are the
         numbers of inputs and outputs of :func:`~philtorch.lti.waveguide`.
         :math:`D` is ``None`` when :math:`F = 0`; then :math:`B` is empty, of
-        shape :math:`(\text{batch}, M, 0)`.
+        shape :math:`(\text{batch}, M, 0)`. :math:`C` and :math:`D` are empty
+        when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k` is not ``torch.float16``, ``torch.bfloat16``,
@@ -661,8 +659,8 @@ def wg2ss(
         >>> A, B, C, D = wg2ss(k)
         >>> A.shape
         torch.Size([4, 4])
-        >>> # the input is added to f_1^+, the first entry of h, and the output is
-        >>> # (1 + k_2) times f_2^+, the second
+        >>> # the input is added to f_1^+, the first entry of h, and the output
+        >>> # is (1 + k_2) times f_2^+, the second
         >>> B.flatten(), C.flatten()
         (tensor([1., 0., 0., 0.]), tensor([0., 1., 0., 0.]))
         >>> # the input crosses the two sections in two steps: y[n] = x[n - 2]
