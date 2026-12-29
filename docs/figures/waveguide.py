@@ -1,7 +1,7 @@
 """Draw the digital waveguide filters of ``philtorch.lti`` and ``philtorch.lpv``.
 
-Writes signal-flow diagrams next to this file, in the symbols of the
-Kelly-Lochbaum waveguide of Smith's *Physical Audio Signal Processing*:
+Writes signal-flow diagrams next to this file, of the Kelly-Lochbaum waveguide
+of Smith's *Physical Audio Signal Processing*:
 ``waveguide.svg``, the chain, with each junction a box of its reflection
 coefficient, and ``waveguide_junction.svg`` and
 ``waveguide_junction_normalised.svg``, an inner junction in full. Each is also
@@ -93,7 +93,7 @@ def scatter(d, x0, j, n):
     edge."""
     centre = x0 + SCATTER_WIDTH / 2
     add_centred(d, dsp.Box(w=SCATTER_WIDTH, h=ROW + 0.8), centre, ROW / 2)
-    tag(d, centre, ROW + 0.9, f"$k_{{{j}}}{n}$")
+    tag(d, centre, ROW + 1.05, f"$k_{{{j}}}{n}$")
     # The caption's top sits at the same height for every label, whatever its letters.
     d.add(elm.Label().theta(0).at((centre, CAPTION)).label(f"junction ${j}$", valign="top"))
     return x0 + SCATTER_WIDTH

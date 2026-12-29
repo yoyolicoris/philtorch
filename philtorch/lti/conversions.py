@@ -662,8 +662,8 @@ def wg2ss(
         >>> A, B, C, D = wg2ss(k)
         >>> A.shape
         torch.Size([4, 4])
-        >>> # the input is added to f_1^+, entry 0 of h, and the output is
-        >>> # (1 + k_2) times f_2^+, entry 1
+        >>> # the input is added to f_1^+, the first entry of h, and the output is
+        >>> # (1 + k_2) times f_2^+, the second
         >>> B.flatten(), C.flatten()
         (tensor([1., 0., 0., 0.]), tensor([0., 1., 0., 0.]))
         >>> # the input crosses the two sections in two steps: y[n] = x[n - 2]

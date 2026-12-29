@@ -572,21 +572,19 @@ def waveguide(
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
-    With these junctions, if :math:`|k_j[n]| \le 1` and
-    :math:`|g_j[n]| \le 1` at every step and there is no input, the energy of
-    the state, the sum of squares of its entries, never increases from one step
-    to the next, however the coefficients vary; with Kelly-Lochbaum junctions
-    it can increase.
+    With these junctions, and unlike with Kelly-Lochbaum ones, the energy of the
+    state, the sum of squares of its entries, never increases while there is no
+    input, however the coefficients vary, if :math:`|k_j[n]| \le 1` and
+    :math:`|g_j[n]| \le 1`.
 
     With ``half_rate=True``, step :math:`n` of :attr:`x` covers the steps
     :math:`2n` and :math:`2n + 1` of the chain. :attr:`gain` has a row for each
     of the two, and a wave takes the gain of the step at which it enters its
-    section. :attr:`k` has one row for both, used at step :math:`2n` for an
-    even :math:`j` and at step :math:`2n + 1` for an odd one. If the reflection
-    coefficients follow a trajectory :math:`k_j(t)`, with :math:`t` in steps
-    of :attr:`x`, pass :math:`k_j[n] = k_j(n)` for an even :math:`j` and
-    :math:`k_j[n] = k_j(n + 1/2)` for an odd one, or approximately the
-    midpoint of :math:`k_j(n)` and :math:`k_j(n + 1)`.
+    section. :math:`k_j[n]` is used at step :math:`2n` for an even :math:`j` and
+    at step :math:`2n + 1` for an odd one: to follow a trajectory
+    :math:`k_j(t)`, with :math:`t` in steps of :attr:`x`, pass :math:`k_j(n)`
+    for an even :math:`j` and :math:`k_j(n + 1/2)`, or about the midpoint of
+    :math:`k_j(n)` and :math:`k_j(n + 1)`, for an odd one.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
@@ -627,16 +625,13 @@ def waveguide(
             :func:`philtorch.lti.state_space_recursion`. Default: ``None``.
 
     Returns:
-        without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
-        :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
-        indices, 1 by default, or :math:`S + 1` when every output index is
-        ``None``. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
-        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, M)`. Both
-        have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
-        :math:`(M)` when the given :attr:`k` (of shape :math:`(N, S + 1)`),
-        :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
-        :attr:`zi` with batched signals still gives one final state per signal.
-        :math:`\mathbf{y}` is empty when :math:`P = 0`.
+        the outputs, of shape :math:`(\text{batch}, N, P)`, with :math:`P` the
+        total number of output indices, or :math:`S + 1` when all three are
+        ``None``; and with :attr:`zi`, the final state, laid out as :attr:`zi`,
+        of shape :math:`(\text{batch}, M)`. The shapes are :math:`(N, P)` and
+        :math:`(M)` when :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are
+        all unbatched; a shared :attr:`zi` with batched signals still gives one
+        final state per signal.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not

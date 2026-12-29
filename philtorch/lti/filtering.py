@@ -951,11 +951,6 @@ def waveguide(
         f_1^+[n] = -g_1 k_0 f_1^-[n-1], \qquad
         f_S^-[n] = g_S k_S f_S^+[n-1].
 
-    Smith's junction :math:`j` lies between his sections :math:`j - 1` and
-    :math:`j`, so section :math:`j` here is his section :math:`j - 1`. He also
-    names the left-going wave after its delay: his :math:`f_{j-1}^-` at step
-    :math:`n + 1` is :math:`f_j^-[n]` here.
-
     The waves are pressure waves or volume-velocity waves, whichever
     :math:`k_j` describe, the volume velocity being positive towards larger
     :math:`j`; the wave variable, the sum of the right- and left-going waves
@@ -982,11 +977,11 @@ def waveguide(
     The waves, and so :attr:`x` and the outputs, are then normalised: a pressure
     divided, or a volume velocity multiplied, by the square root of an
     impedance. The caller scales the inputs and undoes the scaling on the
-    outputs, with the impedance of the section a wave travels in, or, for the
-    wave variable at junction :math:`j`, of the section to its left, section
-    :math:`j`, and of section 1 at junction 0. At an inner junction with
-    :math:`|k_j| = 1`, the gradient with respect to :math:`k_j` can be infinite
-    or NaN: pass such a fixed :math:`k_j` as a constant.
+    outputs, with the impedance of the section a wave travels in; for the wave
+    variable, that is section :math:`j` at junction :math:`j`, and section 1 at
+    junction 0. At an inner junction with :math:`|k_j| = 1`, the gradient with
+    respect to :math:`k_j` can be infinite or NaN: pass such a fixed
+    :math:`k_j` as a constant.
 
     An input at junction :math:`j` is added inside the brackets, before the
     gain: to :math:`f_{j+1}^+[n]` for :attr:`right_in_idx` and to
@@ -1000,19 +995,16 @@ def waveguide(
 
     - :attr:`out_idx`: the wave variable at junction :math:`j`, from the waves
       that arrive there, before its own inputs are added:
-      :math:`(1 + k_j) f_j^+[n-1] + (1 - k_j) f_{j+1}^-[n-1]`, or
-      :math:`(1 + k_j) f_j^+[n-1] + c_j f_{j+1}^-[n-1]` with
-      ``normalised=True``; at the ends, in both forms,
-      :math:`(1 - k_0) f_1^-[n-1]` at junction 0 and
-      :math:`(1 + k_S) f_S^+[n-1]` at junction :math:`S`;
+      :math:`(1 + k_j) f_j^+[n-1] + (1 - k_j) f_{j+1}^-[n-1]`, or, at the
+      inner junctions with ``normalised=True``,
+      :math:`(1 + k_j) f_j^+[n-1] + c_j f_{j+1}^-[n-1]`;
     - :attr:`right_out_idx`: the arriving wave :math:`f_j^+[n-1]`;
     - :attr:`left_out_idx`: the arriving wave :math:`f_{j+1}^-[n-1]`.
 
     Each index argument is an integer or a 1-D integer tensor of junctions,
-    and a negative index counts back from junction :math:`S`, as in Python:
-    ``-1`` is junction :math:`S`. The defaults apply one by one: pass ``None``
-    to drop a default index, such as ``out_idx=None`` to output only the
-    junctions of :attr:`right_out_idx`.
+    and a negative index counts back from junction :math:`S`, as in Python.
+    The defaults apply one by one: pass ``None`` to drop a default index, such
+    as ``out_idx=None`` to output only the junctions of :attr:`right_out_idx`.
 
     With :math:`k_S = 1` and every :math:`g_j = 1`, the transfer function from
     an input in :attr:`right_in_idx` at junction 0 to the output of
@@ -1023,24 +1015,17 @@ def waveguide(
 
     where :math:`c_j` replaces :math:`1 + k_j` if ``normalised=True``, and
     :math:`A_S(z)` is the polynomial that :func:`~philtorch.lti.rc2poly` gives
-    for the coefficients :math:`k_{S-1}, \dots, k_0`, in this order. The wave
-    variable at junction :math:`S` is twice that output. With any coefficients,
-    the magnitude response from one input to one output is symmetric about a
-    quarter of the sampling rate, as the paths between two junctions take
-    either all an even or all an odd number of steps.
+    for the coefficients :math:`k_{S-1}, \dots, k_0`, in this order. With any
+    coefficients, the magnitude response from one input to one output is
+    symmetric about a quarter of the sampling rate.
 
     With ``half_rate=True``, as in `Half-Rate Ladder Waveguide Filters`_
     (Smith, 2010), a step of :attr:`x`, one audio sample, covers two steps of
-    the chain, so a section is half an audio sample long rather than one, and
-    the response has no such symmetry. Nothing is resampled: :attr:`x` and the
-    outputs still have :math:`N` steps, and step :math:`n` at junction
-    :math:`j` is step :math:`2n + (j \bmod 2)` of the chain. With
-    :math:`z^{-1}` still one step of the chain, one audio sample is
-    :math:`z^{-2}`, so the poles of :math:`H(z)`, as values of :math:`z^2`, are
-    those of the lattice of :func:`latcfilt` with :math:`S` stages, numbered
-    from the other end: junction :math:`j < S` is stage :math:`S - j`. The
-    delay in :math:`H(z)` is then :math:`\lfloor S/2 \rfloor` audio samples, as
-    an odd junction :math:`S` is read one step of the chain after junction 0.
+    the chain: a section is half an audio sample long, and the response has no
+    such symmetry. :attr:`x` and the outputs still have :math:`N` steps, and
+    step :math:`n` at junction :math:`j` is step :math:`2n + (j \bmod 2)` of
+    the chain. One audio sample is then :math:`z^{-2}`, and the delay in
+    :math:`H(z)` is :math:`\lfloor S/2 \rfloor` audio samples.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
@@ -1091,16 +1076,13 @@ def waveguide(
             Default: ``None``.
 
     Returns:
-        without :attr:`zi`, the outputs :math:`\mathbf{y}`, of shape
-        :math:`(\text{batch}, N, P)`, with :math:`P` the total number of output
-        indices, 1 by default, or :math:`S + 1` when every output index is
-        ``None``. With :attr:`zi`, the tuple of :math:`\mathbf{y}` and the final
-        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, M)`. Both
-        have the dtype of :attr:`x`, and the shapes :math:`(N, P)` and
-        :math:`(M)` when the given :attr:`k`,
-        :attr:`x`, :attr:`gain` and :attr:`zi` are all unbatched; a shared
-        :attr:`zi` with batched signals still gives one final state per signal.
-        :math:`\mathbf{y}` is empty when :math:`P = 0`.
+        the outputs, of shape :math:`(\text{batch}, N, P)`, with :math:`P` the
+        total number of output indices, or :math:`S + 1` when all three are
+        ``None``; and with :attr:`zi`, the final state, laid out as :attr:`zi`,
+        of shape :math:`(\text{batch}, M)`. The shapes are :math:`(N, P)` and
+        :math:`(M)` when :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are
+        all unbatched; a shared :attr:`zi` with batched signals still gives one
+        final state per signal.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
