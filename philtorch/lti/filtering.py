@@ -980,8 +980,7 @@ def waveguide(
     outputs, with the impedance of the section a wave travels in; for the wave
     variable, that is section :math:`j` at junction :math:`j`, and section 1 at
     junction 0. At an inner junction with :math:`|k_j| = 1`, the gradient with
-    respect to :math:`k_j` can be infinite or NaN: pass such a fixed
-    :math:`k_j` as a constant.
+    respect to :math:`k_j` can be infinite or NaN: detach such a :math:`k_j`.
 
     An input at junction :math:`j` is added inside the brackets, before the
     gain: to :math:`f_{j+1}^+[n]` for :attr:`right_in_idx` and to
@@ -1003,8 +1002,8 @@ def waveguide(
 
     Each index argument is an integer or a 1-D integer tensor of junctions,
     and a negative index counts back from junction :math:`S`, as in Python.
-    The defaults apply one by one: pass ``None`` to drop a default index, such
-    as ``out_idx=None`` to output only the junctions of :attr:`right_out_idx`.
+    Setting one of them leaves the other defaults in place: to output only the
+    junctions of :attr:`right_out_idx`, also pass ``out_idx=None``.
 
     With :math:`k_S = 1` and every :math:`g_j = 1`, the transfer function from
     an input in :attr:`right_in_idx` at junction 0 to the output of

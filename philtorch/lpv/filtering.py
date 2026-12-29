@@ -583,15 +583,14 @@ def waveguide(
     section. :math:`k_j[n]` is used at step :math:`2n` for an even :math:`j` and
     at step :math:`2n + 1` for an odd one: to follow a trajectory
     :math:`k_j(t)`, with :math:`t` in steps of :attr:`x`, pass :math:`k_j(n)`
-    for an even :math:`j` and :math:`k_j(n + 1/2)`, or about the midpoint of
+    for an even :math:`j` and :math:`k_j(n + 1/2)`, roughly the mean of
     :math:`k_j(n)` and :math:`k_j(n + 1)`, for an odd one.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
             :math:`(\text{batch}, N, S + 1)`, with :math:`\text{batch}` the
             number of signals and :math:`S \ge 1`, or :math:`(N, S + 1)` to
-            share them across the signals. Step :math:`n` is along the
-            second-to-last dimension and junction :math:`j` along the last.
+            share them across the signals.
         x (Tensor): input signals of :math:`N` steps, of shape
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with a column per
             input index and :math:`F = 0` with none, as in
