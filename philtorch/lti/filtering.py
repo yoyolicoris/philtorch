@@ -991,9 +991,9 @@ def waveguide(
 
     By default, there is an input at junction 0 and an output at junction
     :math:`S`. Pass ``right_in_idx=None`` or ``out_idx=None`` to remove them.
-    With no output index at all, every junction is output. An index is an
-    integer or a 1-D integer tensor, and a negative one counts back from
-    junction :math:`S`.
+    With all three output indices ``None``, the wave variable at every junction
+    is output. An index is an integer or a 1-D integer tensor, and a negative
+    one counts back from junction :math:`S`.
 
     With :math:`k_S = 1` and all gains 1, the transfer function from
     ``right_in_idx=0`` to ``right_out_idx=-1`` is
