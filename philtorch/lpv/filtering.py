@@ -544,10 +544,9 @@ def waveguide(
 ) -> Tensor | tuple[Tensor, Tensor]:
     r"""Filter signals with a time-varying digital waveguide.
 
-    This is :func:`philtorch.lti.waveguide`, which explains the waves
-    :math:`f_j^+` and :math:`f_j^-`, the junctions and the arguments, but the
-    reflection coefficients :math:`k_j[n]` of the junctions and the gains
-    :math:`g_j[n]` of the sections vary with the step :math:`n`:
+    This is :func:`philtorch.lti.waveguide`, which explains the waves, the
+    junctions and the arguments, with reflection coefficients :math:`k_j[n]`
+    and gains :math:`g_j[n]` that vary with the step :math:`n`:
 
     .. image:: /figures/waveguide_lpv.svg
         :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
@@ -572,19 +571,16 @@ def waveguide(
         :alt: A normalised inner junction j: as the junction above, with the
             gain c_j[n] in place of 1 + k_j[n] and 1 - k_j[n].
 
-    With these junctions, and unlike with Kelly-Lochbaum ones, the energy of the
-    state, the sum of squares of its entries, never increases while there is no
-    input, however the coefficients vary, if :math:`|k_j[n]| \le 1` and
-    :math:`|g_j[n]| \le 1`.
+    The energy of the state, the sum of its squared entries, then never grows
+    without an input, however the coefficients vary, if
+    :math:`|k_j[n]| \le 1` and :math:`|g_j[n]| \le 1`. With Kelly-Lochbaum
+    junctions it can.
 
-    With ``half_rate=True``, step :math:`n` of :attr:`x` covers the steps
-    :math:`2n` and :math:`2n + 1` of the chain. :attr:`gain` has a row for each
-    of the two, and a wave takes the gain of the step at which it enters its
-    section. :math:`k_j[n]` is used at step :math:`2n` for an even :math:`j` and
-    at step :math:`2n + 1` for an odd one: to follow a trajectory
-    :math:`k_j(t)`, with :math:`t` in steps of :attr:`x`, pass :math:`k_j(n)`
-    for an even :math:`j` and :math:`k_j(n + 1/2)`, roughly the mean of
-    :math:`k_j(n)` and :math:`k_j(n + 1)`, for an odd one.
+    With ``half_rate=True``, each step of :attr:`x` is two steps of the chain,
+    and :attr:`gain` has a row for each. The even junctions scatter at the first
+    of the two, and the odd ones at the second. So if :math:`k_j` changes
+    smoothly, sample it at time :math:`n` for an even :math:`j` and at
+    :math:`n + 1/2` for an odd one.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape
@@ -592,10 +588,9 @@ def waveguide(
             number of signals and :math:`S \ge 1`, or :math:`(N, S + 1)` to
             share them across the signals.
         x (Tensor): input signals of :math:`N` steps, of shape
-            :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with a column per
-            input index and :math:`F = 0` with none, as in
-            :func:`philtorch.lti.waveguide`. An unbatched :attr:`x` counts as a
-            batch of one.
+            :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with one column per
+            input, as in :func:`philtorch.lti.waveguide`. An unbatched :attr:`x`
+            counts as a batch of one.
         right_in_idx (Tensor or int, optional): see
             :func:`philtorch.lti.waveguide`. Default: ``0``, an input at
             junction 0.
