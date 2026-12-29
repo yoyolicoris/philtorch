@@ -925,9 +925,8 @@ def waveguide(
             and the left-going wave f_j^-[n] on the lower path, each marked
             after the gain g_j and before the delay z^-1.
 
-    A junction reflects a part of each wave and passes on the rest. The
-    reflection coefficient :math:`k_j` is the one that a right-going wave sees,
-    as in `Kelly-Lochbaum Scattering Junctions`_ (Smith, 2010):
+    The junctions are `Kelly-Lochbaum Scattering Junctions`_ (Smith, 2010),
+    with :math:`k_j` the reflection coefficient that a right-going wave sees:
 
     .. image:: /figures/waveguide_junction.svg
         :align: center
@@ -942,15 +941,7 @@ def waveguide(
         f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1]
             + (1 - k_j) f_{j+1}^-[n-1]\bigr).
 
-    Nothing arrives from beyond the ends, :math:`f_0^+ = f_{S+1}^- = 0`, so the
-    ends only reflect.
-
-    The waves are either pressure or volume-velocity waves. The two need
-    opposite signs of :math:`k_j`. For pressure waves, :math:`k_0 = -1` and
-    :math:`k_S = 1` close the ends, and :math:`k_0 = 1` and :math:`k_S = -1`
-    open them. The sum of the two waves at a point, the wave variable, is the
-    pressure or the volume velocity there. The volume velocity is positive to
-    the right.
+    Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`.
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with :math:`c_j = \sqrt{1 - k_j^2}`
@@ -966,34 +957,32 @@ def waveguide(
             - k_j f_{j+1}^-[n-1]\bigr), \\
         f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1] + c_j f_{j+1}^-[n-1]\bigr).
 
-    The inputs and outputs are then normalised too: a pressure divided, or a
-    volume velocity multiplied, by the square root of the impedance of its
-    section. For the wave variable at junction :math:`j`, this is section
-    :math:`j`, or section 1 at junction 0. :math:`c_j` is NaN if
+    The inputs and outputs are then normalised by the impedance of their
+    section. The wave variable at junction :math:`j` uses section :math:`j`, or
+    section 1 at junction 0. :math:`c_j` is NaN if
     :math:`|k_j| > 1`, and the gradient of :math:`k_j` can be infinite or NaN if
     :math:`|k_j| = 1`.
 
     An input at junction :math:`j` joins a wave that leaves the junction, before
     the gain: :math:`f_{j+1}^+[n]` for :attr:`right_in_idx`, and
-    :math:`f_j^-[n]` for :attr:`left_in_idx`. To feed both waves, list the
-    junction in both arguments. A junction listed twice in one adds up its
-    inputs.
+    :math:`f_j^-[n]` for :attr:`left_in_idx`. A junction listed twice adds up
+    its inputs.
 
     The outputs at junction :math:`j` are read from the waves that arrive there,
     before the inputs join. They have one column per index, in this order:
 
-    - :attr:`out_idx`: the wave variable,
+    - :attr:`out_idx`: the wave variable, which is the sum of the two waves at
+      the junction,
       :math:`(1 + k_j) f_j^+[n-1] + (1 - k_j) f_{j+1}^-[n-1]`, or, at the
       inner junctions with ``normalised=True``,
       :math:`(1 + k_j) f_j^+[n-1] + c_j f_{j+1}^-[n-1]`;
     - :attr:`right_out_idx`: :math:`f_j^+[n-1]`;
     - :attr:`left_out_idx`: :math:`f_{j+1}^-[n-1]`.
 
-    By default, there is an input at junction 0 and an output at junction
-    :math:`S`. Pass ``right_in_idx=None`` or ``out_idx=None`` to remove them.
-    With all three output indices ``None``, the wave variable at every junction
-    is output. An index is an integer or a 1-D integer tensor, and a negative
-    one counts back from junction :math:`S`.
+    Pass ``right_in_idx=None`` or ``out_idx=None`` to remove the default input or
+    output. With all three output indices ``None``, the wave variable at every
+    junction is output. An index is an integer or a 1-D integer tensor, and a
+    negative one counts back from junction :math:`S`.
 
     With :math:`k_S = 1` and all gains 1, the transfer function from
     ``right_in_idx=0`` to ``right_out_idx=-1`` is
@@ -1008,9 +997,9 @@ def waveguide(
     The magnitude response from any input to any output is symmetric about a
     quarter of the sampling rate. ``half_rate=True`` avoids this. Each step of
     :attr:`x` is then two steps of the chain, as in `Half-Rate Ladder Waveguide
-    Filters`_ (Smith, 2010), so a section is half a sample long and a tube
-    takes twice as many of them. The even junctions are read and written at the
-    first of the two steps, and the odd ones at the second.
+    Filters`_ (Smith, 2010), so a section is half a sample long. The even
+    junctions are read and written at the first of the two steps, and the odd
+    ones at the second.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
@@ -1089,10 +1078,8 @@ def waveguide(
     Example::
 
         >>> from philtorch.lti import waveguide
-        >>> # A pressure tube of 2 sections with a matched left end, k_0 = 0,
-        >>> # and a closed right end, k_2 = 1. An impulse enters the right-going
-        >>> # wave at junction 0, and the pressure at junction 2 is output: 2
-        >>> # steps later, twice the arriving wave, as at a closed end.
+        >>> # An impulse enters at junction 0 and arrives at junction 2, after 2
+        >>> # sections, 2 steps later. The output there is (1 + k_2) times it.
         >>> k = torch.tensor([0.0, 0.0, 1.0])
         >>> x = torch.tensor([[1.0], [0.0], [0.0], [0.0]])
         >>> waveguide(k, x, right_in_idx=0, out_idx=-1)

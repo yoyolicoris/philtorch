@@ -648,9 +648,8 @@ def waveguide(
     Example::
 
         >>> from philtorch.lpv import waveguide
-        >>> # 4 sections in volume-velocity waves, k from the section areas, the
-        >>> # last area shrinking; ends k_0 = 0.75, k_4 = 0.85; an impulse into
-        >>> # f_1^+, and the wave variable at junction 4 as the output.
+        >>> # 4 sections, of which the last shrinks, with k from their areas for
+        >>> # volume-velocity waves; an impulse enters at junction 0
         >>> area = torch.tensor([1.0, 0.5, 1.5, 2.0]).repeat(8, 1)
         >>> area[:, 3] = torch.linspace(2.0, 1.0, 8)
         >>> k = (area[:, 1:] - area[:, :-1]) / (area[:, :-1] + area[:, 1:])

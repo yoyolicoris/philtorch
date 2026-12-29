@@ -599,11 +599,10 @@ def wg2ss(
     column of each wave, it holds the wave's factor in that output, as
     :func:`~philtorch.lti.waveguide` gives it. :math:`D` is 0.
 
-    With ``half_rate=True``, a step of the model is two steps of the chain,
-    both with the gains :math:`g_j`, and the state holds only the :math:`S`
-    waves that arrive at the even junctions, as ``zi`` of
-    :func:`~philtorch.lti.waveguide` does. The entries above don't apply then,
-    and :math:`D` can be nonzero.
+    With ``half_rate=True``, a step of the model is two steps of the chain, and
+    the state holds only the :math:`S` waves that arrive at the even junctions,
+    as ``zi`` of :func:`~philtorch.lti.waveguide` does. The entries above don't
+    apply then, and :math:`D` can be nonzero.
 
     Args:
         k (Tensor): reflection coefficients, of shape
