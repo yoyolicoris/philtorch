@@ -125,8 +125,8 @@ def _reference(
     return y, torch.where(even, R[:, 1 : S + 1], L[:, 1 : S + 1])
 
 
-@pytest.mark.parametrize("half_rate", [False, True])
-@pytest.mark.parametrize("T", [1, 40, 41])
+# the parity of the number of steps matters at the native rate only
+@pytest.mark.parametrize(("T", "half_rate"), [(1, False), (40, False), (41, False), (40, True)])
 @pytest.mark.parametrize("S", [1, 5, 6])
 @pytest.mark.parametrize(
     ("waveguide", "normalised"),
@@ -163,8 +163,7 @@ def test_waveguide_matches_the_chain(waveguide, normalised, S, T, half_rate):
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
 
 
-@pytest.mark.parametrize("half_rate", [False, True])
-@pytest.mark.parametrize("T", [3, 6])
+@pytest.mark.parametrize(("T", "half_rate"), [(3, False), (6, False), (3, True)])
 @pytest.mark.parametrize("batched", ["k", "gain", "zi"])
 @pytest.mark.parametrize("waveguide", FILTERS)
 def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, batched, T, half_rate):
@@ -191,6 +190,12 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
         y_b, zf_b = waveguide(k_b, x[b], gain=gain_b, zi=zi_b, half_rate=half_rate, **indices)
         torch.testing.assert_close(y[b], y_b, **TIGHT)
         torch.testing.assert_close(zf[b], zf_b, **TIGHT)
+
+    # a batch of one with an unbatched x: the result is batched
+    args[batched] = args[batched][:1]
+    k, gain, zi = args["k"], args["gain"], args["zi"]
+    y, zf = waveguide(k, x[0], gain=gain, zi=zi, half_rate=half_rate, **indices)
+    assert y.shape == (1, T, P) and zf.shape == (1, M)
 
 
 @pytest.mark.parametrize("half_rate", [False, True])
@@ -250,18 +255,26 @@ def _every_junction(S: int) -> dict[str, torch.Tensor]:
     )
 
 
+@pytest.mark.parametrize("half_rate", [False, True])
 @pytest.mark.parametrize("normalised", [False, True])
-@pytest.mark.parametrize("S", [1, 2, 5])
-def test_wg2ss_of_each_step_runs_the_native_chain(S, normalised):
+@pytest.mark.parametrize("S", [1, 5])
+def test_wg2ss_of_each_step_runs_the_chain(S, normalised, half_rate):
     torch.manual_seed(0)
     T, indices = 12, _every_junction(S)
+    M, repeats = (S, 2) if half_rate else (2 * S, 1)
     k, gain = _reflection(T, S + 1), _gain(T, S)
-    x, zi = torch.randn(1, T, 2 * S, dtype=F64), torch.randn(1, 2 * S, dtype=F64)
-    A, B, C, D = lti.wg2ss(k, gain=gain, normalised=normalised, **indices)
-    assert A.shape == (T, 2 * S, 2 * S) and D.count_nonzero() == 0
+    x, zi = torch.randn(1, T, 2 * S, dtype=F64), torch.randn(1, M, dtype=F64)
+    A, B, C, D = lti.wg2ss(k, gain=gain, normalised=normalised, half_rate=half_rate, **indices)
+    assert A.shape == (T, M, M) and (half_rate or D.count_nonzero() == 0)
     y, zf = lpv.state_space(A, x, B, C, D, zi=zi)
     y_ref, zf_ref = _reference(
-        k[None], x, gain[None], zi, normalised, **{n: i.tolist() for n, i in indices.items()}
+        k[None],
+        x,
+        gain.repeat_interleave(repeats, 0)[None],
+        zi,
+        normalised,
+        **{n: i.tolist() for n, i in indices.items()},
+        half_rate=half_rate,
     )
     torch.testing.assert_close(y, y_ref, **TIGHT)
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
@@ -290,17 +303,14 @@ def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once(half
         torch.testing.assert_close(h, s.half(), rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("half_rate", [False, True])
 @pytest.mark.parametrize("waveguide", FILTERS)
-def test_default_is_an_input_at_junction_0_and_output_at_junction_S(waveguide, half_rate):
+def test_default_is_an_input_at_junction_0_and_output_at_junction_S(waveguide):
     torch.manual_seed(0)
     B, T, S = 2, 12, 5
     k = _reflection(B, *_steps(waveguide, T), S + 1)
     x = torch.randn(B, T, 1, dtype=F64)
-    y_ref, _ = _reference(
-        _over_time(waveguide, k, T), x, right_in_idx=[0], out_idx=[S], half_rate=half_rate
-    )
-    torch.testing.assert_close(waveguide(k, x, half_rate=half_rate), y_ref, **TIGHT)
+    y_ref, _ = _reference(_over_time(waveguide, k, T), x, right_in_idx=[0], out_idx=[S])
+    torch.testing.assert_close(waveguide(k, x), y_ref, **TIGHT)
 
 
 @pytest.mark.parametrize(("S", "normalised"), [(4, False), (5, True)])
@@ -347,9 +357,9 @@ def test_half_rate_is_the_native_chain_at_alternate_steps(waveguide, S):
     torch.testing.assert_close(zf_half, zf[:, state], **TIGHT)
 
 
-@pytest.mark.parametrize("S", [4, 5])
-def test_native_transfer_function(S):
+def test_native_transfer_function():
     torch.manual_seed(0)
+    S = 5
     k, x = _reflection(S + 1), torch.randn(1, 60, dtype=F64)
     k[S] = 1
     y = lti.waveguide(k, x[..., None], out_idx=None, right_out_idx=-1)

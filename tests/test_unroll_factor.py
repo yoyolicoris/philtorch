@@ -6,7 +6,7 @@ import pytest
 import torch
 
 import philtorch._ssm as _ssm
-from philtorch.lti import cubic_spline, pfefilt, sosfiltfilt
+from philtorch.lti import cubic_spline, pfefilt, sosfiltfilt, waveguide
 from philtorch.lti.interp import cspline
 
 _ONE_POLE = torch.tensor([0.5], dtype=torch.float64)
@@ -23,8 +23,9 @@ _ONE_POLE = torch.tensor([0.5], dtype=torch.float64)
         lambda x, **kw: pfefilt(_ONE_POLE, _ONE_POLE, _ONE_POLE[0], x, **kw),
         lambda x, **kw: cubic_spline(x, 3, **kw),
         lambda x, **kw: cspline(x, parallel_form=False, **kw),
+        lambda x, **kw: waveguide(torch.tensor([0.5, 0.2, 0.3]).double(), x[..., None], **kw),
     ],
-    ids=["sosfiltfilt", "pfefilt", "cubic-spline", "cspline-cascade"],
+    ids=["sosfiltfilt", "pfefilt", "cubic-spline", "cspline-cascade", "waveguide"],
 )
 def test_forwards_unroll_factor(call, monkeypatch):
     x = torch.randn(2, 40, dtype=torch.float64)
