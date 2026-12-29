@@ -620,8 +620,9 @@ def waveguide(
     Returns:
         the outputs, of shape :math:`(\text{batch}, N, P)`, with :math:`P` the
         total number of output indices, or :math:`S + 1` when all three are
-        ``None``; and with :attr:`zi`, the final state, laid out as :attr:`zi`,
-        of shape :math:`(\text{batch}, M)`. The shapes are :math:`(N, P)` and
+        ``None``, and empty when :math:`P = 0`; and with :attr:`zi`, the final
+        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, M)`. The
+        shapes are :math:`(N, P)` and
         :math:`(M)` when :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are
         all unbatched; a shared :attr:`zi` with batched signals still gives one
         final state per signal.

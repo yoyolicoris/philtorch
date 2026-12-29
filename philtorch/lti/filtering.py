@@ -997,8 +997,8 @@ def waveguide(
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with one column per
             input: those of :attr:`right_in_idx`, then those of
             :attr:`left_in_idx`. Without inputs, :math:`F = 0` and :attr:`x`
-            only sets the batch size and :math:`N`. An unbatched :attr:`x` counts as a batch of
-            one.
+            only sets the batch size and :math:`N`. An unbatched :attr:`x`
+            counts as a batch of one.
         right_in_idx (Tensor or int, optional): the junctions :math:`0` to
             :math:`S - 1` where an input is added to the right-going wave.
             Default: ``0``, an input at junction 0.
@@ -1035,8 +1035,9 @@ def waveguide(
     Returns:
         the outputs, of shape :math:`(\text{batch}, N, P)`, with :math:`P` the
         total number of output indices, or :math:`S + 1` when all three are
-        ``None``; and with :attr:`zi`, the final state, laid out as :attr:`zi`,
-        of shape :math:`(\text{batch}, M)`. The shapes are :math:`(N, P)` and
+        ``None``, and empty when :math:`P = 0`; and with :attr:`zi`, the final
+        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, M)`. The
+        shapes are :math:`(N, P)` and
         :math:`(M)` when :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are
         all unbatched; a shared :attr:`zi` with batched signals still gives one
         final state per signal.
