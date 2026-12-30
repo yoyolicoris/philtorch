@@ -937,9 +937,9 @@ def waveguide(
         f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1]
             + (1 - k_j) f_{j+1}^-[n-1]\bigr).
 
-    Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`. The ends
-    reflect by :math:`-k_0` and :math:`k_S`: fully if they are :math:`\pm 1`, and
-    not at all if they are 0.
+    Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`. The
+    ends reflect by :math:`-k_0` and :math:`k_S`: fully if they are
+    :math:`\pm 1`, and not at all if they are 0.
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with :math:`c_j = \sqrt{1 - k_j^2}`
@@ -955,10 +955,11 @@ def waveguide(
             - k_j f_{j+1}^-[n-1]\bigr), \\
         f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1] + c_j f_{j+1}^-[n-1]\bigr).
 
-    Each wave, input and output is then divided (pressure) or multiplied (volume
-    velocity) by the square root of the impedance of its section. An output of
-    :attr:`out_idx` at junction :math:`j` takes section :math:`j`, or section 1
-    at junction 0. :math:`c_j` is NaN if :math:`|k_j| > 1`, and the gradient of
+    Each wave, input and output is then a pressure divided, or a volume velocity
+    multiplied, by the square root of the impedance of its section. The caller
+    scales the inputs and undoes it on the outputs. An output of :attr:`out_idx`
+    at junction :math:`j` takes section :math:`j`, or section 1 at junction 0.
+    :math:`c_j` is NaN if :math:`|k_j| > 1`, and the gradient of
     an inner :math:`k_j` can be infinite or NaN if :math:`|k_j| = 1`.
 
     An input at junction :math:`j` joins a wave that leaves the junction, before
@@ -977,9 +978,9 @@ def waveguide(
     - :attr:`left_out_idx`: :math:`f_{j+1}^-[n-1]`.
 
     Pass ``right_in_idx=None`` or ``out_idx=None`` to remove the default input
-    or output. With all three output indices ``None``, the wave variable at every
-    junction is output. An index is an integer or a 1-D integer tensor, and a
-    negative one counts back from junction :math:`S`.
+    or output. With all three output indices ``None``, the wave variable at
+    every junction is output. An index is an integer or a 1-D integer tensor,
+    and a negative one counts back from junction :math:`S`.
 
     The magnitude response from any input to any output is symmetric about a
     quarter of the sampling rate. ``half_rate=True`` avoids this. Each step of
@@ -1027,8 +1028,8 @@ def waveguide(
             :math:`f_1^-[-1], f_2^+[-1], f_3^-[-1], \dots`, then the :math:`S`
             that arrive at the odd ones,
             :math:`f_1^+[-1], f_2^-[-1], f_3^+[-1], \dots`. With
-            ``half_rate=True``, it holds only the first :math:`M = S`.
-            Default: ``None``, all zero.
+            ``half_rate=True``, it holds only the first :math:`S`, and
+            :math:`M = S`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 

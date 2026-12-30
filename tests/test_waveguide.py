@@ -236,22 +236,20 @@ def test_without_indices_runs_from_the_initial_state_and_outputs_every_junction(
 
 
 @pytest.mark.parametrize("half_rate", [False, True])
-@pytest.mark.parametrize("normalised", [False, True])
-def test_wg2ss_of_each_step_runs_the_chain(normalised, half_rate):
+def test_wg2ss_of_each_step_runs_the_chain(half_rate):
     torch.manual_seed(0)
     T, S = 12, 5
     indices = _every_junction(S)
     M, repeats = (S, 2) if half_rate else (2 * S, 1)
     k, gain = _reflection(T, S + 1), _gain(T, S)
     x, zi = torch.randn(1, T, 2 * S, dtype=F64), torch.randn(1, M, dtype=F64)
-    A, B, C, D = lti.wg2ss(k, gain=gain, normalised=normalised, half_rate=half_rate, **indices)
+    A, B, C, D = lti.wg2ss(k, gain=gain, half_rate=half_rate, **indices)
     y, zf = lpv.state_space(A, x, B, C, D, zi=zi)
     y_ref, zf_ref = _reference(
         k[None],
         x,
         gain.repeat_interleave(repeats, 0)[None],
         zi,
-        normalised,
         **indices,
         half_rate=half_rate,
     )
@@ -285,14 +283,13 @@ def test_wg2ss_in_half_precision_is_the_single_precision_model_rounded_once(half
         torch.testing.assert_close(h, s.half(), rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("waveguide", FILTERS)
-def test_default_is_an_input_at_junction_0_and_output_at_junction_S(waveguide):
+def test_default_is_an_input_at_junction_0_and_output_at_junction_S():
     torch.manual_seed(0)
     B, T, S = 2, 12, 5
-    k = _reflection(B, *_steps(waveguide, T), S + 1)
+    k = _reflection(B, S + 1)
     x = torch.randn(B, T, 1, dtype=F64)
-    y_ref, _ = _reference(_over_time(waveguide, k, T), x, right_in_idx=[0], out_idx=[S])
-    torch.testing.assert_close(waveguide(k, x), y_ref, **TIGHT)
+    y_ref, _ = _reference(k[:, None].expand(-1, T, -1), x, right_in_idx=[0], out_idx=[S])
+    torch.testing.assert_close(lti.waveguide(k, x), y_ref, **TIGHT)
 
 
 @pytest.mark.parametrize("half_rate", [False, True])

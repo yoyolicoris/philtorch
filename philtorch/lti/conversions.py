@@ -423,7 +423,7 @@ def _waveguide_model(
     junction = torch.arange(S + 1, device=k.device)
     acts = (junction + junction[:2, None] + first) % 2 == 0  # junctions e, then junctions o
 
-    # The factors with which f_j^+ crosses the inner junctions and f_{j+1}^- all of them.
+    # The transmission factors: of f_j^+ at the inner junctions, of f_{j+1}^- at every one.
     to_right, to_left = 1 + k[..., 1:-1], 1 - k
     if normalised:
         # One square root for both, so that an infinite derivative of c_j is not split
@@ -434,10 +434,10 @@ def _waveguide_model(
 
     # A_e and A_o are tridiagonal. Row and column j are in the blocks of junctions j - 1
     # and j, of which one acts.
-    inner = acts[..., 1:-1]
+    inner_acts = acts[..., 1:-1]
     diag = gain * torch.where(acts[..., 1:], k[..., None, 1:], -k[..., None, :-1])
-    lower = gain[..., 1:] * torch.where(inner, to_right[..., None, :], 0)
-    upper = gain[..., :-1] * torch.where(inner, to_left[..., None, 1:-1], 0)
+    lower = gain[..., 1:] * torch.where(inner_acts, to_right[..., None, :], 0)
+    upper = gain[..., :-1] * torch.where(inner_acts, to_left[..., None, 1:-1], 0)
     (d_e, d_o), (l_e, l_o), (u_e, u_o) = (t.unbind(-2) for t in (diag, lower, upper))
 
     # A is written at once, so that the backward gathers the diagonals from the gradient
@@ -504,15 +504,14 @@ def wg2ss(
 ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
     r"""Convert a waveguide to a state-space model.
 
-    The model has the form of :func:`~philtorch.lti.state_space`. The waveguide
-    is that of :func:`~philtorch.lti.waveguide`, with :math:`S` sections, and so
-    are its waves :math:`f_j^+` and :math:`f_j^-`, inputs, outputs and
-    arguments.
+    The model has the form of :func:`~philtorch.lti.state_space`. The waveguide,
+    its waves :math:`f_j^+` and :math:`f_j^-`, its inputs, outputs and arguments
+    are those of :func:`~philtorch.lti.waveguide`, with :math:`S` sections.
 
-    The subscripts :math:`e` and :math:`o` say which junctions act: the even or
-    the odd ones. :math:`\mathbf{h}_e` holds the :math:`S` waves that arrive at
-    the even junctions, one per section, and :math:`\mathbf{h}_o` those that
-    arrive at the odd ones. At step :math:`n` of the chain,
+    The subscript :math:`e` marks the even junctions and :math:`o` the odd ones.
+    :math:`\mathbf{h}_e` holds the :math:`S` waves that arrive at the even
+    junctions, one per section, and :math:`\mathbf{h}_o` those that arrive at the
+    odd ones. At step :math:`n` of the chain,
 
     .. math::
         \mathbf{h}_e &= \begin{bmatrix}
