@@ -573,7 +573,7 @@ def waveguide(
 
     With these junctions, the energy of the state, the sum of its squared
     entries, never grows without an input if :math:`|k_j[n]| \le 1` and
-    :math:`|g_j[n]| \le 1`. With Kelly-Lochbaum junctions it can.
+    :math:`|g_j[n]| \le 1`. With the default junctions it can.
 
     With ``half_rate=True``, step :math:`n` of :attr:`x` is two steps of the
     chain, and :attr:`gain` has a row for each, :math:`2n` and :math:`2n + 1`.

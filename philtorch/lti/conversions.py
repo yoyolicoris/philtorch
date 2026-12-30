@@ -574,23 +574,37 @@ def wg2ss(
 
     A column of :math:`B_e` or :math:`B_o` says which wave an input joins, and
     a row of :math:`C_e` or :math:`C_o` which waves an output reads. The inputs
-    and outputs are in the order of the list below. Let :math:`\mathbf{u}_j` be
-    the column vector of :math:`S` entries with a 1 in entry :math:`j` and 0
-    elsewhere, and :math:`\mathbf{u}_0 = \mathbf{u}_{S+1} = 0`. The column or
-    row for junction :math:`j` is
+    and outputs are in the order of the table. Let :math:`\mathbf{u}_j` be the
+    column vector of :math:`S` entries with a 1 in entry :math:`j` and 0
+    elsewhere, and :math:`\mathbf{u}_0 = \mathbf{u}_{S+1} = 0`.
 
-    - :attr:`right_in_idx`: :math:`g_{j+1} \mathbf{u}_{j+1}`;
-    - :attr:`left_in_idx`: :math:`g_j \mathbf{u}_j`;
-    - :attr:`out_idx`:
-      :math:`(1 + k_j) \mathbf{u}_j^\top + (1 - k_j) \mathbf{u}_{j+1}^\top`, or,
-      at the inner junctions with ``normalised=True``,
-      :math:`(1 + k_j) \mathbf{u}_j^\top + c_j \mathbf{u}_{j+1}^\top`;
-    - :attr:`right_out_idx`: :math:`\mathbf{u}_j^\top`;
-    - :attr:`left_out_idx`: :math:`\mathbf{u}_{j+1}^\top`.
+    .. list-table::
+        :header-rows: 1
 
-    This column or row is in :math:`B_e` or :math:`C_e` if :math:`j` is even,
-    and in :math:`B_o` or :math:`C_o` if it is odd. The other matrix has zeros
-    there.
+        * - Junction :math:`j` in
+          - Gives
+          - Value
+        * - :attr:`right_in_idx`
+          - a column of :math:`B_e` or :math:`B_o`
+          - :math:`g_{j+1} \mathbf{u}_{j+1}`
+        * - :attr:`left_in_idx`
+          - a column of :math:`B_e` or :math:`B_o`
+          - :math:`g_j \mathbf{u}_j`
+        * - :attr:`out_idx`
+          - a row of :math:`C_e` or :math:`C_o`
+          - :math:`(1 + k_j) \mathbf{u}_j^\top
+            + (1 - k_j) \mathbf{u}_{j+1}^\top`
+        * - :attr:`right_out_idx`
+          - a row of :math:`C_e` or :math:`C_o`
+          - :math:`\mathbf{u}_j^\top`
+        * - :attr:`left_out_idx`
+          - a row of :math:`C_e` or :math:`C_o`
+          - :math:`\mathbf{u}_{j+1}^\top`
+
+    It is in :math:`B_e` or :math:`C_e` if :math:`j` is even, and in :math:`B_o`
+    or :math:`C_o` if :math:`j` is odd. The other matrix has zeros there. With
+    ``normalised=True``, :math:`c_j` replaces the factor :math:`1 - k_j` at the
+    inner junctions.
 
     Args:
         k (Tensor): reflection coefficients, of shape
