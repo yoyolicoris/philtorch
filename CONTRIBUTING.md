@@ -115,7 +115,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 ### Notation
 
 Filter equations follow Julius O. Smith's *Introduction to Digital Filters with Audio Applications*, cited as `` `Introduction to Digital Filters with Audio Applications`_ (Smith, 2007) ``.
-Write signals with brackets.
+Write signals with brackets, and state recursions from `n` to `n + 1`, with the coefficients of step `n`.
 
 | Symbol | Meaning |
 |---|---|
@@ -136,8 +136,7 @@ Write signals with brackets.
 | `M'` | `\max(M, M_b)`, the number of stages of a lattice-ladder; in `polydiv` and `polymul`, the second polynomial's degree |
 | `c_m` | `\sqrt{1 - \|k_m\|^2}`, the gain of normalised lattice stage `m`; `c_j` for junction `j` of a normalised waveguide |
 | `S`, `j` | the number of waveguide sections and the index of its junctions `0, ..., S` and sections `1, ..., S`, section `j` left of junction `j`; in the SOS functions, the number of all the filters' sections; in `ctc_loss`, the target length |
-| `f_j^+`, `f_j^-` | the right- and left-going waves of waveguide section `j`, after its delay |
-| `g_j` | the gain of waveguide section `j` |
+| `f_j^+`, `f_j^-`; `g_j` | the right- and left-going waves of waveguide section `j`, after its delay; its gain |
 | `D` | a delay in samples, or a feedthrough matrix |
 | `\mathbf{z}_i` | initial state `zi` |
 | `P_0`, `\hat{P}_n` | Kalman covariances |
