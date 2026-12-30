@@ -115,7 +115,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 ### Notation
 
 Filter equations follow Julius O. Smith's *Introduction to Digital Filters with Audio Applications*, cited as `` `Introduction to Digital Filters with Audio Applications`_ (Smith, 2007) ``.
-Write signals with brackets, and state recursions from `n` to `n + 1`, with the coefficients of step `n`.
+Write signals with brackets, and state-space recursions from `n` to `n + 1`, with the coefficients of step `n`.
 
 | Symbol | Meaning |
 |---|---|

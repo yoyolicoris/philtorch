@@ -487,10 +487,9 @@ def _waveguide_model(
     if half_rate:
         # A_o B_e is the transpose of B_e^T A_o^T.
         B = B_o + _times_tridiagonal(B_e.mT, d_o, u_o, l_o).mT
-        # Each row of C_e + C_o A_e has one of the terms. A sum would add a NaN of A_e to
-        # the rows of C_e.
-        C_o_A_e = _times_tridiagonal(C_o, d_e, l_e, u_e)
-        C = torch.where(acts[0][..., outputs, None], C_e, C_o_A_e)
+        # C_e + C_o A_e. Each row is zero in one of the terms, but in the second a NaN of
+        # A_e would make it NaN.
+        C = torch.where(acts[0][..., outputs, None], C_e, _times_tridiagonal(C_o, d_e, l_e, u_e))
         # C_o B_e: a column of B_e has one entry at most, so it scales one column of C_o.
         return A, B, C, C_o[..., section] * entries[0]
     B_e, B_o, C_e, C_o = (t.expand(*batch, -1, -1) for t in (B_e, B_o, C_e, C_o))

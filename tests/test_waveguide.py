@@ -325,8 +325,8 @@ def test_an_invalid_coefficient_reaches_only_its_junction_at_its_step(n):
     k = _reflection(8, 6)
     x = torch.randn(8, 1, dtype=F64)
     y_ref = lpv.waveguide(k, x, out_idx=None, normalised=True)
-    # c_2[n] is NaN. At an even n, junction 2 is the first of its half-rate model's two
-    # steps to scatter, and at an odd n the second.
+    # c_2[n] is NaN. At an even n, junction 2 scatters at the first of the two steps of its
+    # half-rate model, and at an odd n at the second.
     k[n, 2] = 1.5
     y = lpv.waveguide(k, x, out_idx=None, normalised=True)
     assert y[n].isnan().nonzero().flatten().tolist() == [2]
