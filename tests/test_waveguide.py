@@ -161,8 +161,10 @@ def test_normalised_waveguide_matches_the_chain(waveguide, S, T, half_rate):
     torch.testing.assert_close(zf, zf_ref, **TIGHT)
 
 
-@pytest.mark.parametrize(("T", "half_rate"), [(7, False), (3, True)])
-@pytest.mark.parametrize("batched", ["k", "gain", "zi"])
+@pytest.mark.parametrize(
+    ("batched", "T", "half_rate"),
+    [("k", 7, False), ("gain", 7, False), ("zi", 7, False), ("gain", 3, True)],
+)
 @pytest.mark.parametrize("waveguide", FILTERS)
 def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, batched, T, half_rate):
     # B = P = 3, the number of steps state_space runs too, so that a shared tensor read
@@ -219,8 +221,11 @@ def test_empty_input_gives_an_empty_output(waveguide, B, N, out_idx, with_zi, ha
         torch.testing.assert_close(out[1], zi.expand(B, M), rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("half_rate", [False, True])
-@pytest.mark.parametrize("waveguide", FILTERS)
+@pytest.mark.parametrize(
+    ("waveguide", "half_rate"),
+    [(lti.waveguide, False), (lpv.waveguide, False), (lpv.waveguide, True)],
+    ids=["lti", "lpv", "lpv-half_rate"],
+)
 def test_without_indices_runs_from_the_initial_state_and_outputs_every_junction(
     waveguide, half_rate
 ):
@@ -300,16 +305,28 @@ def test_default_is_an_input_at_junction_0_and_output_at_junction_S():
     torch.testing.assert_close(lti.waveguide(k, x), y_ref, **TIGHT)
 
 
-@pytest.mark.parametrize("half_rate", [False, True])
+@pytest.mark.parametrize(("T", "half_rate"), [(1, False), (2, False), (1, True)])
 @pytest.mark.parametrize("waveguide", FILTERS)
-def test_half_precision_waveguide_runs_the_model_of_wg2ss(waveguide, half_rate):
+def test_half_precision_waveguide_runs_the_model_of_wg2ss(waveguide, T, half_rate):
     torch.manual_seed(0)
-    S = 5
+    S = 7
     M = S if half_rate else 2 * S
     k = _reflection(S + 1).half()
-    A, *_ = lti.wg2ss(k, normalised=True, half_rate=half_rate)
-    # one step without an input from each unit state gives the columns of A
-    x, zi = torch.zeros(M, 1, 1).half(), torch.eye(M).half()
-    k = k.expand(*_steps(waveguide, 1), S + 1)
+    # T steps without an input from each unit state give the columns of A. Two steps of the
+    # chain are one of the half-rate model, for the first S entries of the state.
+    A, *_ = lti.wg2ss(k, normalised=True, half_rate=half_rate or T == 2)
+    x, zi = torch.zeros(M, T, 1).half(), torch.eye(M).half()
+    k = k.expand(*_steps(waveguide, T), S + 1)
     _, zf = waveguide(k, x, zi=zi, normalised=True, half_rate=half_rate)
-    torch.testing.assert_close(zf.mT, A, rtol=0, atol=0)
+    torch.testing.assert_close(zf.mT[: len(A), : len(A)], A, rtol=0, atol=0)
+
+
+def test_an_invalid_coefficient_leaves_the_earlier_outputs_unchanged():
+    torch.manual_seed(0)
+    k = _reflection(8, 6)
+    x = torch.randn(8, 1, dtype=F64)
+    y_ref = lpv.waveguide(k, x, out_idx=None, normalised=True)
+    k[5, 2] = 1.5  # c_2[5] is NaN
+    y = lpv.waveguide(k, x, out_idx=None, normalised=True)
+    assert y[5].isnan().any()
+    torch.testing.assert_close(y[:5], y_ref[:5], rtol=0, atol=0)

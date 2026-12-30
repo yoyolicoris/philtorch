@@ -960,10 +960,11 @@ def waveguide(
 
     Each wave, input and output is then a pressure divided, or a volume velocity
     multiplied, by the square root of the impedance of its section. The caller
-    scales the inputs and undoes it on the outputs. An output of :attr:`out_idx`
-    at junction :math:`j` takes section :math:`j`, or section 1 at junction 0.
-    :math:`c_j` is NaN if :math:`|k_j| > 1`, and the gradient of
-    an inner :math:`k_j` can be infinite or NaN if :math:`|k_j| = 1`.
+    scales the inputs and undoes it on the outputs. An input takes the section
+    it enters, and an output of :attr:`out_idx` at junction :math:`j` takes
+    section :math:`j`, or section 1 at junction 0. :math:`c_j` is NaN if
+    :math:`|k_j| > 1`, and the gradient of an inner :math:`k_j` can be infinite
+    or NaN if :math:`|k_j| = 1`.
 
     At step :math:`n`, an input at junction :math:`j` is added to a wave that
     leaves the junction, before the gain. It becomes part of

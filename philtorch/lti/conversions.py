@@ -586,8 +586,9 @@ def wg2ss(
     - :attr:`right_out_idx`: :math:`\mathbf{u}_j^\top`;
     - :attr:`left_out_idx`: :math:`\mathbf{u}_{j+1}^\top`.
 
-    It is in :math:`B_e` or :math:`C_e` if :math:`j` is even, and in :math:`B_o`
-    or :math:`C_o` if it is odd. The other matrix has zeros there.
+    This column or row is in :math:`B_e` or :math:`C_e` if :math:`j` is even,
+    and in :math:`B_o` or :math:`C_o` if it is odd. The other matrix has zeros
+    there.
 
     Args:
         k (Tensor): reflection coefficients, of shape
