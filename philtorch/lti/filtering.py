@@ -23,10 +23,9 @@ from ..utils import (
 from .conversions import (
     _as_batch,
     _check_sos,
-    _half_model,
-    _native_model,
     _sections_by_row,
     _waveguide_indices,
+    _waveguide_model,
     latc2ss,
 )
 from .recur import linear_recurrence
@@ -768,11 +767,11 @@ def _run_waveguide(
     """Check the arguments of :func:`waveguide`, or with ``time_varying`` those of
     :func:`philtorch.lpv.waveguide`, and run it with that module's ``state_space``.
 
-    With ``half_rate``, the filter is one model of :func:`_half_model`. The chain at the
-    native rate is two independent halves: at step n, junction j with its inputs and
-    outputs belongs to half (j + n) % 2. Each half is such a model, of two steps of the
-    chain to one, and the last step of an odd number of steps is run by the matrices of
-    :func:`_native_model`.
+    With ``half_rate``, the filter is one half-rate model of :func:`_waveguide_model`. The
+    chain at the native rate is two independent halves: at step n, junction j with its
+    inputs and outputs belongs to half (j + n) % 2. Each half is such a model, of two
+    steps of the chain to one, and the last step of an odd number of steps is run by the
+    matrices of the native-rate model.
     """
     _check_shared(k=k, x=x, gain=gain, zi=zi)
     if x.dim() not in (2, 3):
@@ -833,12 +832,11 @@ def _run_waveguide(
         if time_varying:
             gain = gain.expand(2 * N if half_rate else N, S)
 
-    # A half model has one step per two of the chain, its first and second.
+    # A half model has one step per two of the chain, whose gains it takes as pairs.
     steps = N if half_rate else N // 2
-    first_steps, second_steps = slice(0, 2 * steps, 2), slice(1, 2 * steps, 2)
-    gain1 = gain2 = gain
+    gain_pairs = gain[..., None, :]
     if time_varying:
-        gain1, gain2 = gain[..., first_steps, :], gain[..., second_steps, :]
+        gain_pairs = gain[..., : 2 * steps, :].unflatten(-2, (steps, 2))
 
     def run(model, x, zi):
         A, B, C, D = model
@@ -852,8 +850,7 @@ def _run_waveguide(
         if batch == 0 and k.dim() == coef_dim:
             # no signals: a model of none, rather than a shared one, which lpv builds per step
             k = k.expand(0, *k.shape)
-        first = k.new_zeros((), dtype=torch.long)
-        out = run(_half_model(k, gain1, gain2, first, indices, normalised), x, zi)
+        out = run(_waveguide_model(k, gain_pairs, indices, normalised, True), x, zi)
         return _squeeze_first_result(out, unbatched_result)
 
     # The halves run as one batch of 2 * batch signals, except that shared coefficients
@@ -862,21 +859,18 @@ def _run_waveguide(
     # both is faster only on small inputs with shared coefficients, and needs extra steps
     # for zi.
     per_half = batch > 1 and k.dim() == gain.dim() == coef_dim
-    junctions = torch.arange(S + 1, device=k.device)
+    first_steps, second_steps = slice(0, 2 * steps, 2), slice(1, 2 * steps, 2)
     k_half = k.expand(1 if per_half else batch, *k.shape[-coef_dim:])
     if time_varying:
+        junctions = torch.arange(S + 1, device=k.device)
         k_half = torch.stack(_swap_odd(k_half[:, first_steps], k_half[:, second_steps], junctions))
-    first = torch.arange(2, device=k.device).view(2, *[1] * coef_dim)
-    model = _half_model(k_half, gain1, gain2, first, indices, normalised)
+    first = torch.arange(2, device=k.device).view(2, *[1] * (coef_dim + 2))
+    model = _waveguide_model(k_half, gain_pairs, indices, normalised, True, first)
 
     x_half = torch.stack(_swap_odd(x[:, first_steps], x[:, second_steps], torch.cat(indices[:2])))
-    # The state is (f_1^+, ..., f_S^+, f_1^-, ..., f_S^-), of which entry j of half h is
-    # f_{j+1}^- if j % 2 == h and f_{j+1}^+ otherwise. perm, its own inverse, lists the
-    # entries of half 0 and then those of half 1.
-    j = junctions[:S]
-    perm = torch.cat(_swap_odd(S + j, j, j))
+    # Half 0 starts from h_e, the first half of the state, and half 1 from h_o.
     zi_full = x.new_zeros(batch, M) if zi is None else zi.expand(batch, M)
-    zi_half = zi_full[:, perm].unflatten(1, (2, S)).movedim(1, 0)
+    zi_half = zi_full.unflatten(1, (2, S)).movedim(1, 0)
 
     if per_half:
         runs = [run([t[h, 0] for t in model], x_half[h], zi_half[h]) for h in range(2)]
@@ -885,12 +879,12 @@ def _run_waveguide(
         y, zf = run([t.flatten(0, 1) for t in model], x_half.flatten(0, 1), zi_half.flatten(0, 1))
         y, zf = y.unflatten(0, (2, batch)), zf.unflatten(0, (2, batch))
     y = torch.stack(_swap_odd(y[0], y[1], torch.cat(indices[2:])), 2).flatten(1, 2)
-    zf = zf.movedim(0, 1).flatten(1)[:, perm]
+    zf = zf.movedim(0, 1).flatten(1)
 
     if N % 2:
         if time_varying:
             k, gain = k[..., -1, :], gain[..., -1, :]
-        A, B, C, _ = _native_model(k, gain, indices, normalised)
+        A, B, C, _ = _waveguide_model(k, gain[..., None, :], indices, normalised, False)
         h = zf.unsqueeze(-1)
         y = torch.cat([y, (C @ h).mT], 1)
         zf = (A @ h + B @ x[:, -1:].mT).squeeze(-1)
@@ -1028,13 +1022,13 @@ def waveguide(
         half_rate (bool, optional): run two steps of the chain per step of
             :attr:`x`. Default: ``False``.
         zi (Tensor, optional): the initial state, of shape
-            :math:`(\text{batch}, M)` or :math:`(M)`. It holds the
-            :math:`M = 2S` waves :math:`f_1^+[-1], \dots, f_S^+[-1]`,
-            :math:`f_1^-[-1], \dots, f_S^-[-1]`. With ``half_rate=True``, it
-            holds only the :math:`M = S` waves that arrive at the even
-            junctions, one per section:
-            :math:`f_1^-[-1], f_2^+[-1], f_3^-[-1], \dots`. Default: ``None``,
-            all zero.
+            :math:`(\text{batch}, M)` or :math:`(M)`. It holds :math:`M = 2S`
+            waves: the :math:`S` that arrive at the even junctions,
+            :math:`f_1^-[-1], f_2^+[-1], f_3^-[-1], \dots`, then the :math:`S`
+            that arrive at the odd ones,
+            :math:`f_1^+[-1], f_2^-[-1], f_3^+[-1], \dots`. With
+            ``half_rate=True``, it holds only the first :math:`M = S`.
+            Default: ``None``, all zero.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.
             Default: ``None``.
 

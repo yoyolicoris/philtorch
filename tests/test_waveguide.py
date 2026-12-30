@@ -77,13 +77,13 @@ def _reference(
     which arrives at junction j - 1; a section delays a wave by one step.
 
     Without half_rate, steps = T, and every junction takes its inputs and outputs on
-    every step. The state is the right-going waves of the sections, then the left-going
-    ones.
+    every step. The state is the waves that arrive at the even junctions, f_1^-, f_2^+,
+    f_3^-, ..., then those that arrive at the odd ones, f_1^+, f_2^-, f_3^+, ...
 
     With half_rate, steps = 2T and zi is (B, S). Even junctions take their inputs and
     outputs at the first step of a sample, odd ones at the second, with the
-    coefficients of the sample. The state is the waves that arrive at the even
-    junctions at the start of a sample: f_1^-, f_2^+, f_3^-, ...
+    coefficients of the sample. The state is the first S entries of the one above, at
+    the start of a sample.
     """
     B, T, S = k.size(0), k.size(1), k.size(2) - 1
     steps = 2 * T if half_rate else T
@@ -98,10 +98,9 @@ def _reference(
     right, left = k.new_zeros(2, B, S + 2)
     j = torch.arange(1, S + 1)
     even = j % 2 == 0
-    if zi is not None and half_rate:
-        right[:, j[even]], left[:, j[~even]] = zi[:, even], zi[:, ~even]
-    elif zi is not None:
-        right[:, j], left[:, j] = zi[:, :S], zi[:, S:]
+    if zi is not None:
+        h_e, h_o = zi[:, :S], zi.new_zeros(B, S) if half_rate else zi[:, S:]
+        right[:, j], left[:, j] = torch.where(even, h_e, h_o), torch.where(even, h_o, h_e)
     for n in range(steps):
         t = n // 2 if half_rate else n
         right_next, left_next = torch.zeros_like(right), torch.zeros_like(left)
@@ -121,9 +120,9 @@ def _reference(
         right, left = right_next, left_next
     outputs = ((y, out_idx), (right_out, right_out_idx), (left_out, left_out_idx))
     y = torch.cat([t[..., list(idx)] for t, idx in outputs], -1)
-    if half_rate:
-        return y, torch.where(even, right[:, j], left[:, j])
-    return y, torch.cat([right[:, j], left[:, j]], 1)
+    h_e = torch.where(even, right[:, j], left[:, j])
+    h_o = torch.where(even, left[:, j], right[:, j])
+    return y, h_e if half_rate else torch.cat([h_e, h_o], 1)
 
 
 # an odd number of steps runs the halves and then the last step at the native rate
