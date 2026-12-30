@@ -545,13 +545,19 @@ def wg2ss(
         C = C_e + C_o A_e, \quad
         D = C_o B_e.
 
-    :math:`A_e` and :math:`A_o` are :math:`S \times S`, with rows and columns
-    numbered from 1. An inner junction :math:`j` has a block in rows and columns
-    :math:`j` and :math:`j + 1`, of :math:`A_e` if :math:`j` is even and of
-    :math:`A_o` if it is odd:
+    :math:`A_e` and :math:`A_o` are :math:`S \times S` and block diagonal, with a
+    block :math:`J_j` for each junction :math:`j`:
 
     .. math::
-        \begin{bmatrix}
+        A_e = \begin{bmatrix} J_0 & & \\ & J_2 & \\ & & \ddots \end{bmatrix},
+        \quad
+        A_o = \begin{bmatrix} J_1 & & \\ & J_3 & \\ & & \ddots \end{bmatrix}.
+
+    The ends have the scalars :math:`J_0 = -g_1 k_0` and :math:`J_S = g_S k_S`,
+    and the inner junctions have
+
+    .. math::
+        J_j = \begin{bmatrix}
             g_j k_j & g_j (1 - k_j) \\
             g_{j+1} (1 + k_j) & -g_{j+1} k_j
         \end{bmatrix},
@@ -559,30 +565,29 @@ def wg2ss(
     or, with ``normalised=True`` and :math:`c_j = \sqrt{1 - k_j^2}`,
 
     .. math::
-        \begin{bmatrix}
+        J_j = \begin{bmatrix}
             g_j k_j & g_j c_j \\
             g_{j+1} c_j & -g_{j+1} k_j
         \end{bmatrix}.
 
-    Each end has one entry. That of junction 0 is :math:`-g_1 k_0`, in row and
-    column 1 of :math:`A_e`. That of junction :math:`S` is :math:`g_S k_S`, in
-    row and column :math:`S` of :math:`A_e` if :math:`S` is even and of
-    :math:`A_o` if it is odd. The other entries are 0.
+    Each input has a column in :math:`B_e` and :math:`B_o`, and each output a row
+    in :math:`C_e` and :math:`C_o`, in the order of the list below. At an even
+    junction, the one in :math:`B_o` or :math:`C_o` is zero, and at an odd
+    junction, the one in :math:`B_e` or :math:`C_e`. The other one, at junction
+    :math:`j`, is
 
-    :math:`B_e` and :math:`B_o` have a column per input, in the order of
-    :attr:`right_in_idx` and then :attr:`left_in_idx`. An input at junction
-    :math:`j` has one nonzero entry, in :math:`B_e` if :math:`j` is even and in
-    :math:`B_o` if it is odd: :math:`g_{j+1}` in row :math:`j + 1` for
-    :attr:`right_in_idx`, or :math:`g_j` in row :math:`j` for
-    :attr:`left_in_idx`.
+    - :attr:`right_in_idx`: :math:`g_{j+1} \mathbf{u}_{j+1}`;
+    - :attr:`left_in_idx`: :math:`g_j \mathbf{u}_j`;
+    - :attr:`out_idx`:
+      :math:`(1 + k_j) \mathbf{u}_j^\top + (1 - k_j) \mathbf{u}_{j+1}^\top`, or,
+      at the inner junctions with ``normalised=True``,
+      :math:`(1 + k_j) \mathbf{u}_j^\top + c_j \mathbf{u}_{j+1}^\top`;
+    - :attr:`right_out_idx`: :math:`\mathbf{u}_j^\top`;
+    - :attr:`left_out_idx`: :math:`\mathbf{u}_{j+1}^\top`.
 
-    :math:`C_e` and :math:`C_o` have a row per output, in the order of
-    :attr:`out_idx`, :attr:`right_out_idx` and :attr:`left_out_idx`. An output
-    at junction :math:`j` has its nonzero entries in :math:`C_e` if :math:`j` is
-    even and in :math:`C_o` if it is odd: the factor of :math:`f_j^+` in column
-    :math:`j` and that of :math:`f_{j+1}^-` in column :math:`j + 1`, as
-    :func:`~philtorch.lti.waveguide` gives them. The waves from beyond the ends,
-    :math:`f_0^+` and :math:`f_{S+1}^-`, have no column.
+    Here :math:`\mathbf{u}_j` is the standard basis vector of :math:`S` entries
+    with a 1 in entry :math:`j`, and
+    :math:`\mathbf{u}_0 = \mathbf{u}_{S+1} = 0`.
 
     Args:
         k (Tensor): reflection coefficients, of shape
