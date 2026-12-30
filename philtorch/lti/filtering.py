@@ -944,7 +944,7 @@ def waveguide(
             + (1 - k_j) f_{j+1}^-[n-1]\bigr).
 
     Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`. The ends
-    reflect by :math:`k_0` and :math:`k_S`: fully if they are :math:`\pm 1`, and
+    reflect by :math:`-k_0` and :math:`k_S`: fully if they are :math:`\pm 1`, and
     not at all if they are 0.
 
     With ``normalised=True``, the junctions are those of `Normalized

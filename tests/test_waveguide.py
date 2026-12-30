@@ -74,9 +74,11 @@ def _reference(
 
     k is (B, T, S + 1), gain (B, steps, S), one row per step, x (B, T, F) and zi
     (B, 2S). right[:, j] is f_j^+, which arrives at junction j, and left[:, j] is f_j^-,
-    which arrives at junction j - 1; a section delays a wave by one step. Every
-    junction takes its inputs and outputs on every step, steps = T, and the state is
-    the right-going waves of the sections, then the left-going ones.
+    which arrives at junction j - 1; a section delays a wave by one step.
+
+    Without half_rate, steps = T, and every junction takes its inputs and outputs on
+    every step. The state is the right-going waves of the sections, then the left-going
+    ones.
 
     With half_rate, steps = 2T and zi is (B, S). Even junctions take their inputs and
     outputs at the first step of a sample, odd ones at the second, with the
