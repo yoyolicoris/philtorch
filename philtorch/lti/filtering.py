@@ -827,16 +827,14 @@ def _run_waveguide(
     if x.dim() == 2:
         x = x.unsqueeze(0)
 
-    if gain is None:
-        gain = k.new_ones(S)
-        if time_varying:
-            gain = gain.expand(2 * N if half_rate else N, S)
-
     # A half model has one step per two of the chain, whose gains it takes as pairs.
     steps = N if half_rate else N // 2
-    gain_pairs = gain[..., None, :]
-    if time_varying:
+    if time_varying and gain is not None:
         gain_pairs = gain[..., : 2 * steps, :].unflatten(-2, (steps, 2))
+    else:
+        if gain is None:
+            gain = k.new_ones(*[1] * time_varying, S)  # one step for all
+        gain_pairs = gain[..., None, :]
 
     def run(model, x, zi):
         A, B, C, D = model
@@ -866,7 +864,7 @@ def _run_waveguide(
         k_half = torch.stack(_swap_odd(k_half[:, first_steps], k_half[:, second_steps], junctions))
     else:
         # Both halves have the same k, so the gains hold their dimension: a k of each
-        # half would split its infinite derivatives over two square roots.
+        # half would split its infinite derivatives over one more square root.
         gain_pairs = gain_pairs.expand(2, k_half.size(0), 1, S)
     first = torch.arange(2, device=k.device).view(2, *[1] * (coef_dim + 1))
     model = _waveguide_model(k_half, gain_pairs, indices, normalised, True, first)

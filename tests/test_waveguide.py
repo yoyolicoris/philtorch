@@ -270,11 +270,12 @@ def test_wg2ss_of_each_step_runs_the_chain(half_rate):
 def test_wg2ss_of_an_empty_batch_with_no_input_or_output(half_rate, only_output):
     # unsigned indices, which wg2ss casts before checking their range
     no_index = torch.tensor([], dtype=torch.uint16)
-    k = _reflection(0, 6)
     indices = {"right_in_idx": no_index, "out_idx": None, only_output: no_index}
-    A, B, C, D = lti.wg2ss(k, half_rate=half_rate, **indices)
     M = 5 if half_rate else 10
-    assert (A.shape, B.shape, C.shape, D) == ((0, M, M), (0, M, 0), (0, 0, M), None)
+    # an empty batch of k, or of gain alone
+    for k, gain in ((_reflection(0, 6), None), (_reflection(6), _gain(0, 5))):
+        A, B, C, D = lti.wg2ss(k, gain=gain, half_rate=half_rate, **indices)
+        assert (A.shape, B.shape, C.shape, D) == ((0, M, M), (0, M, 0), (0, 0, M), None)
 
 
 @pytest.mark.parametrize("half_rate", [False, True])

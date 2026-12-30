@@ -423,7 +423,7 @@ def _waveguide_model(
     right_in, left_in, out, right_out, left_out = indices
     junction = torch.arange(S + 1, device=k.device)
     batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-2])
-    gain = gain.expand(*batch, -1, S).movedim(-2, 0)
+    gain = gain[(None,) * (len(batch) + 2 - gain.dim())].movedim(-2, 0)
     block = junction[:2].view(2, *[1] * (len(batch) + 1))
     acts = (junction + block + first) % 2 == 0  # junctions e, then junctions o
 
@@ -471,8 +471,8 @@ def _waveguide_model(
 
     # An input at junction j enters section j + 1 or section j, whose index is one less.
     section = torch.cat([right_in, left_in - 1])
-    B = (gain[..., section] * acts[..., torch.cat([right_in, left_in])])[..., None, :]
-    B_e, B_o = B * F.one_hot(section, S).T
+    entries = (gain[..., section] * acts[..., torch.cat([right_in, left_in])])[..., None, :]
+    B_e, B_o = entries * (section == i[:, None])
 
     # An output at junction j reads the waves in sections j and j + 1. Columns 0 and S + 1,
     # of the waves from beyond the ends, are cropped.
@@ -489,7 +489,7 @@ def _waveguide_model(
         B = B_o + _times_tridiagonal(B_e.mT, d_o, u_o, l_o).mT
         C = C_e + _times_tridiagonal(C_o, d_e, l_e, u_e)
         # C_o B_e: a column of B_e has one entry at most, so it scales one column of C_o.
-        return A, B, C, C_o[..., section] * B_e.sum(-2, keepdim=True)
+        return A, B, C, C_o[..., section] * entries[0]
     B_e, B_o, C_e, C_o = (t.expand(*batch, -1, -1) for t in (B_e, B_o, C_e, C_o))
     D = k.new_zeros(*batch, q.numel(), section.numel())
     return A, torch.cat([B_o, B_e], -2), torch.cat([C_e, C_o], -1), D
