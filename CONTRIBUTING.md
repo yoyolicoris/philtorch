@@ -38,8 +38,7 @@ If a test cannot run on your platform, say so in the pull request.
 pixi run pytest tests/test_lti_lfilter.py::test_time_invariant_filter
 ```
 
-CI runs Ruff and checks for import cycles with Pylint's `cyclic-import`.
-Pixi pins the same versions:
+CI runs these too, in the versions Pixi pins:
 
 ```bash
 pixi run ruff check .
@@ -100,17 +99,20 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
 - **Enough to use it.** Give what a caller needs to call the function and read its result, and cite the paper or book for the theory.
   Use a symbol only for what the function takes, returns or computes, and words for what the caller handles alone.
 - **Numbers by example, not in the text.** Measured errors, timings and speed-ups go in pull requests and issue artifacts.
-  State accuracy qualitatively, as SciPy's `sosfilt` does ("designed to minimize numerical precision errors for high-order filters").
-  - An example may show the stabler of two ways, as NumPy's `expm1` does, printing both where they plainly differ.
+  State accuracy qualitatively, as SciPy's `sosfilt` does.
+  - An example may show the stabler of two ways, printing both where they plainly differ.
   - Don't show tolerances or thresholds, such as `atol`.
 - **Notes the user can act on.** A `Note:` states the cost of an option the user chooses, or a difference from a same-named SciPy or NumPy function that changes a call or its output.
   It doesn't state a limitation that no argument avoids, or repeat Args, Returns, Raises, the main text or a package convention.
   Each `Note:` makes one point.
 - **Say it once.** State a point that functions share, such as an argument's layout or a precision caveat, on one of them, and refer to it from the others: "as in :func:`sosfilt`".
   Args give shapes, meaning and sharing, not what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
+- **Short and plain.** Shorten by saying less, not by compressing: one fact per sentence.
+  Show a matrix's structure as labelled blocks, not in words.
 - **Every argument explained.** After any edit, a trim included, read the docstring as a first-time user would.
   Every argument says what it does, every pronoun has an antecedent, every citation has its target, and no sentence is a fragment.
 - **Consistent with neighbours.** Check related functions' docstrings before writing, and use their notation and structure.
+- **Sources are references, not restrictions.** Prefer the table below, or a clearer notation, to the source's, without comment.
 
 ### Notation
 
@@ -164,7 +166,7 @@ The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs ever
 - **The pull request.** The workflow commits the script's changes to `bot/pytorch-update` and opens a pull request against `dev`, listing what to check by hand.
   Don't push to that branch: the next update overwrites it.
   Make follow-ups after merging.
-  To decline an update, close its pull request; the next Monday opens a new one while the update still applies.
+  To decline an update, close its pull request; the next Monday opens a new one if it still applies.
 - **The script.** `scripts/update_torch_matrix.py` rewrites:
   - `torch_matrix.json`: the floor and three newest torch minors, their CUDA versions and newest Pythons, and the CUDA architectures.
   - The Python versions in `pyproject.toml` (`requires-python`, the classifiers, Ruff's target), at CPython end of life.
@@ -185,11 +187,10 @@ The `update-pytorch` workflow (`.github/workflows/update-pytorch.yml`) runs ever
   If Copilot fails, no issue is opened and the next run tries again.
 
 To update by hand, run `python scripts/update_torch_matrix.py`, which edits the files in place.
-For the issue, run the steps of the workflow's `impact` job by hand, adding `--dry-run` to `--post` to print the issue instead of opening it.
+For the issue, run the steps of the workflow's `impact` job, adding `--dry-run` to `--post` to print the issue instead of opening it.
 
 ## Releasing
 
-Releases are cut from `dev`.
 setuptools_scm takes the version from the latest `v*` tag reachable from the commit being built, so the tag must be on a commit that `dev` contains.
 
 1. Pick the `dev` commit to release and check that its CI, including the TestPyPI upload, has passed.
@@ -202,7 +203,7 @@ setuptools_scm takes the version from the latest `v*` tag reachable from the com
 
    This needs a role that can bypass the `release` ruleset.
    If Git refuses the push as not a fast-forward, `main` has a commit `dev` lacks: merge `main` into `dev` with a merge commit first.
-3. Publish a GitHub Release with a new three-part `vX.Y.Z` tag on the same commit, e.g. `v0.6.0` rather than `v0.6`:
+3. Publish a GitHub Release with a new three-part `vX.Y.Z` tag on the same commit:
 
    ```bash
    gh release create vX.Y.Z --target "$(git rev-parse <sha>)" --generate-notes
@@ -229,4 +230,3 @@ setuptools_scm takes the version from the latest `v*` tag reachable from the com
 
 Never merge a pull request into `main`.
 GitHub creates a new commit for every merge method, even rebase, so the tag would land outside `dev`'s history.
-Builds from `dev` would then fall back to the previous version.

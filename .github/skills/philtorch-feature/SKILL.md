@@ -34,6 +34,7 @@ Batch the commits, so that one push carries a round of fixes.
 
 1. **Read** the issue and its comments, related open issues and pull requests (`gh issue list`, `gh pr list --search`), the code to change and its neighbours, and any SciPy, MATLAB or PyTorch counterpart, for ideas.
 2. **Measure, when speed or memory decides the design.** Prototype the options in a scratch directory and benchmark them against `dev`, as "Commands" in `AGENTS.md` says.
+   Time the grid of paths the change can affect, not one case: CPU and GPU, small and large sizes, one and many inputs, and optional arguments absent, shared and batched.
    The tables and the script go on the issue as a `generic` artifact.
 3. **Ask** every open decision: scope, signatures, defaults, dtypes, devices, shapes, and designs with trade-offs.
    Ask in one round where the tool has a question dialog; each question stands on its own, and its options start with your recommendation.
@@ -44,9 +45,9 @@ Batch the commits, so that one push carries a round of fixes.
      The neighbours decide; a reference library is a source of ideas, not a contract, and PhilTorch keeps differences that suit it better.
      Its idioms, such as MATLAB's options and scalar arguments, are choices to ask about.
    - **Related issues in order of use.** When issues depend on each other, such as a filter and the conversions to and from its parameters, design the one that uses the parameters first, usually the filter, and derive the others from its decisions.
-4. **Plan.** Write the `plan` artifact on the issue with the decisions taken: what changes, what stays, the trade-offs and the tests.
+4. **Plan.** Write the `plan` artifact on the issue, or the plan in the session when there is no issue, with the decisions taken: what changes, what stays, the trade-offs and the tests.
    Point the maintainer to it and stop until they approve it.
-   Later decisions revise the same artifact.
+   Later decisions revise the same plan.
 5. **Build.** Branch from an up-to-date `dev`.
    Delegate as "Delegating work" in `AGENTS.md` says, review every diff, and commit locally.
    Docstrings go through `philtorch-docstring`, its fresh reader included.

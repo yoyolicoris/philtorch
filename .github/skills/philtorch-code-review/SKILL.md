@@ -32,6 +32,8 @@ Review what was asked: the pull request, every pull request of a stack, and unco
   - A case is redundant when another case, or a docstring example that `tests/test_docstrings.py` runs, reaches the same lines, such as a case of a function that a case of its caller already runs.
     Run the check, don't reason it out: drop the case and compare `--cov=<module> --cov-report=term-missing`, then read what coverage can't tell apart, such as the two arms of a one-line conditional, or real and complex input through a `conj`.
     A check in a shared helper needs one error case, not one per caller.
+  - Coverage shows that a line runs, not that a test checks it: break the changed line in a copy and see a test fail.
+    Copy the tests too, run `python -m pytest` inside the copy, and print `philtorch.__file__`: plain `pytest` imports the repository's package.
   - A new device or dtype extends the existing tests.
     Parametrize only over values that reach distinct paths, and cross two parameters only where their combinations are paths of their own.
   - No test of an impossible branch or that restates the implementation, such as one that patches a function to see which path runs: test what the paths return.
@@ -40,10 +42,12 @@ Review what was asked: the pull request, every pull request of a stack, and unco
   - A removed test names the test that still covers its path.
 - **Docs?** Compact, with no tuning history or benchmark tables.
   After a trim, a first-time user can still tell what each argument does, what is returned and how the parts connect.
+  Diff each docstring with the base, and list every definition or equation that is gone, above all of what is returned, for each value of each option: one a caller needs is a finding.
   A method from a paper cites it, as `CONTRIBUTING.md`'s "Citations" says.
 - **Scope and plan?** No more than the pull request says; a port keeps the logic it ports.
   A departure from the plan that a rule calls for is not a finding; one that changes the agreed design or behaviour is a decision for the maintainer.
 - **Regressions?** Compare behaviour before and after.
+  In a scratch run, include derivatives, forward-mode ones too, and boundary and invalid values: where NaN and infinity land is behaviour.
   A claim that speed or behaviour is unchanged needs a run that shows it.
 
 ## Checks by area
