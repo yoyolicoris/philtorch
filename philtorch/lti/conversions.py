@@ -514,8 +514,8 @@ def wg2ss(
 
     The subscript :math:`e` marks the even junctions and :math:`o` the odd ones.
     :math:`\mathbf{h}_e` holds the :math:`S` waves that arrive at the even
-    junctions, one per section, and :math:`\mathbf{h}_o` those that arrive at the
-    odd ones. At step :math:`n` of the chain,
+    junctions, one per section, and :math:`\mathbf{h}_o` those that arrive at
+    the odd ones. At step :math:`n` of the chain,
 
     .. math::
         \mathbf{h}_e[n] &= \begin{bmatrix}
@@ -545,8 +545,8 @@ def wg2ss(
         C = C_e + C_o A_e, \quad
         D = C_o B_e.
 
-    :math:`A_e` and :math:`A_o` are :math:`S \times S` and block diagonal, with a
-    block :math:`J_j` for each junction :math:`j`:
+    :math:`A_e` and :math:`A_o` are :math:`S \times S` and block diagonal, with
+    a block :math:`J_j` for each junction :math:`j`:
 
     .. math::
         A_e = \begin{bmatrix} J_0 & & \\ & J_2 & \\ & & \ddots \end{bmatrix},
@@ -570,11 +570,12 @@ def wg2ss(
             g_{j+1} c_j & -g_{j+1} k_j
         \end{bmatrix}.
 
-    Each input has a column in :math:`B_e` and :math:`B_o`, and each output a row
-    in :math:`C_e` and :math:`C_o`, in the order of the list below. At an even
-    junction, the one in :math:`B_o` or :math:`C_o` is zero, and at an odd
-    junction, the one in :math:`B_e` or :math:`C_e`. The other one, at junction
-    :math:`j`, is
+    A column of :math:`B_e` or :math:`B_o` says which wave an input joins, and
+    a row of :math:`C_e` or :math:`C_o` which waves an output reads. The inputs
+    and outputs are in the order of the list below. Let :math:`\mathbf{u}_j` be
+    the column vector of :math:`S` entries with a 1 in entry :math:`j` and 0
+    elsewhere, and :math:`\mathbf{u}_0 = \mathbf{u}_{S+1} = 0`. The column or
+    row for junction :math:`j` is
 
     - :attr:`right_in_idx`: :math:`g_{j+1} \mathbf{u}_{j+1}`;
     - :attr:`left_in_idx`: :math:`g_j \mathbf{u}_j`;
@@ -585,9 +586,8 @@ def wg2ss(
     - :attr:`right_out_idx`: :math:`\mathbf{u}_j^\top`;
     - :attr:`left_out_idx`: :math:`\mathbf{u}_{j+1}^\top`.
 
-    Here :math:`\mathbf{u}_j` is the standard basis vector of :math:`S` entries
-    with a 1 in entry :math:`j`, and
-    :math:`\mathbf{u}_0 = \mathbf{u}_{S+1} = 0`.
+    It is in :math:`B_e` or :math:`C_e` if :math:`j` is even, and in :math:`B_o`
+    or :math:`C_o` if it is odd. The other matrix has zeros there.
 
     Args:
         k (Tensor): reflection coefficients, of shape
