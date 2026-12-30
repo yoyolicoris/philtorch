@@ -29,6 +29,7 @@ Batch the commits, so that one push carries a round of fixes.
 | "This default is obvious; I'll state it and go on." | A default users see is a question, with your recommendation. |
 | "A draft pull request keeps the open questions safe." | A draft built on a guess is work done on the wrong reading. |
 | "The plan is approved, so this push is covered." | Each push gets its own yes, asked with the runs it starts. |
+| "The app's Auto-fix is on, so this fix can go up." | That setting only alerts you to failures and reviews; the push still needs its own yes. |
 
 ## Steps
 

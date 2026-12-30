@@ -17,6 +17,8 @@ This skill is the order in which to apply them.
 4. **Render and run.** `pixi run docs` builds with no warnings, and `tests/test_docstrings.py` (`tests/test_docstrings_cuda.py` for Triton code) runs the examples.
 5. **Fresh reader.** Give a subagent, or the maintainer if you can't spawn one, only the signature and the rendered docstring, with no code and no history.
    Ask which argument or returned value it can't work out, which sentence is a fragment or refers to something off the page, which symbol is undefined or used for two things, which information the docstring states twice, and which sentence says how the function computes rather than what, where a citation would do.
+   Ask also for a verdict on every sentence, equation, Args entry and example comment: keep, shorten or cut, and for a cut, where else the reader gets it.
+   A true sentence that nobody would miss is a cut too, unless `CONTRIBUTING.md` requires it.
    Fix what it finds by cutting or rewording before adding anything; a question about the theory behind a term is answered by a citation, not a paragraph.
    Repeat until it finds nothing.
 6. **Diff** against `git show <base>:<path>`.

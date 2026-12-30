@@ -107,7 +107,7 @@ Public functions follow [PyTorch's docstring conventions](https://github.com/pyt
   Each `Note:` makes one point.
 - **Say it once.** State a point that functions share, such as an argument's layout or a precision caveat, on one of them, and refer to it from the others: "as in :func:`sosfilt`".
   Args give shapes, meaning and sharing, not what Raises checks, such as dtypes, a shared dtype and device, or matching batch sizes.
-- **Short and plain.** Shorten by saying less, not by compressing: one fact per sentence.
+- **Short and plain.** Cut what a reader can infer, rather than compress: one fact per sentence.
   Show a matrix's structure as labelled blocks, not in words.
 - **Every argument explained.** After any edit, a trim included, read the docstring as a first-time user would.
   Every argument says what it does, every pronoun has an antecedent, every citation has its target, and no sentence is a fragment.
