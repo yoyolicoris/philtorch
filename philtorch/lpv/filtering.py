@@ -575,11 +575,11 @@ def waveguide(
     entries, never grows without an input if :math:`|k_j[n]| \le 1` and
     :math:`|g_j[n]| \le 1`. With Kelly-Lochbaum junctions it can.
 
-    With ``half_rate=True``, each step of :attr:`x` is two steps of the chain,
-    and :attr:`gain` has a row for each. The even junctions scatter at the first
-    of the two, and the odd ones at the second, so :math:`k_j[n]` is the
-    coefficient at time :math:`n` for an even :math:`j` and at :math:`n + 1/2`
-    for an odd one.
+    With ``half_rate=True``, step :math:`n` of :attr:`x` is two steps of the
+    chain, and :attr:`gain` has a row for each, :math:`2n` and :math:`2n + 1`.
+    The even junctions scatter at the first of the two, and the odd ones at the
+    second, so :math:`k_j[n]` is the coefficient at time :math:`n` for an even
+    :math:`j` and at :math:`n + 1/2` for an odd one.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_j[n]`, of shape

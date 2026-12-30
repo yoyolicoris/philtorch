@@ -319,12 +319,15 @@ def test_half_precision_waveguide_runs_the_model_of_wg2ss(T, half_rate):
     torch.testing.assert_close(zf.mT[: len(A), : len(A)], A, rtol=0, atol=0)
 
 
-def test_an_invalid_coefficient_leaves_the_earlier_outputs_unchanged():
+@pytest.mark.parametrize("n", [4, 5])
+def test_an_invalid_coefficient_reaches_only_its_junction_at_its_step(n):
     torch.manual_seed(0)
     k = _reflection(8, 6)
     x = torch.randn(8, 1, dtype=F64)
     y_ref = lpv.waveguide(k, x, out_idx=None, normalised=True)
-    k[5, 2] = 1.5  # c_2[5] is NaN
+    # c_2[n] is NaN. At an even n, junction 2 is the first of its half-rate model's two
+    # steps to scatter, and at an odd n the second.
+    k[n, 2] = 1.5
     y = lpv.waveguide(k, x, out_idx=None, normalised=True)
-    assert y[5].isnan().any()
-    torch.testing.assert_close(y[:5], y_ref[:5], rtol=0, atol=0)
+    assert y[n].isnan().nonzero().flatten().tolist() == [2]
+    torch.testing.assert_close(y[:n], y_ref[:n], rtol=0, atol=0)

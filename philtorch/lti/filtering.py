@@ -974,8 +974,8 @@ def waveguide(
     The outputs at junction :math:`j` are read from the waves that arrive there,
     before the inputs join. They have one column per index, in this order:
 
-    - :attr:`out_idx`: the wave variable,
-      :math:`(1 + k_j) f_j^+[n] + (1 - k_j) f_{j+1}^-[n]`, or, at the
+    - :attr:`out_idx`: the wave variable, the sum of the two waves at the
+      junction, :math:`(1 + k_j) f_j^+[n] + (1 - k_j) f_{j+1}^-[n]`, or, at the
       inner junctions with ``normalised=True``,
       :math:`(1 + k_j) f_j^+[n] + c_j f_{j+1}^-[n]`;
     - :attr:`right_out_idx`: :math:`f_j^+[n]`;
