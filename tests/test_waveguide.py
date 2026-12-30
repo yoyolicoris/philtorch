@@ -127,8 +127,15 @@ def _reference(
 
 # an odd number of steps runs the halves and then the last step at the native rate
 @pytest.mark.parametrize(("T", "half_rate"), [(41, False), (40, True)])
-@pytest.mark.parametrize("S", [1, 6])
-@pytest.mark.parametrize("waveguide", FILTERS)
+@pytest.mark.parametrize(
+    ("waveguide", "S"),
+    # both filters share the matrices, whose bands are empty for S = 1
+    [
+        pytest.param(lti.waveguide, 1, id="lti-1"),
+        pytest.param(lti.waveguide, 6, id="lti-6"),
+        pytest.param(lpv.waveguide, 6, id="lpv-6"),
+    ],
+)
 def test_normalised_waveguide_matches_the_chain(waveguide, S, T, half_rate):
     torch.manual_seed(0)
     B = 2
@@ -182,11 +189,11 @@ def test_each_argument_batched_on_its_own_matches_runs_per_signal(waveguide, bat
         torch.testing.assert_close(y[b], y_b, **TIGHT)
         torch.testing.assert_close(zf[b], zf_b, **TIGHT)
 
-    # a batch of one with an unbatched x: the result is batched
-    args[batched] = args[batched][:1]
-    k, gain, zi = args["k"], args["gain"], args["zi"]
-    y, zf = waveguide(k, x[0], gain=gain, zi=zi, half_rate=half_rate, **indices)
-    assert y.shape == (1, T, P) and zf.shape == (1, M)
+    # one argument with a batch of one, or x alone, makes the result batched
+    first = {name: t[0] if name == batched else t for name, t in args.items()}
+    for x_1, batch_of_one in ((x[0], {**first, batched: args[batched][:1]}), (x[:1], first)):
+        y, zf = waveguide(x=x_1, half_rate=half_rate, **batch_of_one, **indices)
+        assert y.shape == (1, T, P) and zf.shape == (1, M)
 
 
 @pytest.mark.parametrize("half_rate", [False, True])

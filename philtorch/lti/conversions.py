@@ -413,15 +413,19 @@ def _waveguide_model(
     first: Tensor | int = 0,
 ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """Return :func:`wg2ss`'s A, B, C and D from its blocks, where the junctions e are
-    those of parity ``first``, 0 or 1, which broadcasts with ``(..., 2, S + 1)``.
+    those of parity ``first``, 0 or 1, which broadcasts with ``k``.
 
     ``gain`` holds the gains in A_e and B_e and those in A_o and B_o, ``(..., 2, S)``, or
-    the same for both, ``(..., 1, S)``. Below, the blocks e and o are stacked likewise.
+    the same for both, ``(..., 1, S)``. Below, the blocks e and o are stacked in the
+    first dimension.
     """
     S = k.size(-1) - 1
     right_in, left_in, out, right_out, left_out = indices
     junction = torch.arange(S + 1, device=k.device)
-    acts = (junction + junction[:2, None] + first) % 2 == 0  # junctions e, then junctions o
+    batch = torch.broadcast_shapes(k.shape[:-1], gain.shape[:-2])
+    gain = gain.expand(*batch, -1, S).movedim(-2, 0)
+    block = junction[:2].view(2, *[1] * (len(batch) + 1))
+    acts = (junction + block + first) % 2 == 0  # junctions e, then junctions o
 
     # The transmission factors: of f_j^+ at the inner junctions, of f_{j+1}^- at every one.
     to_right, to_left = 1 + k[..., 1:-1], 1 - k
@@ -435,14 +439,14 @@ def _waveguide_model(
     # A_e and A_o are tridiagonal. Row and column j are in the blocks of junctions j - 1
     # and j, of which one acts.
     inner_acts = acts[..., 1:-1]
-    diag = gain * torch.where(acts[..., 1:], k[..., None, 1:], -k[..., None, :-1])
-    lower = gain[..., 1:] * torch.where(inner_acts, to_right[..., None, :], 0)
-    upper = gain[..., :-1] * torch.where(inner_acts, to_left[..., None, 1:-1], 0)
-    (d_e, d_o), (l_e, l_o), (u_e, u_o) = (t.unbind(-2) for t in (diag, lower, upper))
+    diag = gain * (k[..., 1:] * acts[..., 1:] - k[..., :-1] * acts[..., :-1])
+    lower = gain[..., 1:] * to_right * inner_acts
+    upper = gain[..., :-1] * to_left[..., 1:-1] * inner_acts
+    (d_e, d_o), (l_e, l_o), (u_e, u_o) = diag, lower, upper
 
     # A is written at once, so that the backward gathers the diagonals from the gradient
     # once.
-    i, batch = junction[:-1], diag.shape[:-2]
+    i = junction[:-1]
     if half_rate:
         # A_o A_e has five diagonals. u_e l_o and l_e u_o are 0: a junction is in e or in o.
         rows = torch.cat([i, i[1:], i[:-1], i[2:], i[:-2]])
@@ -463,12 +467,12 @@ def _waveguide_model(
         rows, cols = torch.cat([i, i[1:], i[:-1]]), torch.cat([i, i[:-1], i[1:]])
         rows, cols = torch.stack([S + rows, rows]), torch.stack([cols, S + cols])
         A = k.new_zeros(*batch, 2 * S, 2 * S)
-        A[..., rows, cols] = torch.cat([diag, lower, upper], -1)
+        A[..., rows, cols] = torch.cat([diag, lower, upper], -1).movedim(0, -2)
 
     # An input at junction j enters section j + 1 or section j, whose index is one less.
     section = torch.cat([right_in, left_in - 1])
     B = (gain[..., section] * acts[..., torch.cat([right_in, left_in])])[..., None, :]
-    B_e, B_o = (B * F.one_hot(section, S).T).unbind(-3)
+    B_e, B_o = B * F.one_hot(section, S).T
 
     # An output at junction j reads the waves in sections j and j + 1. Columns 0 and S + 1,
     # of the waves from beyond the ends, are cropped.
@@ -478,7 +482,7 @@ def _waveguide_model(
     C[..., q[:n], out] = (1 + k)[..., out]
     C[..., q[:n], out + 1] = to_left[..., out]
     C[..., q[n:], torch.cat([right_out, left_out + 1])] = 1
-    C_e, C_o = torch.where(acts[..., outputs, None], C[..., None, :, 1:-1], 0).unbind(-3)
+    C_e, C_o = C[..., 1:-1] * acts[..., outputs, None]
 
     if half_rate:
         # A_o B_e is the transpose of B_e^T A_o^T.

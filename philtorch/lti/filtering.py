@@ -864,7 +864,11 @@ def _run_waveguide(
     if time_varying:
         junctions = torch.arange(S + 1, device=k.device)
         k_half = torch.stack(_swap_odd(k_half[:, first_steps], k_half[:, second_steps], junctions))
-    first = torch.arange(2, device=k.device).view(2, *[1] * (coef_dim + 2))
+    else:
+        # Both halves have the same k, so the gains hold their dimension: a k of each
+        # half would split its infinite derivatives over two square roots.
+        gain_pairs = gain_pairs.expand(2, k_half.size(0), 1, S)
+    first = torch.arange(2, device=k.device).view(2, *[1] * (coef_dim + 1))
     model = _waveguide_model(k_half, gain_pairs, indices, normalised, True, first)
 
     x_half = torch.stack(_swap_odd(x[:, first_steps], x[:, second_steps], torch.cat(indices[:2])))
