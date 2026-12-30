@@ -510,14 +510,12 @@ def wg2ss(
 ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
     r"""Convert a waveguide to a state-space model.
 
-    The model has the form of :func:`~philtorch.lti.state_space`. The waveguide,
-    its waves :math:`f_j^+` and :math:`f_j^-`, its inputs, outputs and arguments
-    are those of :func:`~philtorch.lti.waveguide`, with :math:`S` sections.
+    The model has the form of :func:`~philtorch.lti.state_space`. The waveguide
+    is that of :func:`~philtorch.lti.waveguide`, with :math:`S` sections.
 
-    The subscript :math:`e` marks the even junctions and :math:`o` the odd ones.
     :math:`\mathbf{h}_e` holds the :math:`S` waves that arrive at the even
-    junctions, one per section, and :math:`\mathbf{h}_o` those that arrive at
-    the odd ones. At step :math:`n` of the chain,
+    junctions, and :math:`\mathbf{h}_o` those that arrive at the odd ones. At
+    step :math:`n` of the chain,
 
     .. math::
         \mathbf{h}_e[n] &= \begin{bmatrix}
@@ -527,9 +525,8 @@ def wg2ss(
             f_1^+[n] & f_2^-[n] & f_3^+[n] & \cdots
         \end{bmatrix}^\top.
 
-    Without inputs, :math:`\mathbf{h}_o[n + 1] = A_e \mathbf{h}_e[n]` and
-    :math:`\mathbf{h}_e[n + 1] = A_o \mathbf{h}_o[n]`. The state of the model is
-    :math:`\mathbf{h}_e`, then :math:`\mathbf{h}_o`, and
+    The state of the model is :math:`\mathbf{h}_e`, then :math:`\mathbf{h}_o`,
+    and
 
     .. math::
         A = \begin{bmatrix} 0 & A_o \\ A_e & 0 \end{bmatrix}, \quad
@@ -537,9 +534,7 @@ def wg2ss(
         C = \begin{bmatrix} C_e & C_o \end{bmatrix}, \quad
         D = 0.
 
-    With ``half_rate=True``, a step of the model is two steps of the chain. The
-    even junctions act at the first and the odd ones at the second. The state is
-    only :math:`\mathbf{h}_e`, and
+    With ``half_rate=True``, the state is only :math:`\mathbf{h}_e`, and
 
     .. math::
         A = A_o A_e, \quad
@@ -547,8 +542,8 @@ def wg2ss(
         C = C_e + C_o A_e, \quad
         D = C_o B_e.
 
-    :math:`A_e` and :math:`A_o` are :math:`S \times S` and block diagonal, with
-    a block :math:`J_j` for each junction :math:`j`:
+    :math:`A_e` and :math:`A_o` have a block :math:`J_j` for each junction
+    :math:`j`:
 
     .. math::
         A_e = \begin{bmatrix} J_0 & & \\ & J_2 & \\ & & \ddots \end{bmatrix},
@@ -562,21 +557,15 @@ def wg2ss(
         J_j = \begin{bmatrix}
             g_j k_j & g_j (1 - k_j) \\
             g_{j+1} (1 + k_j) & -g_{j+1} k_j
-        \end{bmatrix},
-
-    or, with ``normalised=True`` and :math:`c_j = \sqrt{1 - k_j^2}`,
-
-    .. math::
-        J_j = \begin{bmatrix}
-            g_j k_j & g_j c_j \\
-            g_{j+1} c_j & -g_{j+1} k_j
         \end{bmatrix}.
 
+    With ``normalised=True``, :math:`c_j = \sqrt{1 - k_j^2}` replaces both
+    :math:`1 - k_j` and :math:`1 + k_j`.
+
     A column of :math:`B_e` or :math:`B_o` says which wave an input joins, and
-    a row of :math:`C_e` or :math:`C_o` which waves an output reads. The inputs
-    and outputs are in the order of the table. Let :math:`\mathbf{u}_j` be the
-    column vector of :math:`S` entries with a 1 in entry :math:`j` and 0
-    elsewhere, and :math:`\mathbf{u}_0 = \mathbf{u}_{S+1} = 0`.
+    a row of :math:`C_e` or :math:`C_o` which waves an output reads. Let
+    :math:`\mathbf{u}_j` be the standard basis vector of :math:`S` entries with
+    a 1 in entry :math:`j`, and :math:`\mathbf{u}_0 = \mathbf{u}_{S+1} = 0`.
 
     .. list-table::
         :header-rows: 1
@@ -601,23 +590,21 @@ def wg2ss(
           - a row of :math:`C_e` or :math:`C_o`
           - :math:`\mathbf{u}_{j+1}^\top`
 
-    It is in :math:`B_e` or :math:`C_e` if :math:`j` is even, and in :math:`B_o`
-    or :math:`C_o` if :math:`j` is odd. The other matrix has zeros there. With
-    ``normalised=True``, :math:`c_j` replaces the factor :math:`1 - k_j` at the
-    inner junctions.
+    The column or row is in :math:`B_e` or :math:`C_e` if :math:`j` is even, and
+    in :math:`B_o` or :math:`C_o` if :math:`j` is odd. The other matrix has
+    zeros there. With ``normalised=True``, :math:`c_j` replaces the factor
+    :math:`1 - k_j` at the inner junctions.
 
     Args:
         k (Tensor): reflection coefficients, of shape
             :math:`(\text{batch}, S + 1)`, or :math:`(S + 1)` to share them
-            across the batch, with :math:`S \ge 1`.
-        right_in_idx (Tensor or int, optional): see
-            :func:`~philtorch.lti.waveguide`. Default: ``0``, an input at
-            junction 0.
+            across the batch.
+        right_in_idx (Tensor, int or None, optional): see
+            :func:`~philtorch.lti.waveguide`. Default: ``0``.
         left_in_idx (Tensor or int, optional): see
             :func:`~philtorch.lti.waveguide`. Default: ``None``, no input.
-        out_idx (Tensor or int, optional): see
-            :func:`~philtorch.lti.waveguide`. Default: ``-1``, the wave
-            variable at junction :math:`S`.
+        out_idx (Tensor, int or None, optional): see
+            :func:`~philtorch.lti.waveguide`. Default: ``-1``.
         right_out_idx (Tensor or int, optional): see
             :func:`~philtorch.lti.waveguide`. Default: ``None``, no output.
         left_out_idx (Tensor or int, optional): see
@@ -631,15 +618,14 @@ def wg2ss(
 
     Returns:
         the matrices :math:`A`, :math:`B`, :math:`C` and :math:`D`, of
-        :attr:`k`'s dtype, of shapes :math:`(\text{batch}, M, M)`,
+        shapes :math:`(\text{batch}, M, M)`,
         :math:`(\text{batch}, M, F)`, :math:`(\text{batch}, P, M)` and
         :math:`(\text{batch}, P, F)`, or without the batch dimension when
         :attr:`k` and :attr:`gain` are unbatched. :math:`M` is :math:`2S`, or
         :math:`S` with ``half_rate=True``, and :math:`F` and :math:`P` are the
         numbers of inputs and outputs of :func:`~philtorch.lti.waveguide`.
-        :math:`D` is ``None`` when :math:`F = 0`; then :math:`B` is empty, of
-        shape :math:`(\text{batch}, M, 0)`. :math:`C` and :math:`D` are empty
-        when :math:`P = 0`.
+        :math:`D` is ``None`` and :math:`B` empty when :math:`F = 0`. :math:`C`
+        and :math:`D` are empty when :math:`P = 0`.
 
     Raises:
         ValueError: if :attr:`k` is not ``torch.float16``, ``torch.bfloat16``,
@@ -659,7 +645,6 @@ def wg2ss(
         >>> from philtorch.lti import state_space, wg2ss
         >>> # S = 2 sections, k_0 = k_1 = k_2 = 0
         >>> k = torch.zeros(3)
-        >>> # by default, an input at junction 0 and the output at junction S
         >>> A, B, C, D = wg2ss(k)
         >>> A.shape
         torch.Size([4, 4])
@@ -667,7 +652,7 @@ def wg2ss(
         >>> # f_1^+, and the output is (1 + k_2) times f_2^+
         >>> B.flatten(), C.flatten()
         (tensor([0., 0., 1., 0.]), tensor([0., 1., 0., 0.]))
-        >>> # the input crosses the two sections in two steps: y[n] = x[n - 2]
+        >>> # y[n] = x[n - 2]
         >>> x = torch.tensor([[1.0, 2.0, 3.0]])
         >>> state_space(A, x[..., None], B, C, D).flatten()
         tensor([0., 0., 1.])

@@ -941,8 +941,7 @@ def waveguide(
             + (1 - k_j) f_{j+1}^-[n]\bigr).
 
     Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`. The
-    ends reflect by :math:`-k_0` and :math:`k_S`: fully if they are
-    :math:`\pm 1`, and not at all if they are 0.
+    ends reflect by :math:`-k_0` and :math:`k_S`.
 
     With ``normalised=True``, the junctions are those of `Normalized
     Scattering Junctions`_ (Smith, 2010), with :math:`c_j = \sqrt{1 - k_j^2}`
@@ -958,61 +957,53 @@ def waveguide(
             - k_j f_{j+1}^-[n]\bigr), \\
         f_j^-[n+1] &= g_j \bigl(k_j f_j^+[n] + c_j f_{j+1}^-[n]\bigr).
 
-    Each wave, input and output is then a pressure divided, or a volume velocity
-    multiplied, by the square root of the impedance of its section. The caller
-    scales the inputs and undoes it on the outputs. An input takes the section
-    it enters, and an output of :attr:`out_idx` at junction :math:`j` takes
-    section :math:`j`, or section 1 at junction 0. :math:`c_j` is NaN if
-    :math:`|k_j| > 1`, and the gradient of an inner :math:`k_j` can be infinite
-    or NaN if :math:`|k_j| = 1`.
+    The waves are then pressures divided, or volume velocities multiplied, by
+    the square root of the impedance of their section. The caller scales the
+    inputs and undoes it on the outputs. An output of :attr:`out_idx` at
+    junction :math:`j` uses the impedance of section :math:`j`, or of section 1
+    at junction 0. The gradient of an inner :math:`k_j` can be infinite or NaN
+    if :math:`|k_j| = 1`.
 
-    At step :math:`n`, an input at junction :math:`j` is added to a wave that
-    leaves the junction, before the gain. It becomes part of
-    :math:`f_{j+1}^+[n+1]` for :attr:`right_in_idx`, or of :math:`f_j^-[n+1]`
-    for :attr:`left_in_idx`. A junction listed twice adds up its inputs.
+    An input at junction :math:`j` and step :math:`n` is scaled by
+    :math:`g_{j+1}` and added to :math:`f_{j+1}^+[n+1]` for
+    :attr:`right_in_idx`, or scaled by :math:`g_j` and added to
+    :math:`f_j^-[n+1]` for :attr:`left_in_idx`.
 
-    The outputs at junction :math:`j` are read from the waves that arrive there,
-    before the inputs join. They have one column per index, in this order:
+    The outputs have one column per index :math:`j`, in this order:
 
     - :attr:`out_idx`: the wave variable, such as the pressure at the
-      junction, :math:`(1 + k_j) f_j^+[n] + (1 - k_j) f_{j+1}^-[n]`, or, at the
-      inner junctions with ``normalised=True``,
-      :math:`(1 + k_j) f_j^+[n] + c_j f_{j+1}^-[n]`;
+      junction, :math:`(1 + k_j) f_j^+[n] + (1 - k_j) f_{j+1}^-[n]`. With
+      ``normalised=True``, :math:`c_j` replaces the factor :math:`1 - k_j` at
+      the inner junctions;
     - :attr:`right_out_idx`: :math:`f_j^+[n]`;
     - :attr:`left_out_idx`: :math:`f_{j+1}^-[n]`.
 
-    Pass ``right_in_idx=None`` or ``out_idx=None`` to remove the default input
-    or output. With all three output indices ``None``, the wave variable at
-    every junction is output. An index is an integer or a 1-D integer tensor,
-    and a negative one counts back from junction :math:`S`.
+    With all three output indices ``None``, the wave variable at every junction
+    is output. A negative index counts back from junction :math:`S`.
 
     The magnitude response from any input to any output is symmetric about a
     quarter of the sampling rate. ``half_rate=True`` avoids this. Each step of
     :attr:`x` is then two steps of the chain, as in `Half-Rate Ladder Waveguide
-    Filters`_ (Smith, 2010), so a section is half a sample long. The even
-    junctions are read and written at the first of the two steps, and the odd
-    ones at the second.
+    Filters`_ (Smith, 2010). The even junctions are read and written at the
+    first of the two steps, and the odd ones at the second.
 
     Args:
         k (Tensor): reflection coefficients :math:`k_0, \dots, k_S`, of shape
             :math:`(\text{batch}, S + 1)`, with :math:`\text{batch}` the number
-            of signals, or :math:`(S + 1)` to share them across the signals,
-            with :math:`S \ge 1`.
+            of signals, or :math:`(S + 1)` to share them across the signals.
         x (Tensor): input signals of :math:`N` steps, of shape
             :math:`(\text{batch}, N, F)` or :math:`(N, F)`, with one column per
             input: those of :attr:`right_in_idx`, then those of
             :attr:`left_in_idx`. Without inputs, :math:`F = 0` and :attr:`x`
-            only sets the batch size and :math:`N`. An unbatched :attr:`x`
-            counts as a batch of one.
-        right_in_idx (Tensor or int, optional): the junctions :math:`0` to
+            only sets the batch size and :math:`N`.
+        right_in_idx (Tensor, int or None, optional): the junctions :math:`0` to
             :math:`S - 1` where an input is added to the right-going wave.
-            Default: ``0``, an input at junction 0.
+            Default: ``0``.
         left_in_idx (Tensor or int, optional): the junctions :math:`1` to
             :math:`S` where an input is added to the left-going wave.
             Default: ``None``, no input.
-        out_idx (Tensor or int, optional): the junctions :math:`0` to
-            :math:`S` whose wave variable is output. Default: ``-1``, junction
-            :math:`S`.
+        out_idx (Tensor, int or None, optional): the junctions :math:`0` to
+            :math:`S` whose wave variable is output. Default: ``-1``.
         right_out_idx (Tensor or int, optional): the junctions :math:`1` to
             :math:`S` whose arriving right-going wave is output. Default:
             ``None``, no output.
@@ -1039,12 +1030,12 @@ def waveguide(
 
     Returns:
         the outputs, of shape :math:`(\text{batch}, N, P)`, with :math:`P` the
-        total number of output indices, or :math:`S + 1` when all three are
-        ``None``, and empty when :math:`P = 0`; and with :attr:`zi`, the final
-        state, laid out as :attr:`zi`, of shape :math:`(\text{batch}, M)`. The
-        shapes are :math:`(N, P)` and :math:`(M)` when :attr:`k`, :attr:`x`,
-        :attr:`gain` and :attr:`zi` are all unbatched; a shared :attr:`zi` with
-        batched signals still gives one final state per signal.
+        number of outputs, and empty when :math:`P = 0`; and with :attr:`zi`,
+        the final state, laid out as :attr:`zi`, of shape
+        :math:`(\text{batch}, M)`. The shapes are :math:`(N, P)` and
+        :math:`(M)` when :attr:`k`, :attr:`x`, :attr:`gain` and :attr:`zi` are
+        all unbatched; a shared :attr:`zi` with batched signals still gives one
+        final state per signal.
 
     Raises:
         ValueError: if :attr:`k`, :attr:`x`, :attr:`gain` or :attr:`zi` is not
@@ -1069,17 +1060,17 @@ def waveguide(
     Example::
 
         >>> from philtorch.lti import waveguide
-        >>> # An impulse enters at junction 0 and arrives at junction 2, after 2
-        >>> # sections, 2 steps later. The output there is (1 + k_2) times it.
+        >>> # An impulse at junction 0 arrives at junction 2 two steps later.
+        >>> # The output there is (1 + k_2) times it.
         >>> k = torch.tensor([0.0, 0.0, 1.0])
         >>> x = torch.tensor([[1.0], [0.0], [0.0], [0.0]])
-        >>> waveguide(k, x, right_in_idx=0, out_idx=-1)
+        >>> waveguide(k, x)
         tensor([[0.],
                 [0.],
                 [2.],
                 [0.]])
         >>> # at half rate, the 2 sections take one step of x
-        >>> waveguide(k, x, right_in_idx=0, out_idx=-1, half_rate=True)
+        >>> waveguide(k, x, half_rate=True)
         tensor([[0.],
                 [2.],
                 [0.],
