@@ -439,9 +439,9 @@ def _waveguide_model(
     # A_e and A_o are tridiagonal. Row and column j are in the blocks of junctions j - 1
     # and j, of which one acts.
     inner_acts = acts[..., 1:-1]
-    diag = gain * (k[..., 1:] * acts[..., 1:] - k[..., :-1] * acts[..., :-1])
-    lower = gain[..., 1:] * to_right * inner_acts
-    upper = gain[..., :-1] * to_left[..., 1:-1] * inner_acts
+    diag = gain * torch.where(acts[..., 1:], k[..., 1:], -k[..., :-1])
+    lower = gain[..., 1:] * torch.where(inner_acts, to_right, 0)
+    upper = gain[..., :-1] * torch.where(inner_acts, to_left[..., 1:-1], 0)
     (d_e, d_o), (l_e, l_o), (u_e, u_o) = diag, lower, upper
 
     # A is written at once, so that the backward gathers the diagonals from the gradient
@@ -482,7 +482,7 @@ def _waveguide_model(
     C[..., q[:n], out] = (1 + k)[..., out]
     C[..., q[:n], out + 1] = to_left[..., out]
     C[..., q[n:], torch.cat([right_out, left_out + 1])] = 1
-    C_e, C_o = C[..., 1:-1] * acts[..., outputs, None]
+    C_e, C_o = torch.where(acts[..., outputs, None], C[..., 1:-1], 0)
 
     if half_rate:
         # A_o B_e is the transpose of B_e^T A_o^T.
