@@ -553,15 +553,15 @@ def waveguide(
             its reflection coefficient k_j[n], joined by the sections 1 to S.
             Section j carries the right-going wave f_j^+[n] on the upper path
             and the left-going wave f_j^-[n] on the lower path, each marked
-            after the gain g_j[n] and before the delay z^-1.
+            after the gain g_j[n] and the delay z^-1.
 
     .. image:: /figures/waveguide_junction_lpv.svg
         :align: center
-        :alt: An inner junction j: f_j^+[n-1] passes through the gain
-            1 + k_j[n] and f_{j+1}^-[n-1] through -k_j[n] into a sum, scaled by
-            g_{j+1}[n] to f_{j+1}^+[n]; f_j^+[n-1] passes through k_j[n] and
-            f_{j+1}^-[n-1] through 1 - k_j[n] into a sum, scaled by g_j[n] to
-            f_j^-[n].
+        :alt: An inner junction j: f_j^+[n] passes through the gain
+            1 + k_j[n] and f_{j+1}^-[n] through -k_j[n] into a sum, scaled by
+            g_{j+1}[n] to f_{j+1}^+[n+1]; f_j^+[n] passes through k_j[n] and
+            f_{j+1}^-[n] through 1 - k_j[n] into a sum, scaled by g_j[n] to
+            f_j^-[n+1].
 
     With ``normalised=True``, :math:`c_j[n] = \sqrt{1 - k_j[n]^2}` at the inner
     junctions:

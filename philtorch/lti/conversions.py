@@ -519,10 +519,10 @@ def wg2ss(
 
     .. math::
         \mathbf{h}_e &= \begin{bmatrix}
-            f_1^-[n-1] & f_2^+[n-1] & f_3^-[n-1] & \cdots
+            f_1^-[n] & f_2^+[n] & f_3^-[n] & \cdots
         \end{bmatrix}^\top, \\
         \mathbf{h}_o &= \begin{bmatrix}
-            f_1^+[n-1] & f_2^-[n-1] & f_3^+[n-1] & \cdots
+            f_1^+[n] & f_2^-[n] & f_3^+[n] & \cdots
         \end{bmatrix}^\top.
 
     In one step, :math:`A_e` takes :math:`\mathbf{h}_e` to

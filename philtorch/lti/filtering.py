@@ -912,32 +912,33 @@ def waveguide(
     The waveguide is a chain of :math:`S` sections. Section
     :math:`j = 1, \dots, S` lies between junctions :math:`j - 1` and :math:`j`.
 
-    Each section carries two waves. At step :math:`n`, :math:`f_j^+[n]` enters
-    it from the left and :math:`f_j^-[n]` from the right, both scaled by the
-    section's gain :math:`g_j`. They reach the other end one step later:
+    Each section carries two waves. At step :math:`n`, the right-going wave
+    :math:`f_j^+[n]` arrives at junction :math:`j`, and the left-going wave
+    :math:`f_j^-[n]` at junction :math:`j - 1`. They entered the section one
+    step earlier, scaled by its gain :math:`g_j`:
 
     .. image:: /figures/waveguide.svg
         :alt: The waveguide: the junctions 0, 1, S - 1 and S, each a box of
             its reflection coefficient k_j, joined by the sections 1 to S.
             Section j carries the right-going wave f_j^+[n] on the upper path
             and the left-going wave f_j^-[n] on the lower path, each marked
-            after the gain g_j and before the delay z^-1.
+            after the gain g_j and the delay z^-1.
 
     The junctions are `Kelly-Lochbaum Scattering Junctions`_ (Smith, 2010),
     with :math:`k_j` the reflection coefficient that a right-going wave sees:
 
     .. image:: /figures/waveguide_junction.svg
         :align: center
-        :alt: An inner junction j: f_j^+[n-1] passes through the gain 1 + k_j
-            and f_{j+1}^-[n-1] through -k_j into a sum, scaled by g_{j+1} to
-            f_{j+1}^+[n]; f_j^+[n-1] passes through k_j and f_{j+1}^-[n-1]
-            through 1 - k_j into a sum, scaled by g_j to f_j^-[n].
+        :alt: An inner junction j: f_j^+[n] passes through the gain 1 + k_j
+            and f_{j+1}^-[n] through -k_j into a sum, scaled by g_{j+1} to
+            f_{j+1}^+[n+1]; f_j^+[n] passes through k_j and f_{j+1}^-[n]
+            through 1 - k_j into a sum, scaled by g_j to f_j^-[n+1].
 
     .. math::
-        f_{j+1}^+[n] &= g_{j+1} \bigl((1 + k_j) f_j^+[n-1]
-            - k_j f_{j+1}^-[n-1]\bigr), \\
-        f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1]
-            + (1 - k_j) f_{j+1}^-[n-1]\bigr).
+        f_{j+1}^+[n+1] &= g_{j+1} \bigl((1 + k_j) f_j^+[n]
+            - k_j f_{j+1}^-[n]\bigr), \\
+        f_j^-[n+1] &= g_j \bigl(k_j f_j^+[n]
+            + (1 - k_j) f_{j+1}^-[n]\bigr).
 
     Nothing arrives from beyond the ends: :math:`f_0^+ = f_{S+1}^- = 0`. The
     ends reflect by :math:`-k_0` and :math:`k_S`: fully if they are
@@ -953,9 +954,9 @@ def waveguide(
             gain c_j in place of 1 + k_j and 1 - k_j.
 
     .. math::
-        f_{j+1}^+[n] &= g_{j+1} \bigl(c_j f_j^+[n-1]
-            - k_j f_{j+1}^-[n-1]\bigr), \\
-        f_j^-[n] &= g_j \bigl(k_j f_j^+[n-1] + c_j f_{j+1}^-[n-1]\bigr).
+        f_{j+1}^+[n+1] &= g_{j+1} \bigl(c_j f_j^+[n]
+            - k_j f_{j+1}^-[n]\bigr), \\
+        f_j^-[n+1] &= g_j \bigl(k_j f_j^+[n] + c_j f_{j+1}^-[n]\bigr).
 
     Each wave, input and output is then a pressure divided, or a volume velocity
     multiplied, by the square root of the impedance of its section. The caller
@@ -964,20 +965,20 @@ def waveguide(
     :math:`c_j` is NaN if :math:`|k_j| > 1`, and the gradient of
     an inner :math:`k_j` can be infinite or NaN if :math:`|k_j| = 1`.
 
-    An input at junction :math:`j` joins a wave that leaves the junction, before
-    the gain: :math:`f_{j+1}^+[n]` for :attr:`right_in_idx`, and
-    :math:`f_j^-[n]` for :attr:`left_in_idx`. A junction listed twice adds up
-    its inputs.
+    At step :math:`n`, an input at junction :math:`j` joins a wave that leaves
+    the junction, before the gain: :math:`f_{j+1}^+[n+1]` for
+    :attr:`right_in_idx`, and :math:`f_j^-[n+1]` for :attr:`left_in_idx`. A
+    junction listed twice adds up its inputs.
 
     The outputs at junction :math:`j` are read from the waves that arrive there,
     before the inputs join. They have one column per index, in this order:
 
     - :attr:`out_idx`: the wave variable,
-      :math:`(1 + k_j) f_j^+[n-1] + (1 - k_j) f_{j+1}^-[n-1]`, or, at the
+      :math:`(1 + k_j) f_j^+[n] + (1 - k_j) f_{j+1}^-[n]`, or, at the
       inner junctions with ``normalised=True``,
-      :math:`(1 + k_j) f_j^+[n-1] + c_j f_{j+1}^-[n-1]`;
-    - :attr:`right_out_idx`: :math:`f_j^+[n-1]`;
-    - :attr:`left_out_idx`: :math:`f_{j+1}^-[n-1]`.
+      :math:`(1 + k_j) f_j^+[n] + c_j f_{j+1}^-[n]`;
+    - :attr:`right_out_idx`: :math:`f_j^+[n]`;
+    - :attr:`left_out_idx`: :math:`f_{j+1}^-[n]`.
 
     Pass ``right_in_idx=None`` or ``out_idx=None`` to remove the default input
     or output. With all three output indices ``None``, the wave variable at
@@ -1027,9 +1028,9 @@ def waveguide(
         zi (Tensor, optional): the initial state, of shape
             :math:`(\text{batch}, M)` or :math:`(M)`. It holds :math:`M = 2S`
             waves: the :math:`S` that arrive at the even junctions,
-            :math:`f_1^-[-1], f_2^+[-1], f_3^-[-1], \dots`, then the :math:`S`
+            :math:`f_1^-[0], f_2^+[0], f_3^-[0], \dots`, then the :math:`S`
             that arrive at the odd ones,
-            :math:`f_1^+[-1], f_2^-[-1], f_3^+[-1], \dots`. With
+            :math:`f_1^+[0], f_2^-[0], f_3^+[0], \dots`. With
             ``half_rate=True``, it holds only the first :math:`S`, and
             :math:`M = S`. Default: ``None``, all zero.
         unroll_factor (int, optional): as in :func:`state_space_recursion`.

@@ -8,7 +8,7 @@ coefficient, and ``waveguide_junction.svg`` and
 written as ``<name>_lpv.svg`` with time-varying coefficients such as
 :math:`k_j[n]`. The chain shows the junctions ``0``, ``1``, ``S-1`` and ``S``,
 with the sections between them and a dashed gap for those left out. The waves
-:math:`f_j^+[n]` and :math:`f_j^-[n]` are marked where they enter the delays of
+:math:`f_j^+[n]` and :math:`f_j^-[n]` are marked where they leave the delays of
 section ``j``. Every adder sums its inputs: a subtraction is a negative gain.
 Run it after changing a diagram, and commit the SVGs::
 
@@ -35,10 +35,10 @@ from lattice import (
     wire,
 )
 
-SECTION = 5.8  # length of a section
+SECTION = 6.4  # length of a section
 TRIANGLE_AT = 1.5  # from the start of a section along its path to its gain triangle
-DOT_AT = 2.7  # likewise, to the dot of its wave
-BOX_AT = 4.3  # likewise, to the centre of its box
+BOX_AT = 3.0  # likewise, to the centre of its box
+DOT_AT = 4.5  # likewise, to the dot of its wave
 SCATTER_WIDTH = 1.4  # the width of a junction's box in the chain
 MARGIN = 2.6  # from a junction's inputs to its first tap
 LEFT_TO_RIGHT = 4.2  # between the two vertical branches of a junction
@@ -64,7 +64,7 @@ def at_scale(d):
 
 def section(d, x0, j, n):
     """Draw section ``j``, which starts at ``x0``: on both paths the gain, the
-    dot of the wave that enters the delay, then the delay.
+    delay, then the dot of the wave that leaves it.
 
     The right-going wave runs on the upper path and the left-going wave on the
     lower one. Returns the section's end.
@@ -74,14 +74,14 @@ def section(d, x0, j, n):
     fwd = add_centred(d, box(DELAY), x0 + BOX_AT, ROW)
     bwd = add_centred(d, box(DELAY), end - BOX_AT, 0)
     ft, bt = tap(d, x0 + DOT_AT, ROW), tap(d, end - DOT_AT, 0)
-    along = TRIANGLE_AT / DOT_AT
+    along = TRIANGLE_AT / (fwd.W.x - x0)
     # The gains are labelled between the paths, clear of the boxes.
-    gain(d, (x0, ROW), ft.center, label, along, (0, -0.9), head=False)
-    wire(d, ft.center, fwd.W)
-    wire(d, fwd.E, (end, ROW))
-    gain(d, (end, 0), bt.center, label, along, (0, 0.9), head=False)
-    wire(d, bt.center, bwd.E)
-    wire(d, bwd.W, (x0, 0))
+    gain(d, (x0, ROW), fwd.W, label, along, (0, -0.9))
+    wire(d, fwd.E, ft.center, head=False)
+    wire(d, ft.center, (end, ROW))
+    gain(d, (end, 0), bwd.E, label, along, (0, 0.9))
+    wire(d, bwd.W, bt.center, head=False)
+    wire(d, bt.center, (x0, 0))
     tag(d, ft.center.x, ROW + 1.05, f"$f_{{{j}}}^+[n]$")
     tag(d, bt.center.x, -0.85, f"$f_{{{j}}}^-[n]$")
     return end
@@ -145,10 +145,10 @@ def draw_junction(n="", normalised=False):
     gain(d, bt.center, f.S, "", 0.5, (0, 0))
     tag(d, left - 0.35, ROW / 2, f"$k_{{j}}{n}$", "right")
     tag(d, right + 0.35, ROW / 2, f"$-k_{{j}}{n}$", "left")
-    tag(d, left / 2, ROW + 0.7, "$f_{j}^+[n-1]$")
-    tag(d, left / 2, -0.7, "$f_{j}^-[n]$")
-    tag(d, (right + end) / 2, ROW + 0.7, "$f_{j+1}^+[n]$")
-    tag(d, (right + end) / 2, -0.7, "$f_{j+1}^-[n-1]$")
+    tag(d, left / 2, ROW + 0.7, "$f_{j}^+[n]$")
+    tag(d, left / 2, -0.7, "$f_{j}^-[n+1]$")
+    tag(d, (right + end) / 2, ROW + 0.7, "$f_{j+1}^+[n+1]$")
+    tag(d, (right + end) / 2, -0.7, "$f_{j+1}^-[n]$")
     return d
 
 
