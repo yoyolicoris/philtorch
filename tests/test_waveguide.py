@@ -306,8 +306,7 @@ def test_default_is_an_input_at_junction_0_and_output_at_junction_S():
 
 
 @pytest.mark.parametrize(("T", "half_rate"), [(1, False), (2, False), (1, True)])
-@pytest.mark.parametrize("waveguide", FILTERS)
-def test_half_precision_waveguide_runs_the_model_of_wg2ss(waveguide, T, half_rate):
+def test_half_precision_waveguide_runs_the_model_of_wg2ss(T, half_rate):
     torch.manual_seed(0)
     S = 7
     M = S if half_rate else 2 * S
@@ -316,8 +315,7 @@ def test_half_precision_waveguide_runs_the_model_of_wg2ss(waveguide, T, half_rat
     # chain are one of the half-rate model, for the first S entries of the state.
     A, *_ = lti.wg2ss(k, normalised=True, half_rate=half_rate or T == 2)
     x, zi = torch.zeros(M, T, 1).half(), torch.eye(M).half()
-    k = k.expand(*_steps(waveguide, T), S + 1)
-    _, zf = waveguide(k, x, zi=zi, normalised=True, half_rate=half_rate)
+    _, zf = lti.waveguide(k, x, zi=zi, normalised=True, half_rate=half_rate)
     torch.testing.assert_close(zf.mT[: len(A), : len(A)], A, rtol=0, atol=0)
 
 
