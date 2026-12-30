@@ -230,7 +230,7 @@ def test_without_indices_runs_from_the_initial_state_and_outputs_every_junction(
     waveguide, half_rate
 ):
     torch.manual_seed(0)
-    B, T, S = 2, 12, 5
+    B, T, S = 2, 13, 5
     k = _reflection(B, *_steps(waveguide, T), S + 1)
     zi = torch.randn(B, S if half_rate else 2 * S, dtype=F64)
     x = torch.empty(B, T, 0, dtype=F64)
