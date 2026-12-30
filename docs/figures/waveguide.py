@@ -38,7 +38,7 @@ from lattice import (
 SECTION = 6.4  # length of a section
 TRIANGLE_AT = 1.5  # from the start of a section along its path to its gain triangle
 BOX_AT = 3.0  # likewise, to the centre of its box
-DOT_AT = 4.5  # likewise, to the dot of its wave
+DOT_AT = 4.3  # likewise, to the dot of its wave
 SCATTER_WIDTH = 1.4  # the width of a junction's box in the chain
 MARGIN = 2.6  # from a junction's inputs to its first tap
 LEFT_TO_RIGHT = 4.2  # between the two vertical branches of a junction
@@ -76,10 +76,10 @@ def section(d, x0, j, n):
     ft, bt = tap(d, x0 + DOT_AT, ROW), tap(d, end - DOT_AT, 0)
     along = TRIANGLE_AT / (fwd.W.x - x0)
     # The gains are labelled between the paths, clear of the boxes.
-    gain(d, (x0, ROW), fwd.W, label, along, (0, -0.9))
+    gain(d, (x0, ROW), fwd.W, label, along, (-0.3, -1.0))
     wire(d, fwd.E, ft.center, head=False)
     wire(d, ft.center, (end, ROW))
-    gain(d, (end, 0), bwd.E, label, along, (0, 0.9))
+    gain(d, (end, 0), bwd.E, label, along, (0.3, 1.0))
     wire(d, bwd.W, bt.center, head=False)
     wire(d, bt.center, (x0, 0))
     tag(d, ft.center.x, ROW + 1.05, f"$f_{{{j}}}^+[n]$")

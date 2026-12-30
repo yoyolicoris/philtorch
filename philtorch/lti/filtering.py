@@ -965,10 +965,10 @@ def waveguide(
     :math:`c_j` is NaN if :math:`|k_j| > 1`, and the gradient of
     an inner :math:`k_j` can be infinite or NaN if :math:`|k_j| = 1`.
 
-    At step :math:`n`, an input at junction :math:`j` joins a wave that leaves
-    the junction, before the gain: :math:`f_{j+1}^+[n+1]` for
-    :attr:`right_in_idx`, and :math:`f_j^-[n+1]` for :attr:`left_in_idx`. A
-    junction listed twice adds up its inputs.
+    At step :math:`n`, an input at junction :math:`j` is added to a wave that
+    leaves the junction, before the gain. It becomes part of
+    :math:`f_{j+1}^+[n+1]` for :attr:`right_in_idx`, or of :math:`f_j^-[n+1]`
+    for :attr:`left_in_idx`. A junction listed twice adds up its inputs.
 
     The outputs at junction :math:`j` are read from the waves that arrive there,
     before the inputs join. They have one column per index, in this order:

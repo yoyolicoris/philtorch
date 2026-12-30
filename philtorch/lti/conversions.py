@@ -518,17 +518,16 @@ def wg2ss(
     odd ones. At step :math:`n` of the chain,
 
     .. math::
-        \mathbf{h}_e &= \begin{bmatrix}
+        \mathbf{h}_e[n] &= \begin{bmatrix}
             f_1^-[n] & f_2^+[n] & f_3^-[n] & \cdots
         \end{bmatrix}^\top, \\
-        \mathbf{h}_o &= \begin{bmatrix}
+        \mathbf{h}_o[n] &= \begin{bmatrix}
             f_1^+[n] & f_2^-[n] & f_3^+[n] & \cdots
         \end{bmatrix}^\top.
 
-    In one step, :math:`A_e` takes :math:`\mathbf{h}_e` to
-    :math:`\mathbf{h}_o`, and :math:`A_o` takes :math:`\mathbf{h}_o` to
-    :math:`\mathbf{h}_e`. The state of the model is :math:`\mathbf{h}_e`, then
-    :math:`\mathbf{h}_o`, and
+    Without inputs, :math:`\mathbf{h}_o[n + 1] = A_e \mathbf{h}_e[n]` and
+    :math:`\mathbf{h}_e[n + 1] = A_o \mathbf{h}_o[n]`. The state of the model is
+    :math:`\mathbf{h}_e`, then :math:`\mathbf{h}_o`, and
 
     .. math::
         A = \begin{bmatrix} 0 & A_o \\ A_e & 0 \end{bmatrix}, \quad
