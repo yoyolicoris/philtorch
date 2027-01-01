@@ -49,9 +49,8 @@ On Linux, wrap builds and full test runs in the resource limiter:
 pixi run pytest tests/test_lti_lfilter.py::test_time_invariant_filter     # one test
 pixi run pytest tests/test_recur.py -k "integers or dispatch"             # by name
 
-pixi run ruff check .            # lint
-pixi run ruff format --check .   # format check; format only files you changed
-pixi run cycles                  # import cycles
+pixi run lint                    # Ruff's lint and format checks, and import cycles
+pixi run fix                     # Ruff's fixes, on every tracked file; never while subagents run
 pixi run docs                    # Sphinx -W: warnings, unresolved references included, fail
 ```
 

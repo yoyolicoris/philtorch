@@ -15,10 +15,6 @@ pytest-cov = ">=7.1.0,<8"
 jupyter = ">=1.1.1,<2"
 matplotlib = ">=3.11.2,<4"
 tqdm = ">=4.70.1,<5"
-# Keep in sync with the version in .github/workflows/ruff.yml.
-ruff = ">=0.17.6,<0.18"
-# Keep in sync with the version in .github/workflows/ruff.yml.
-pylint = ">=4.2.0,<4.3"
 # Docs toolchain; keep in sync with docs/requirements.txt.
 sphinx = ">=9.2.0,<10"
 myst-parser = ">=5.2.0,<6"
@@ -50,6 +46,21 @@ no-build-isolation = true
 [tasks]
 # Build the docs as CI and Read the Docs do, with warnings as errors.
 docs = "sphinx-build -W --keep-going -b html docs docs/_build/html"
-# Fail on an import cycle among philtorch's modules, as CI does.
-cycles = "pylint --disable=all --enable=cyclic-import --score=n philtorch"
 docs-linkcheck = "sphinx-build -b linkcheck docs docs/_build/linkcheck"
+
+[feature.lint.dependencies]
+pylint = ">=4.2.0,<4.3"
+ruff = ">=0.17.6,<0.18"
+
+[feature.lint.tasks]
+# Fail on an import cycle among philtorch's modules.
+cycles = { cmd = "pylint --disable=all --enable=cyclic-import --score=n philtorch", default-environment = "lint" }
+# The lint checks, as CI runs them.
+lint = { cmd = "ruff check && ruff format --check", depends-on = ["cycles"], default-environment = "lint" }
+# Fix what Ruff can, in tracked files only: others may be scratch work.
+fix = { cmd = "git ls-files -z '*.py' '*.ipynb' | xargs -0 ruff check --fix --force-exclude; git ls-files -z '*.py' '*.ipynb' '*.md' | xargs -0 ruff format --force-exclude", default-environment = "lint" }
+
+[environments]
+default = { features = ["lint"], solve-group = "default" }
+# The lint tools alone, without building philtorch: for CI and fresh worktrees.
+lint = { features = ["lint"], no-default-feature = true, solve-group = "default" }

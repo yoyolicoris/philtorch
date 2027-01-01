@@ -38,13 +38,14 @@ If a test cannot run on your platform, say so in the pull request.
 pixi run pytest tests/test_lti_lfilter.py::test_time_invariant_filter
 ```
 
-CI runs these too, in the versions Pixi pins:
+CI also runs `lint`; `fix` corrects tracked files:
 
 ```bash
-pixi run ruff check .
-pixi run ruff format --check .
-pixi run cycles
+pixi run lint
+pixi run fix
 ```
+
+`git config core.hooksPath .githooks` checks staged Python on each commit.
 
 ## Spelling
 
