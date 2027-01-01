@@ -75,6 +75,7 @@ myst_heading_anchors = 3
 html_theme = "pydata_sphinx_theme"
 html_title = "PhilTorch"
 html_theme_options = {
+    "analytics": {"google_analytics_id": "G-XD012C7G3M"},
     "navigation_with_keys": False,
     "show_toc_level": 2,
     "icon_links": [
