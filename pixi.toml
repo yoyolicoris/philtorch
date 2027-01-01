@@ -49,15 +49,16 @@ docs = "sphinx-build -W --keep-going -b html docs docs/_build/html"
 docs-linkcheck = "sphinx-build -b linkcheck docs docs/_build/linkcheck"
 
 [feature.lint.dependencies]
-pre-commit = ">=4.7.0,<5"
 pylint = ">=4.2.0,<4.3"
 ruff = ">=0.17.6,<0.18"
 
 [feature.lint.tasks]
-# The checks of .pre-commit-config.yaml on every tracked file, as CI runs them.
-lint = { cmd = "pre-commit run --all-files --show-diff-on-failure", default-environment = "lint" }
-# The import cycle check alone.
-cycles = { cmd = "pre-commit run --all-files cycles", default-environment = "lint" }
+# Fail on an import cycle among philtorch's modules.
+cycles = { cmd = "pylint --disable=all --enable=cyclic-import --score=n philtorch", default-environment = "lint" }
+# The lint checks, as CI runs them.
+lint = { cmd = "ruff check && ruff format --check", depends-on = ["cycles"], default-environment = "lint" }
+# Fix what Ruff can, in tracked files only: others may be scratch work.
+fix = { cmd = "ruff check --fix --force-exclude $(git ls-files '*.py' '*.ipynb'); ruff format --force-exclude $(git ls-files '*.py' '*.ipynb' '*.md')", default-environment = "lint" }
 
 [environments]
 default = { features = ["lint"], solve-group = "default" }
