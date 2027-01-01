@@ -2,6 +2,7 @@
 # Run Ruff on the staged version of each staged Python file, and change nothing:
 # the working tree may hold other agents' edits.
 # Turn it on, for every worktree, with: git config core.hooksPath .githooks
+# --frozen: a half-finished pixi.toml in the working tree must not block commits.
 [ "$PIXI_ENVIRONMENT_NAME" = lint ] || exec pixi run --frozen -e lint "$0"
 
 # A file Git fails to read fails the hook too.
