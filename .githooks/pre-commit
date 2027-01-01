@@ -1,12 +1,15 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Run Ruff on the staged version of each staged Python file, and change nothing:
 # the working tree may hold other agents' edits.
 # Turn it on, for every worktree, with: git config core.hooksPath .githooks
 [ "$PIXI_ENVIRONMENT_NAME" = lint ] || exec pixi run --locked -e lint "$0"
 
-git diff --cached --name-only --diff-filter=d -- '*.py' ':!third_party' | {
+# A file Git fails to read fails the hook too.
+set -o pipefail
+
+git diff --cached --name-only -z --diff-filter=d -- '*.py' ':!third_party' | {
     status=0
-    while IFS= read -r file; do
+    while IFS= read -r -d '' file; do
         git show ":$file" | ruff check --quiet --stdin-filename "$file" - || status=1
         git show ":$file" | ruff format --check --quiet --stdin-filename "$file" - || {
             echo "$file needs formatting"

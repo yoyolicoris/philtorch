@@ -58,7 +58,7 @@ cycles = { cmd = "pylint --disable=all --enable=cyclic-import --score=n philtorc
 # The lint checks, as CI runs them.
 lint = { cmd = "ruff check && ruff format --check", depends-on = ["cycles"], default-environment = "lint" }
 # Fix what Ruff can, in tracked files only: others may be scratch work.
-fix = { cmd = "ruff check --fix --force-exclude $(git ls-files '*.py' '*.ipynb'); ruff format --force-exclude $(git ls-files '*.py' '*.ipynb' '*.md')", default-environment = "lint" }
+fix = { cmd = "git ls-files -z '*.py' '*.ipynb' | xargs -0 ruff check --fix --force-exclude; git ls-files -z '*.py' '*.ipynb' '*.md' | xargs -0 ruff format --force-exclude", default-environment = "lint" }
 
 [environments]
 default = { features = ["lint"], solve-group = "default" }
