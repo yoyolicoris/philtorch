@@ -52,7 +52,7 @@ Batch the commits, so that one push carries a round of fixes.
 5. **Build.** Branch from an up-to-date `dev`.
    Delegate as "Delegating work" in `AGENTS.md` says, review every diff, and commit locally.
    Docstrings go through `philtorch-docstring`, its fresh reader included.
-   Run the tests the change exercises, by name, then `ruff check`, `ruff format --check`, `pixi run cycles` and `pixi run docs`.
+   Run the tests the change exercises, by name, then `pixi run lint` and `pixi run docs`.
 6. **Verify the claims.** Every claim the pull request will make, such as unchanged outputs, a speed-up, a memory figure or the coverage of a removed test, has a run on the final code behind it.
    Read each sentence of the body against its own tables.
 7. **Review.** A fresh reviewer subagent loads `philtorch-code-review` and gets the diff and the issue, not your conclusions.
